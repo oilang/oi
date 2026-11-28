@@ -1348,25 +1348,31 @@ impl Loader {
 		let (publics, reexports) = (&self.program.publics, &self.program.reexports);
 		for (_, f) in self.program.modules.iter_mut().flat_map(|m| &mut m.scope.files) {
 			let mut globs = HashMap::new();
-			// NOTE: a narrowed `with m :: use m.{ .. }` only reaches fn bodies
-			for vis in f.withs.iter().filter_map(|w| f.visible.get(w)).filter(|v| v.only.is_none()) {
+
+			for (alias, vis) in f.withs.iter().filter_map(|w| Some((w, f.visible.get(w)?))) {
 				let module = format!("{}::", vis.module);
+
 				for key in publics.vis.keys().chain(reexports.keys()) {
 					let target = reexports.get(key).unwrap_or(key);
-					if let Some(bare) = key.strip_prefix(&module)
-						&& !f.env.contains_key(bare)
-						&& (f.module_env.get(bare)).is_none_or(|q| q.strip_prefix("core::") == Some(bare))
-						&& publics.is_visible(target, &f.module)
-						&& let Some(prev) = globs.insert(bare, target)
-						&& prev != target
-					{
-						f.clashes.insert(bare.into(), format!("both `{prev}` and `{target}` supply it"));
+					let remote = key.strip_prefix(&module);
+					let listed = vis.only.iter().flatten().filter(|(_, to)| Some(to.as_str()) == remote);
+					let whole = remote.filter(|_| vis.only.is_none());
+
+					for bare in listed.map(|(local, _)| local.as_str()).chain(whole) {
+						if !f.env.contains_key(bare)
+							&& (f.module_env.get(bare)).is_none_or(|q| q.strip_prefix("core::") == Some(bare))
+							&& publics.is_visible(target, &f.module)
+							&& let Some((prev, by)) = globs.insert(bare, (target, alias))
+							&& prev != target
+						{
+							f.clashes.insert(bare.into(), format!("both `{by}` and `{alias}` supply it"));
+						}
 					}
 				}
 			}
 
 			let globs = globs.into_iter().filter(|(bare, _)| !f.clashes.contains_key(*bare));
-			f.env.extend(globs.map(|(bare, target)| (bare.into(), target.clone())));
+			f.env.extend(globs.map(|(bare, (target, _))| (bare.into(), target.clone())));
 		}
 	}
 
