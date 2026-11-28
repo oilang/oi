@@ -560,15 +560,17 @@ fn typed_lit(
 	})
 }
 
-// No placeholder struct may appear outside a `^T`.
-fn ref_guarded(typ: &Typ, placeholders: &HashSet<String>) -> bool {
+// No placeholder struct may appear outside a `^T`, enum payloads included, one level deep.
+fn ref_guarded(typ: &Typ, placeholders: &HashSet<String>, enums: Option<&HashMap<String, Vec<VariantInfo>>>) -> bool {
+	let payloads = |vs: &[VariantInfo]| vs.iter().all(|v| v.payload.iter().all(|t| ref_guarded(t, placeholders, None)));
 	match typ {
 		Typ::Ref(_) => true,
-		Typ::Struct(n, fs) => !placeholders.contains(n) && fs.iter().all(|f| ref_guarded(&f.typ, placeholders)),
-		Typ::Array(i) | Typ::FixedArray(i, _) => ref_guarded(i, placeholders),
-		Typ::Map(k, v) => ref_guarded(k, placeholders) && ref_guarded(v, placeholders),
-		Typ::Tuple(fs) | Typ::TupleStruct(_, fs) => fs.iter().all(|(_, t)| ref_guarded(t, placeholders)),
-		Typ::Sum(_, vs) => vs.iter().all(|v| v.payload.iter().all(|t| ref_guarded(t, placeholders))),
+		Typ::Struct(n, fs) => !placeholders.contains(n) && fs.iter().all(|f| ref_guarded(&f.typ, placeholders, enums)),
+		Typ::Array(i) | Typ::FixedArray(i, _) => ref_guarded(i, placeholders, enums),
+		Typ::Map(k, v) => ref_guarded(k, placeholders, enums) && ref_guarded(v, placeholders, enums),
+		Typ::Tuple(fs) | Typ::TupleStruct(_, fs) => fs.iter().all(|(_, t)| ref_guarded(t, placeholders, enums)),
+		Typ::Sum(_, vs) => payloads(vs),
+		Typ::Enum(n) => enums.and_then(|es| es.get(n)).is_none_or(|vs| payloads(vs)),
 		_ => true,
 	}
 }
@@ -1546,10 +1548,12 @@ impl<M: Module> Compiler<M> {
 			}
 			Ok(f)
 		};
+
 		while !pending.is_empty() {
 			let (mut done, mut err) = (vec![], None);
 			pending.retain(|(name, fields)| {
 				let types = proto.with_structs(&structs).with_scope(scope_of(name));
+
 				let resolve = || {
 					let mut fs: Vec<FieldDef> = fields.iter().map(|p| field(&types, p)).collect::<Result<_, _>>()?;
 					if is_c_struct(&self.annotations, name) {
@@ -1557,14 +1561,24 @@ impl<M: Module> Compiler<M> {
 							f.typ = Typ::Annotated(vec![role::C.path().into()], Box::new(f.typ.clone()));
 						}
 					}
-					for (p, f) in fields.iter().zip(&fs) {
-						if !ref_guarded(&f.typ, &placeholders) {
-							let msg = format!("`{name}` recurses for ever ever");
-							return fail(msg, p.span, "would require infinitely nested fields");
-						}
+
+					let guarded = |t: &Typ| ref_guarded(t, &placeholders, Some(&enums.borrow()));
+					if let Some((p, _)) = fields.iter().zip(&fs).find(|(_, f)| !guarded(&f.typ)) {
+						// `^` goes before each part that holds the struct inline
+						let mut fix = p.typ.clone();
+						fix.walk_mut(&mut |t| {
+							if types.resolve(t, p.span).is_ok_and(|r| !guarded(&r)) {
+								*t = TypeExpr::Ref(Box::new(t.clone()));
+							}
+						});
+
+						let msg = format!("recursive field `{}` has infinite size", p.name);
+						return fail(msg, p.span, format!("use `{}`", types.resolve(&fix, p.span)?));
 					}
+
 					Ok(fs)
 				};
+
 				match resolve() {
 					Ok(fs) => {
 						done.push((name.to_string(), fs));
@@ -1576,15 +1590,18 @@ impl<M: Module> Compiler<M> {
 					}
 				}
 			});
+
 			if done.is_empty() {
 				if !placeholders.is_empty() {
 					return Err(err.unwrap());
 				}
+
 				placeholders.extend(pending.iter().map(|(n, _)| n.to_string()));
 				structs.extend(placeholders.iter().map(|n| (n.clone(), vec![])));
 			}
 			structs.extend(done);
 		}
+
 		let base = proto.with_structs(&structs);
 		base.check_annotations(scope_of)?;
 		base.check_c_structs()?;

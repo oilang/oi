@@ -156,11 +156,7 @@ fn struct_typed_field() {
 
 #[test]
 fn def_rejections() {
-	fail("A :: struct { a: A }", "recurses for ever ever");
-	fail(
-		["A :: struct { b: B }", "B :: struct { a: A }"],
-		"recurses for ever ever",
-	);
+	fail("A :: struct { a: A }", "has infinite size");
 	fail("Wallet :: struct { cash: Money }", "unknown type `Money`");
 	fail("x : struct { a: int }", "");
 }

@@ -167,8 +167,9 @@ fn self_ref_array_field_prints() {
 fn value_recursion_still_errors() {
 	fail(
 		["A :: struct { b: B }", "B :: struct { a: A }"],
-		"would require infinitely nested fields",
+		"recursive field `a` has infinite size",
 	);
+	fail("Node :: struct { v: int, next: (int, ?Node) }", "use `(int, ?^Node)`");
 }
 
 #[test]
