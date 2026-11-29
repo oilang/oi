@@ -244,6 +244,23 @@ fn embedded_two_levels() {
 }
 
 #[test]
+fn embedded_fields_in_patterns() {
+	let src = oi! {
+		A :: struct { x: int, w: string }
+		B :: struct { A; y: int }
+		C :: struct { B; z: int }
+		size := match C.{ x = 3, y = 4, z = 5 } {
+			C.{ x = 0 } => "zero",
+			C.{ x = 1..5, y, z } => "small {y} {z}",
+			_ => "big",
+		}
+		C.{ x, w } :: C.{ x = 7, w = "s" }
+		print(size, x, w)
+	};
+	check(src, "small 4 5 7 s");
+}
+
+#[test]
 fn embedded_via_alias() {
 	let src = indoc! {"
 		Widget :: struct { x: int = 3 }

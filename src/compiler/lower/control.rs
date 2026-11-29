@@ -768,7 +768,7 @@ impl<'a, M: Module> Translator<'a, M> {
 
 	// Lists the names a pattern (including sub-patterns) binds.
 	fn pat_names(&self, pat: &Spanned<Expr>, typ: &Typ) -> Vec<(String, Typ)> {
-		let (shape, subs) = split_subs(pat);
+		let (shape, subs) = split_subs(&self.unpromote(pat, typ).unwrap_or_else(|_| pat.clone()));
 		let binds = match typ.is_enumish() {
 			true => self.enum_pattern(&shape, typ).map(|(_, binds)| binds),
 			false => self.pat_binds(&shape, typ),
@@ -794,7 +794,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		let yes = |s: &mut Self| s.b.ins().iconst(types::I8, 1);
 		let subject = |binds| Some(((sv, st.clone()), binds));
 
-		let (pat, subs) = &split_subs(pat);
+		let (pat, subs) = &split_subs(&self.unpromote(pat, st)?);
 		let (mut hit, found) = match &pat.0 {
 			Expr::Ident("_") => (yes(self), None),
 			_ if let Some(bounds) = pat.0.bounds() => (self.range_pattern(sv, st, bounds, pat.1)?, None),
@@ -2098,6 +2098,7 @@ impl<'a, M: Module> Translator<'a, M> {
 			return self.bind_pat(flag_pat, flag, &flag_typ, mutable);
 		}
 
+		let pat = &self.unpromote(pat, typ)?;
 		let parts = !matches!(&pat.0, Expr::Ident(_));
 		let binds = match &pat.0 {
 			Expr::Ident("_") => return Ok(()),
@@ -2200,6 +2201,23 @@ impl<'a, M: Module> Translator<'a, M> {
 			_ if self.types.inline_opt(typ, field) => self.b.ins().iadd_imm(subject, off as i64),
 			_ => self.opt_payload(subject, typ, field, off),
 		}
+	}
+
+	// Spell a promoted field through its embed.
+	pub(super) fn unpromote(&self, pat: &Spanned<Expr>, typ: &Typ) -> Result<Spanned<Expr>, Diagnostic> {
+		let mut pat = pat.clone();
+		if let (Expr::StructLit { fields, .. }, Typ::Struct(sname, fdefs)) = (&mut pat.0, typ) {
+			for entry in fields {
+				if let (Some(field), _) | (None, (Expr::Ident(field), _)) = &*entry
+					&& let [embed, ..] = self.struct_field(sname, fdefs, field, entry.1.1)?.0[..]
+				{
+					let (name, type_args, fields) = (String::new(), vec![], vec![entry.clone()]);
+					let inner = (Expr::StructLit { name, type_args, fields }, entry.1.1);
+					*entry = (Some(fdefs[embed].name.clone()), inner);
+				}
+			}
+		}
+		Ok(pat)
 	}
 }
 

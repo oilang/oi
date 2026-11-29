@@ -340,6 +340,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		typ: &Typ,
 		mutable: Option<bool>,
 	) -> Result<(), Diagnostic> {
+		let pat = &self.unpromote(pat, typ)?;
 		let (layout, binds) = match self.types.layout(typ) {
 			Some(layout) if !matches!(pat.0, Expr::Ident(_)) => (layout, self.pat_binds(pat, typ)?),
 			_ => Default::default(),
