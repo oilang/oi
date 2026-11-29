@@ -267,18 +267,36 @@ fn lib_unmaps_on_dlclose() {
 	"#};
 	let host = indoc! {r#"
 		#include <dlfcn.h>
+		#include <pthread.h>
+
+		static long (*tick)(long);
+		static _Atomic int stage;
+		static void *worker(void *arg) {
+			tick(1);
+			stage = 1;
+			while (stage < 2);
+			return arg;
+		}
+
 		int main(int argc, char **argv) {
 			void *lib = dlopen(argv[1], RTLD_NOW);
-			((long (*)(long))dlsym(lib, "tick"))(1);
+			tick = (long (*)(long))dlsym(lib, "tick");
+			tick(1);
+			pthread_t thread;
+			pthread_create(&thread, 0, worker, 0);
+			while (!stage);
 			dlclose(lib);
-			return dlopen(argv[1], RTLD_NOW | RTLD_NOLOAD) != 0;
+			int loaded = dlopen(argv[1], RTLD_NOW | RTLD_NOLOAD) != 0;
+			stage = 2;
+			pthread_join(thread, 0);
+			return loaded;
 		}
 	"#};
 
 	let dir = Project::new().file("main.oi", src).file("host.c", host);
 	dir.ok(&["build", "--lib"]);
 	let mut cc = Command::new("cc");
-	cc.args(["host.c", "-o", "host"]).current_dir(&dir);
+	cc.args(["host.c", "-pthread", "-o", "host"]).current_dir(&dir);
 	assert!(cc.output().unwrap().status.success());
 
 	let lib = dir.as_ref().join(format!("{DLL_PREFIX}main{DLL_SUFFIX}"));

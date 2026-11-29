@@ -520,6 +520,20 @@ fn a_cast_out_of_any_moves_the_payload() {
 }
 
 #[test]
+fn a_thread_collects_its_cycles_as_it_exits() {
+	assert_clean(oi! {
+		use sync
+		Node :: struct { next: ?^Node }
+		t := sync.spawn! {
+			n := &Node.{}
+			n.next = ?^Node.(n)
+			1
+		}
+		t.wait()
+	});
+}
+
+#[test]
 fn or_moves_the_payload_out_of_a_named_option() {
 	check(
 		[FILE, "o: ?File = File.{fd = 1}", "x := o or panic!()", "print(x.fd)"],

@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::ffi::{CStr, CString, c_char};
 use std::mem::{ManuallyDrop, size_of};
 use std::sync::atomic::{AtomicI32, AtomicI64, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Condvar, LazyLock, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 
 // Flush stdout, then fail without a core dump.
@@ -954,7 +954,7 @@ enum Color {
 /// Bacon-Rajan synchronous trial deletion over the buffered cyclic roots.
 /// Returns how many boxes it freed.
 pub fn collect_cycles() -> usize {
-	let roots: Vec<usize> = ROOTS.with(|r| r.borrow_mut().drain().collect());
+	let roots = ROOTS.with(|r| std::mem::take(&mut *r.borrow_mut()));
 	let mut c = HashMap::new();
 	for &s in &roots {
 		mark_gray(s as *mut u8, &mut c);
@@ -1051,6 +1051,21 @@ pub extern "C" fn rand_seed(seed: u64) {
 	fastrand::seed(seed)
 }
 
+// Free this thread's `ROOTS` and `BUF`.
+extern "C" fn free_tls(_: *mut libc::c_void) {
+	collect_cycles();
+	BUF.with(|buf| std::mem::take(&mut *buf.borrow_mut()));
+}
+
+// Runs `free_tls` as a thread exits, until the runtime unloads.
+static EXIT_KEY: LazyLock<Option<libc::pthread_key_t>> = LazyLock::new(|| unsafe {
+	extern "C" fn delete() {
+		unsafe { libc::pthread_key_delete(EXIT_KEY.unwrap()) };
+	}
+	let mut key = 0;
+	(libc::pthread_key_create(&mut key, Some(free_tls)) == 0 && libc::atexit(delete) == 0).then_some(key)
+});
+
 // A slot per `core.Context` field, with room for amendments.
 pub const CTX_FIELDS: usize = 28;
 thread_local! {
@@ -1067,6 +1082,10 @@ pub extern "C" fn ctx_root() -> *mut i64 {
 				*root = system_allocator() as i64;
 				*root.add(2) = logger_record() as i64;
 				*root.add(4) = rng_record() as i64;
+
+				if let Some(key) = *EXIT_KEY {
+					libc::pthread_setspecific(key, std::ptr::dangling());
+				}
 			}
 		}
 		root
@@ -1311,7 +1330,9 @@ pub unsafe extern "C" fn thread_spawn(job: usize, done: &'static Chan) {
 		let f = *((job + 8) as *const *mut u8);
 		let call: unsafe extern "C" fn(*mut i64, *mut u8) -> usize = std::mem::transmute(*(f as *const usize));
 		let packet = call(ctx_root(), f);
+
 		ref_release(job as *mut u8);
+		free_tls(std::ptr::null_mut());
 		chan_send(done, 0, packet, -1);
 		chan_close(done);
 		chan_release(done);
