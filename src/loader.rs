@@ -1109,6 +1109,10 @@ impl Loader {
 			name.split('.').next().unwrap_or_default(),
 			from.split('.').next().unwrap_or_default(),
 		);
+
+		if head != "core" && program.core_origin.contains(from) {
+			return self.canon(&format!("core.{name}"), from);
+		}
 		if let Some(dep) = self.deps.get(self.package(from)).and_then(|keys| keys.get(head)) {
 			return format!("{dep}{}", &name[head.len()..]);
 		}

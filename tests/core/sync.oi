@@ -1,5 +1,5 @@
 use sync
-use time
+use core.time
 use libc
 
 Job :: struct { id: int }

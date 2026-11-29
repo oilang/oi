@@ -419,7 +419,7 @@ impl TypeCtx<'_> {
 				Box::new(self.resolve(v, span)?),
 			)),
 			TypeExpr::Generic(name, args) => {
-				if let Some((m, t)) = name.split_once('.')
+				if let Some((m, t)) = name.split_once('.').filter(|_| !name.contains("::"))
 					&& let Some(vis) = self.scope.visible.get(m)
 				{
 					return self.resolve(&TypeExpr::Generic(format!("{}::{t}", vis.module), args.clone()), span);

@@ -1794,6 +1794,7 @@ impl<'a, M: Module> Translator<'a, M> {
 			_ if let Some(Typ::Struct(n, _)) = self.types.type_params.get(name) => n.clone(),
 			_ => name
 				.split_once('.')
+				.filter(|_| !name.contains("::"))
 				.and_then(|(module, typ)| self.dotted_key(module, typ))
 				.unwrap_or_else(|| self.qualify(name).to_string()),
 		};

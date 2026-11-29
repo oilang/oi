@@ -1,7 +1,7 @@
 use tty
 use libc
-use sync
-use time
+use core.sync
+use core.time
 
 openpty : fn(primary: ptr, replica: ptr, name: ptr, termios: ptr, size: ptr) i32 : foreign
 

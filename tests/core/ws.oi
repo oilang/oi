@@ -1,6 +1,6 @@
 use net.ws
-use net
-use hash
+use core.net
+use core.hash
 use encoding.base64
 
 test! "echo, ping and close" {
