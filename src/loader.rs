@@ -687,15 +687,18 @@ impl Loader {
 			}
 			file.remove(0);
 		}
-		for item in file {
+
+		for mut item in file {
 			// peel off annotations
-			let (anns, item) = match item {
-				(Expr::Annotated(anns, inner), _) => (anns, *inner),
-				item => (Vec::new(), item),
-			};
+			let mut anns = Vec::new();
+			while let (Expr::Annotated(more, inner), _) = item {
+				anns.extend(more);
+				item = *inner;
+			}
 			if matches!(item.0, Expr::Module(_)) {
 				return Err(err("`module` must come first", item.1, "move it to the top"));
 			}
+
 			// peel off `pub` wrapper
 			let (public, mut item) = match item {
 				(Expr::Pub(v, inner), _) => (Some(v), *inner),
@@ -703,6 +706,7 @@ impl Loader {
 			};
 			if !anns.is_empty()
 				&& item.0.def_name().is_none()
+				&& !matches!(item.0, Expr::MacroCall { .. })
 				&& !matches!(&item.0, Expr::Bind { value: Some(v), mutable, .. }
 					if matches!(v.0, Expr::Foreign | Expr::Comp(_)) || !main && !mutable && is_const_value(&v.0))
 			{
@@ -948,6 +952,8 @@ impl Loader {
 					}
 					assoc_types = self.assoc_fills(typ, fills, &m.scope)?;
 				}
+				// the expanded def takes the call's annotations
+				Expr::MacroCall { .. } if !anns.is_empty() => item = (Expr::Annotated(anns, Box::new(item)), span),
 				Expr::Doc(_) | Expr::MacroCall { .. } => {}
 				_ if !main => {
 					return Err(err(

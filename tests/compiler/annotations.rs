@@ -168,6 +168,16 @@ fn attr_macro_over_annotated_def() {
 	);
 }
 
+#[test]
+fn notes_reach_the_def_a_macro_call_expands_to() {
+	let src = oi! {
+		mark :: ()
+		@mark @:slow test! "x" {}
+		comp loop d in defs(mark) { print(d.notes.len()) }
+	};
+	check(src, "3");
+}
+
 // binds, struct fills and claim fills
 #[test]
 fn attr_macro_positions() {

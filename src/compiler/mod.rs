@@ -1403,11 +1403,11 @@ impl<M: Module> Compiler<M> {
 				Expr::Fn(func) => {
 					let Func { name, params, ret, .. } = &**func;
 					// `@test`
-					let test_ann = (!program.core_origin.contains(&scope.module))
-						.then(|| self.annotations.get(name))
-						.flatten()
-						.and_then(|anns| anns.iter().find_map(|a| ann(a, role::TEST.path())));
-					if let Some(fields) = test_ann {
+					let test_anns: Vec<_> = (self.annotations.get(name).into_iter().flatten())
+						.filter(|_| !program.core_origin.contains(&scope.module))
+						.filter_map(|a| ann(a, role::TEST.path()))
+						.collect();
+					if !test_anns.is_empty() {
 						if !self.include_tests {
 							continue;
 						}
@@ -1422,8 +1422,10 @@ impl<M: Module> Compiler<M> {
 						}
 
 						let lit = |key: &str, i: usize| {
-							fields.iter().enumerate().find_map(|(j, (k, v))| {
-								(k.as_deref() == Some(key) || k.is_none() && j == i).then_some(&v.0)
+							test_anns.iter().find_map(|fields| {
+								fields.iter().enumerate().find_map(|(j, (k, v))| {
+									(k.as_deref() == Some(key) || k.is_none() && j == i).then_some(&v.0)
+								})
 							})
 						};
 						let display = match lit("name", 0) {

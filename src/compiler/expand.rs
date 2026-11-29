@@ -525,12 +525,14 @@ impl Expander {
 					e.0 = one(stmts, e.1).0;
 					return Ok(());
 				}
+
 				self.expand_types(&mut e.0, scope, depth)?;
+
 				match &e.0 {
 					Expr::Fn(f) if f.name.contains('!') => Ok(()),
 					Expr::Quote(_) => Ok(()),
 					Expr::MacroDef(_) => fail("macros can only be defined at the top level", e.1, "nested macro def"),
-					_ => e.0.try_children(|c| self.expand(c, scope, depth)),
+					_ => e.0.try_children(|c| self.expand(c, scope, depth)).map(|()| stack_notes(&mut e.0)),
 				}
 			}
 		}
@@ -903,15 +905,18 @@ fn fill(e: &mut Spanned<Expr>, bound: &HashSet<String>, args: &HashMap<&str, Arg
 		e.0 = Expr::Map(entries.collect());
 	}
 
-	// stacked notes
-	if let Expr::Annotated(anns, inner) = &mut e.0
+	stack_notes(&mut e.0);
+	splice_variants(&mut e.0);
+}
+
+// Merge notes stacked on an already annotated def into one list.
+fn stack_notes(e: &mut Expr) {
+	if let Expr::Annotated(anns, inner) = e
 		&& let Expr::Annotated(more, def) = &mut inner.0
 	{
 		anns.append(more);
 		**inner = std::mem::replace(def, empty());
 	}
-
-	splice_variants(&mut e.0);
 }
 
 // Splice arm spreads.
