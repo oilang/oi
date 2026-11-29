@@ -261,6 +261,21 @@ fn embedded_fields_in_patterns() {
 }
 
 #[test]
+fn embedded_generic_struct() {
+	let src = oi! {
+		Box[T] :: struct { val: T }
+		Box[T] :< { get :: fn(self) T { self.val } }
+		Wrap[T] :: struct { Box[T]; n: int }
+		Named :: struct { Box[string]; name: string }
+		w := Wrap.{ Box = Box.{ val = 3.5 }, n = 1 }
+		w.val = 1.5
+		Named.{ val } :: Named.{ val = "v" }
+		print(w.get(), w.n, val)
+	};
+	check(src, "1.5 1 v");
+}
+
+#[test]
 fn embedded_via_alias() {
 	let src = indoc! {"
 		Widget :: struct { x: int = 3 }

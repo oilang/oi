@@ -103,13 +103,24 @@ pub(super) fn item<'token, I: Tokens<'token>>(
 		_ => Member::Field(f),
 	});
 	// embedded structs
-	let embedded = just(Token::Pub).or_not().then(p.dotted_name.clone()).then(notes).map_with(
-		|((public, typ), annotations), ex| Param {
+	let type_args = super::types::type_args(p.type_expr.clone(), p.expr.clone()).or_not();
+	let embedded = just(Token::Pub)
+		.or_not()
+		.then(p.dotted_name.clone())
+		.then(type_args)
+		.then(notes)
+		.map_with(|(((public, typ), args), annotations), ex| Param {
 			public: public.is_some(),
 			annotations,
-			..Param::new(typ.rsplit('.').next().unwrap().into(), TypeExpr::Name(typ), ex.span())
-		},
-	);
+			..Param::new(
+				typ.rsplit('.').next().unwrap().into(),
+				match args {
+					Some(args) => TypeExpr::Generic(typ, args.into_iter().map(|(t, _)| t).collect()),
+					None => TypeExpr::Name(typ),
+				},
+				ex.span(),
+			)
+		});
 	let struct_def = item_head
 		.clone()
 		.then_ignore(just(Token::Struct))

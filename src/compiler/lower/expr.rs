@@ -621,15 +621,22 @@ impl<'a, M: Module> Translator<'a, M> {
 
 				// instance calls pierce embedded structs
 				if let Some((recv_val, styp @ Typ::Struct(_, sfields))) = &bound {
-					let owner = |sn: &str, _: &[FieldDef]| {
-						let key = format!("{sn}.{method}");
-						self.funcs.get(&key).map(|sig| (key, sig.clone()))
+					let owner = |sn: &str, inner: &[FieldDef]| {
+						let keys = (format!("{sn}.{method}"), format!("{}.{method}", rc::base_name(sn)));
+						let found = self.funcs.contains_key(&keys.0) || self.world.generic_fns.contains_key(&keys.1);
+						found.then(|| (keys, Typ::Struct(sn.into(), inner.to_vec())))
 					};
-					if let Some((path, (key, sig))) = self.pierce(sfields, method, expr.1, owner)? {
+
+					if let Some((path, ((key, gkey), etyp))) = self.pierce(sfields, method, expr.1, owner)? {
 						let embed = self.follow(*recv_val, styp, &path).0;
+						let Some(sig) = self.funcs.get(&key).cloned() else {
+							let recv = Some((embed, etyp)).zip(recv_expr);
+							return self.call_generic(&gkey, type_args, args, recv, expr.1, hint);
+						};
 						return self.call_sig(&key, sig, Some(embed), recv_expr, args, expr.1);
 					}
 				}
+
 				Err(unknown_member(format!("`{sname}`"), "method", method, expr.1))
 			}
 
