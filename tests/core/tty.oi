@@ -6,7 +6,7 @@ use core.time
 openpty : fn(primary: ptr, replica: ptr, name: ptr, termios: ptr, size: ptr) i32 : foreign
 
 pty :: fn() []i32 {
-	fds := [i32.(0) i32.(0)]
+	fds := [i32.(0) 0]
 	assert! unsafe openpty(fds.ptr, fds.ptr.offset(4), ptr.(0), ptr.(0), ptr.(0)) == 0
 	fds
 }
@@ -21,9 +21,9 @@ echoes :: fn(fd: i32) bool {
 
 test! "raw and restore" {
 	[_ replica] := pty()
-	saved :: tty.raw(replica) or panic!($.message())
+	saved :: tty.raw(replica)?
 	assert! !echoes(replica)
-	saved.restore() or panic!($.message())
+	saved.restore()?
 	assert! echoes(replica)
 }
 

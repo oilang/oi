@@ -10,15 +10,15 @@ test! "first and last" {
 	assert! xs.last() == none
 
 	ys := [1, 2, 3]
-	assert! ys.first() == ?int.(1)
-	assert! ys.last() == ?int.(3)
+	assert! ys.first() == 1
+	assert! ys.last() == 3
 }
 
 test! "searching" {
 	xs := [1, 2, 3]
 	assert! xs.contains(2)
 	assert! !xs.contains(9)
-	assert! xs.index(2) == ?int.(1)
+	assert! xs.index(2) == 1
 	assert! xs.index(9) == none
 }
 
@@ -45,7 +45,7 @@ test! "map, filter and friends" {
 	assert! xs.map(fn(x) { "{x}" }) == ["1" "2" "3" "4"]
 	assert! xs.any({ $ == 3 }) && !xs.any({ $ > 4 })
 	assert! xs.all({ $ > 0 }) && !xs.all({ $ > 1 })
-	assert! xs.find({ $ % 2 == 0 }) == ?int.(2)
+	assert! xs.find({ $ % 2 == 0 }) == 2
 	assert! xs.find({ $ > 4 }) == none
 }
 
@@ -54,9 +54,9 @@ test! "lazy iterator adapters" {
 	evens := xs.iter().filter({ $ % 2 == 0 }).map({ $ * 10 }).collect()
 	assert! evens == [20 40 60]
 	squares := loop v in (0..).map({ $ * $ }) { if v > 100 do break; v }
-	assert! squares.len() == 11 && squares.last() == ?int.(100)
+	assert! squares.len() == 11 && squares.last() == 100
 	assert! (0..10).any({ $ == 3 }) && !(0..10).all({ $ < 5 })
-	assert! xs.iter().find({ $ > 4 }) == ?int.(5)
+	assert! xs.iter().find({ $ > 4 }) == 5
 }
 
 Ring :: struct { items: []int, start: int }
@@ -77,7 +77,7 @@ second[C: Keyed[int, T], T] :: fn(c: C) ?T {
 
 test! "keyed bounds and adapters" {
 	ring := Ring.{ [1 2 3], 1 }
-	assert! second([4 5]) == ?int.(5)
-	assert! second(ring) == ?int.(3)
+	assert! second([4 5]) == 5
+	assert! second(ring) == 3
 	assert! ring.iter().map({ $ * 10 }).collect() == [20 30 10]
 }

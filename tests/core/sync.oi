@@ -94,7 +94,7 @@ test! "poll" {
 	ch <- 1 or ()
 	ch.close()
 	a := sync.after(0.ns())
-	assert! x == 2 && ch.poll() == ?int.(1) && ch.poll() == ?int.(none) && a.poll() != none
+	assert! x == 2 && ch.poll() == 1 && ch.poll() == ?int.(none) && a.poll() != none
 }
 
 test! "select" {
@@ -164,7 +164,7 @@ test! "maps cross threads unshared" {
 }
 
 test! "threads block in syscalls" {
-	fds := [i32.(0) i32.(0)]
+	fds := [i32.(0) 0]
 	assert! unsafe libc.pipe(fds.ptr) == 0
 	buf := [0]
 	reader := sync.spawn! unsafe libc.read(fds[0], buf.ptr, 8)

@@ -9,7 +9,7 @@ as[T] :: fn(j: Json) T {
 
 test! "extension api" {
 	src :: r"""{"header": {"version_major": 4}, "classes": [{"name": "Node", "methods": [{"name": "get_name", "hash": 3218959716}]}]}"""
-	top :: as[Obj](parse(src) or { :null })
+	top :: as[Obj](parse(src)?)
 	assert! as[float](as[Obj](top["header"])["version_major"]) == 4.0
 	method :: as[Obj](as[Arr](as[Obj](as[Arr](top["classes"])[0])["methods"])[0])
 	assert! as[string](method["name"]) == "get_name"
@@ -17,18 +17,18 @@ test! "extension api" {
 }
 
 test! "escapes" {
-	assert! as[string](parse(r""" "a\n\"b\u00e9" """) or { :null }) == "a\n\"bé"
-	assert! as[string](parse(r""" "\ud83d\ude00" """) or { :null }) == "😀"
+	assert! as[string](parse(r""" "a\n\"b\u00e9" """)?) == "a\n\"bé"
+	assert! as[string](parse(r""" "\ud83d\ude00" """)?) == "😀"
 }
 
 test! "malformed" {
-	assert! as[string](parse("[1, 2") or { $.message() }) == "expected a comma at 5"
-	assert! as[string](parse(r"""{"a": }""") or { $.message() }) == "invalid number at 6"
+	assert! parse("[1, 2") == error("expected a comma at 5")
+	assert! parse(r"""{"a": }""") == error("invalid number at 6")
 }
 
 test! "str" {
 	src :: r"""{"a":[1,2.5,true,null,"x\ny"]}"""
-	assert! (parse(src) or { :null }).str() == src
+	assert! parse(src)?.str() == src
 }
 
 Inner :: struct { name: string, ok: bool }
@@ -36,39 +36,36 @@ Outer :: struct { n: int, x: float, inner: Inner, tag: ?string, xs: []int }
 
 test! "decode" {
 	src :: r"""{"n": 3, "x": 1.5, "inner": {"name": "a", "ok": true}, "xs": [1, 2], "extra": 0}"""
-	out :: decode[Outer](src) or { panic!($.message()) }
+	out :: decode[Outer](src)?
 	assert! out.n == 3 && out.x == 1.5 && out.inner.name == "a" && out.inner.ok
 	assert! out.tag == none && out.xs == [1, 2]
-	msg := ""
-	decode[Inner](r"""{"ok": true}""") or { msg = $.message(); Inner.{} }
-	assert! msg == "missing field name"
-	sparse :: decode[Outer](r"""{"n": 3, "x": 1.5, "inner": {"name": "a"}}""") or panic!($.message())
+	assert! decode[Inner](r"""{"ok": true}""") == error("missing field name")
+	sparse :: decode[Outer](r"""{"n": 3, "x": 1.5, "inner": {"name": "a"}}""")?
 	assert! !sparse.inner.ok && sparse.xs.len() == 0
-	decode[int]("3.5") or { msg = $.message(); 0 }
-	assert! msg == "expected int, got 3.5"
+	assert! decode[int]("3.5") == error("expected int, got 3.5")
 }
 
 P[T] :: struct { item: T }
 Held :: struct { p: P[Inner] }
 
 test! "decode a generic named like a json type" {
-	out :: decode[Held](r"""{"p": {"item": {"name": "a", "ok": true}}}""") or panic!($.message())
+	out :: decode[Held](r"""{"p": {"item": {"name": "a", "ok": true}}}""")?
 	assert! out.p.item.name == "a"
 }
 
 Raw :: struct { n: int, rest: Json }
 
 test! "decode keeps a Json field raw" {
-	out :: decode[Raw](r"""{"n": 1, "rest": [1, {"a": null}]}""") or panic!($.message())
+	out :: decode[Raw](r"""{"n": 1, "rest": [1, {"a": null}]}""")?
 	assert! out.rest.str() == r"""[1,{"a":null}]"""
 }
 
 Defaulted :: struct { n: int = 7, tag: ?string = "t", name: string }
 
 test! "decode fills a missing field from its default" {
-	out :: decode[Defaulted](r"""{"name": "a"}""") or panic!($.message())
+	out :: decode[Defaulted](r"""{"name": "a"}""")?
 	assert! out.n == 7 && out.tag == "t" && out.name == "a"
-	kept :: decode[Defaulted](r"""{"n": 1, "tag": null, "name": "b"}""") or panic!($.message())
+	kept :: decode[Defaulted](r"""{"n": 1, "tag": null, "name": "b"}""")?
 	assert! kept.n == 1 && kept.tag == none
 }
 
@@ -80,5 +77,5 @@ Outer :< ToJson
 test! "to_json" {
 	assert! Point.{ 1.0, 2.0 }.to_json().str() == r"""{"x":1,"y":2}"""
 	src :: r"""{"n":3,"x":1.5,"inner":{"name":"a","ok":true},"tag":null,"xs":[1,2]}"""
-	assert! (decode[Outer](src) or panic!($.message())).to_json().str() == src
+	assert! decode[Outer](src)?.to_json().str() == src
 }

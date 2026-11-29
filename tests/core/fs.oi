@@ -2,9 +2,9 @@ use fs
 
 test! "read" {
 	me :: src!().file
-	assert! (fs.read(me) or "").contains("use fs")
-	assert! (fs.read_bytes(me) or [])[0] == 117
-	assert! fs.read("nope.txt") == !string.(error("cannot open nope.txt"))
+	assert! fs.read(me)?.contains("use fs")
+	assert! fs.read_bytes(me)?[0] == 117
+	assert! fs.read("nope.txt") == error("cannot open nope.txt")
 }
 
 test! "write" {
@@ -12,8 +12,8 @@ test! "write" {
 	fs.mkdir(d)
 	fs.write(d / "a.txt", "hi\n")
 	fs.append(d / "a.txt", "yo")
-	assert! fs.read(d / "a.txt") == !string.("hi\nyo")
-	assert! (fs.list(d) or []) == [ "a.txt" ]
+	assert! fs.read(d / "a.txt") == "hi\nyo"
+	assert! fs.list(d) == [ "a.txt" ]
 	fs.remove(d / "a.txt")
 	fs.remove(d)
 	assert! !fs.exists(d)
@@ -21,9 +21,9 @@ test! "write" {
 
 test! "path" {
 	p : fs.Path : "a/b.txt"
-	assert! p.parent() == fs.Path.("a") && p.name() == "b.txt" && p.ext() == "txt"
+	assert! p.parent() == "a" && p.name() == "b.txt" && p.ext() == "txt"
 	rc : fs.Path : "/.rc"
-	assert! rc.parent() == fs.Path.("/") && rc.ext() == none
+	assert! rc.parent() == "/" && rc.ext() == none
 	assert! fs.exists(p"fs.oi")
 	tmp :: "/tmp"
 	assert! !fs.exists("{tmp}/oi_nope")
