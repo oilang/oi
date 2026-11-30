@@ -8,8 +8,13 @@ fn session(msgs: &[&str]) -> String {
 	session_until(msgs, "")
 }
 
-/// Like `session`, shutting down only once stdout mentions `until`.
+/// Starts a session and shuts down only once stdout mentions `until`.
 fn session_until(msgs: &[&str], until: &str) -> String {
+	session_with(msgs, until, &[])
+}
+
+/// Starts a session with extra environment variables.
+fn session_with(msgs: &[&str], until: &str, env: &[(&str, &str)]) -> String {
 	let frame = |msgs: &[&str]| -> String {
 		let frame = |msg: &&str| format!("Content-Length: {}\r\n\r\n{msg}", msg.len());
 		msgs.iter().map(frame).collect()
@@ -23,7 +28,12 @@ fn session_until(msgs: &[&str], until: &str) -> String {
 		r#"{"jsonrpc":"2.0","method":"exit"}"#,
 	];
 
-	let mut lsp = oi(&["lsp"]).stdin(Stdio::piped()).stderr(Stdio::inherit()).spawn().unwrap();
+	let mut lsp = oi(&["lsp"])
+		.envs(env.iter().copied())
+		.stdin(Stdio::piped())
+		.stderr(Stdio::inherit())
+		.spawn()
+		.unwrap();
 	let mut stdin = lsp.stdin.take().unwrap();
 	let mut stdout = BufReader::new(lsp.stdout.take().unwrap());
 	stdin.write_all(frame(&[&init, msgs].concat()).as_bytes()).unwrap();
@@ -125,4 +135,15 @@ fn diagnostics_publish_on_open() {
 
 	let diag = r#"{"diagnostics":[{"message":"expected int, got string\ndoes not match the declared type","range":{"end":{"character":13,"line":1},"start":{"character":10,"line":1}},"severity":1,"source":"oi"}],"uri":"file:///a.oi"}"#;
 	assert!(stdout.contains(diag), "{stdout}");
+}
+
+#[test]
+fn diagnostics_publish_a_timeout() {
+	let open = r#"{
+		"jsonrpc":"2.0",
+		"method":"textDocument/didOpen",
+		"params":{"textDocument":{"uri":"file:///a.oi","text":"x :: comp { n := 0; loop { if n < 0 { break } }; n }"}}
+	}"#;
+	let stdout = session_with(&[open], "publishDiagnostics", &[("OI_CHECK_TIMEOUT", "0")]);
+	assert!(stdout.contains(r#""message":"check timed out""#), "{stdout}");
 }

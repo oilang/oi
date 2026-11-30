@@ -348,7 +348,7 @@ fn strays(entry: &Path, stderr: &str, open: &HashMap<PathBuf, String>) -> HashMa
 }
 
 /// Run `oi` with `args` from `entry`'s dir in a child process, returning its stderr.
-/// Gives up on a newer request for `entry`, a 20s run, or shutdown.
+/// Gives up on a newer request for `entry`, shutdown, or `OI_CHECK_TIMEOUT` seconds (20).
 fn output(
 	args: &[&str],
 	entry: &Path,
@@ -365,12 +365,14 @@ fn output(
 	let reader = std::thread::spawn(move || std::io::read_to_string(pipe));
 	child.stdin.take()?.write_all(overlay.as_bytes()).ok();
 
+	let limit = std::env::var("OI_CHECK_TIMEOUT").ok().and_then(|secs| secs.parse().ok());
+	let limit = Duration::from_secs(limit.unwrap_or(20));
 	let started = Instant::now();
 	while child.try_wait().ok()?.is_none() {
 		let next = requests.recv_timeout(Duration::from_millis(50));
 		let stop = match &next {
 			Ok(next) => next == entry,
-			Err(RecvTimeoutError::Timeout) => started.elapsed() > Duration::from_secs(20),
+			Err(RecvTimeoutError::Timeout) => started.elapsed() > limit,
 			Err(RecvTimeoutError::Disconnected) => {
 				queue.clear();
 				true
@@ -379,7 +381,8 @@ fn output(
 		queue.extend(next);
 		if stop {
 			child.kill().and_then(|_| child.wait()).ok();
-			return None;
+			let hung = json!({ "file": entry.file_name()?.to_str()?, "severity": 2, "message": "check timed out" });
+			return (started.elapsed() > limit).then(|| format!("{hung}\n"));
 		}
 	}
 	reader.join().ok()?.ok()
