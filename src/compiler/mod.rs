@@ -1279,7 +1279,7 @@ impl<M: Module> Compiler<M> {
 					let packages = &self.world.publics.packages;
 					let ours = |n: &str| packages.get(module_of(n).unwrap_or_default()) == packages.get(&scope.module);
 					let param = |n: &str| type_params.iter().any(|p| p.name == n);
-					let foreign = TypeCtx::builtin_type(typ) || !ours(typ) || recv.is_some();
+					let foreign = TypeCtx::builtin_type(typ) || !ours(typ);
 					let blanket = param(typ);
 
 					// REF: [Rust RFC 2451](https://rust-lang.github.io/rfcs/2451-re-rebalancing-coherence.html)

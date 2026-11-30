@@ -521,6 +521,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		if let Some(name) = lt
 			.nominal()
 			.or((matches!(lt, Typ::Map(..)) || lt.keyed().is_some()).then_some("map"))
+			.or(matches!(lt, Typ::Fn(..) | Typ::Closure(..)).then_some("fn"))
 		{
 			// overloads
 			let key = format!("{name}.{method}");

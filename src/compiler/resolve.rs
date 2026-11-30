@@ -748,7 +748,7 @@ impl TypeCtx<'_> {
 
 	// Type names owned by the compiler.
 	pub fn builtin_type(name: &str) -> bool {
-		builtin(name).is_some() || matches!(name, "array" | "map") || sized(name, Span::default()).is_some()
+		builtin(name).is_some() || matches!(name, "array" | "map" | "fn") || sized(name, Span::default()).is_some()
 	}
 
 	// An instance of the core generic enum `key` binds.

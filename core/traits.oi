@@ -295,3 +295,59 @@ Ctx : Error < {
 	at :: err.at or do return ""
 	"  at {at}"
 }
+
+# pointwise fn math, `(f + g)(x)` is `f(x) + g(x)` and `(f * k)(x)` is `f(x) * k`
+[A, R: Neg] fn(a: A) R : Neg < {
+	neg :: fn(self) Self {
+		f := self
+		fn [move f] { -f($) }
+	}
+}
+[A, R: Add] fn(a: A) R : Add < {
+	add :: fn(self; other: Self) Self {
+		f, g := self, other
+		fn [move f, move g] { f($) + g($) }
+	}
+}
+[A, R: Add] fn(a: A) R : Add[R] < {
+	add :: fn(self; k: R) Self {
+		f, g := self, k
+		fn [move f, move g] { f($) + g }
+	}
+}
+[A, R: Sub] fn(a: A) R : Sub < {
+	sub :: fn(self; other: Self) Self {
+		f, g := self, other
+		fn [move f, move g] { f($) - g($) }
+	}
+}
+[A, R: Sub] fn(a: A) R : Sub[R] < {
+	sub :: fn(self; k: R) Self {
+		f, g := self, k
+		fn [move f, move g] { f($) - g }
+	}
+}
+[A, R: Mul] fn(a: A) R : Mul < {
+	mul :: fn(self; other: Self) Self {
+		f, g := self, other
+		fn [move f, move g] { f($) * g($) }
+	}
+}
+[A, R: Mul] fn(a: A) R : Mul[R] < {
+	mul :: fn(self; k: R) Self {
+		f, g := self, k
+		fn [move f, move g] { f($) * g }
+	}
+}
+[A, R: Div] fn(a: A) R : Div < {
+	div :: fn(self; other: Self) Self {
+		f, g := self, other
+		fn [move f, move g] { f($) / g($) }
+	}
+}
+[A, R: Div] fn(a: A) R : Div[R] < {
+	div :: fn(self; k: R) Self {
+		f, g := self, k
+		fn [move f, move g] { f($) / g }
+	}
+}

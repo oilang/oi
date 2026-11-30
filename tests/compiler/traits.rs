@@ -1112,6 +1112,16 @@ fn fn_types_claim_by_shape() {
 }
 
 #[test]
+fn fn_math_is_pointwise() {
+	let src = oi! {
+		sq :: fn(x: int) int { x * x }
+		dbl :: fn(x: int) int { x * 2 }
+		print((sq + dbl)(3), (sq * 2)(3), (-sq)(3), (sq / dbl)(3))
+	};
+	check(src, "15 18 -9 1");
+}
+
+#[test]
 fn casts_through_blanket_from() {
 	let main = oi! {
 		V :: struct { at: int }

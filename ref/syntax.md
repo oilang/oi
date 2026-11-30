@@ -664,7 +664,12 @@ assert!(Frac.{1, 2} == Frac.{2, 4})
 Point : Neg < {
 	neg :: fn(self) Self { Self.{ -self.x, -self.y } }
 }
-assert!(-Point.{1, 2} == Point.{-1, -2})
+assert! -Point.{1, 2} == Point.{-1, -2}
+
+# unary fns get the arithmetic traits pointwise, with a scalar allowed on the right
+sq :: fn(x: int) int { x * x }
+dbl :: fn(x: int) int { x * 2 }
+assert! (sq + dbl)(3) == 15 && (sq * 2)(3) == 18 && (-sq)(3) == -9
 
 # `< > <= >=` all derive from `PartialCmp`, where `none` means incomparable and makes each false
 # a total order claims `Cmp`, whose defaults fill `PartialCmp` and `Eq` too

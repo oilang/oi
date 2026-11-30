@@ -233,15 +233,12 @@ impl<'a, M: Module> Translator<'a, M> {
 						self.numcast(neg, &Typ::Float(32), &typ)
 					}
 					Typ::Float(_) => self.b.ins().fneg(v),
-					t if t.nominal().is_some() => match self.fill(t, role::NEG.path(), "neg", 1) {
+					t => match self.fill(t, role::NEG.path(), "neg", 1) {
 						Some(sig) => return Ok(self.emit_call(&sig, &[v])),
 						None => {
 							return fail(format!("cannot negate {typ}"), expr.1, format!("claim `Neg` for `{t}`"));
 						}
 					},
-					_ => {
-						return fail(format!("cannot negate {typ}"), expr.1, format!("this is {typ}"));
-					}
 				};
 				Ok((out, typ))
 			}

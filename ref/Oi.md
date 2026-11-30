@@ -91,7 +91,7 @@ tags: []
 	- not sure on model yet, but will probably start with V's and then figure out implementing a model with an effect system
 - [ ] more types (paths, `b\d+`, `version`, `date`, `typeid`, `complex\d+`, `matrix`) `odin v rust`
 - [ ] swizzle (tried implementing, but I'm going to add core vector types instead) `odin`
-- [ ] allow fn math with arithmetic traits
+- [x] allow fn math with arithmetic traits
 
 ## consider
 - `nil`
