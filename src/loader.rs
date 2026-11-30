@@ -322,7 +322,7 @@ type ConstFill<'a> = (&'a String, &'a TypeSlot, &'a Spanned<Expr>);
 // Fill an associated const.
 fn const_fill(e: &Expr) -> Option<ConstFill<'_>> {
 	match e {
-		Expr::Pub(_, b) => const_fill(&b.0),
+		Expr::Pub(_, b) | Expr::Annotated(_, b) => const_fill(&b.0),
 		Expr::Bind { name, typ, value: Some(v), .. } => Some((name, typ, v)),
 		_ => None,
 	}
@@ -626,11 +626,11 @@ impl Loader {
 		Some((e, v.1))
 	}
 
-	// Pull const fills out as associated consts keyed `Type::name`, returning type fills as aliases.
+	// Register const fills as associated consts keyed `Type::name`, returning type fills as aliases.
 	fn assoc_fills(
 		&mut self,
 		typ: &str,
-		fills: &mut Vec<Spanned<Expr>>,
+		fills: &[Spanned<Expr>],
 		scope: &Scope,
 	) -> Result<Vec<Spanned<Expr>>, Diagnostic> {
 		let mut aliases = vec![];
@@ -661,8 +661,6 @@ impl Loader {
 				));
 			}
 		}
-
-		fills.retain(|f| const_fill(&f.0).is_none_or(|(.., v)| self.const_value(v, scope).is_none()));
 		Ok(aliases)
 	}
 
@@ -840,8 +838,6 @@ impl Loader {
 				&& let Some((pubbed, name)) = args.first_mut().and_then(|a| wrapped_def(&mut a.0))
 			{
 				self.define(m, name, !main, public.or(pubbed), span)?;
-				m.items.push(item);
-				continue;
 			}
 
 			if let Expr::TypeAlias { name, typ: TypeExpr::Sum(members), .. } = &mut item.0
@@ -854,8 +850,18 @@ impl Loader {
 				continue;
 			}
 
+			// key an attribute macro's claim before expansion
+			let def = match &mut item.0 {
+				Expr::MacroCall { args, .. }
+					if anns.is_empty() && matches!(args.first(), Some((Expr::Claim(_), _))) =>
+				{
+					&mut args[0].0
+				}
+				def => def,
+			};
+
 			let mut assoc_types = vec![];
-			match &mut item.0 {
+			match def {
 				Expr::Fn(Func { name, .. })
 				| Expr::StructDef(StructDef { name, .. })
 				| Expr::EnumDef(EnumDef { name, .. })
@@ -866,7 +872,7 @@ impl Loader {
 						self.program.annotations.entry(name.clone()).or_default().extend(anns);
 					}
 					match &mut item.0 {
-						Expr::StructDef(s) => assoc_types = self.assoc_fills(&s.name, &mut s.fills, &m.scope)?,
+						Expr::StructDef(s) => assoc_types = self.assoc_fills(&s.name, &s.fills, &m.scope)?,
 						Expr::TraitDef(TraitDef { fields, .. }) => {
 							for f in fields {
 								if let TypeExpr::Infer(v) = &f.typ

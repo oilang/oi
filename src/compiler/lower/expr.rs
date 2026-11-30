@@ -1294,7 +1294,7 @@ impl<'a, M: Module> Translator<'a, M> {
 
 			Expr::Unsafe(inner) => {
 				self.unsafely += 1;
-				let v = self.expr(inner);
+				let v = self.lower(inner, hint);
 				self.unsafely -= 1;
 				v
 			}

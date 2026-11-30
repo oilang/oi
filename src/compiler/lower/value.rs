@@ -1381,9 +1381,12 @@ impl<'a, M: Module> Translator<'a, M> {
 				vec![self.b.use_var(out)]
 			}
 			Some((1, _)) => vec![self.copy_in(payload, &ok)],
-			_ => (ok.slots().unwrap_or_default().iter().enumerate())
-				.map(|(i, field)| self.ld_typ(payload, i as i32 * 8, field))
-				.collect(),
+			_ => {
+				let payload = self.copy_bind(payload, &ok);
+				(ok.slots().unwrap_or_default().iter().enumerate())
+					.map(|(i, field)| self.ld_typ(payload, i as i32 * 8, field))
+					.collect()
+			}
 		};
 		slots.push(flag);
 

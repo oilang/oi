@@ -324,11 +324,11 @@ pub(super) fn item<'token, I: Tokens<'token>>(
 			Some(_) => (Expr::Pub(Vis::Pub, Box::new(f)), ex.span()),
 			None => f,
 		});
+	let fill = attr_macro.clone().or(fill);
 	let fill = p.annotations.clone().or_not().then(fill).map_with(|(anns, f), ex| match anns {
 		Some(anns) => (Expr::Annotated(anns, Box::new(f)), ex.span()),
 		None => f,
 	});
-	let fill = attr_macro.clone().or(fill);
 	// field amendments
 	let fill = fill.map(Member::Fn).or(member);
 	let fill_block = doc_body(fill).map(|ms| {
@@ -440,7 +440,7 @@ pub(super) fn item<'token, I: Tokens<'token>>(
 		.annotations
 		.clone()
 		.then(vis.or_not())
-		.then(def.clone().or(p.bind.clone()))
+		.then(def.clone().or(p.bind.clone()).or(attr_macro.clone()))
 		.map_with(|((mut anns, public), item), ex| {
 			let item = match item {
 				(Expr::Annotated(inner, item), _) => {

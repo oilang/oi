@@ -178,6 +178,21 @@ fn notes_reach_the_def_a_macro_call_expands_to() {
 	check(src, "3");
 }
 
+#[test]
+fn notes_before_an_attr_macro_reach_its_def() {
+	let src = oi! {
+		keep! :: fn(input: Ast) Ast do input
+		mark :: ()
+		@mark @keep! A :: struct { x: int }
+		A :< {
+			@mark @keep! f :: fn(self) int do self.x
+		}
+		comp loop d in defs(mark) { print(d.name) }
+		print(A.{ 2 }.f())
+	};
+	check(src, "A\n2");
+}
+
 // binds, struct fills and claim fills
 #[test]
 fn attr_macro_positions() {
