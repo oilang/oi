@@ -326,11 +326,11 @@ fn equality_is_order_independent() {
 #[test]
 fn equality_rejects_a_missing_key() {
 	check(
-		indoc! {r#"
+		oi! {
 			a := ["p" = "v", "q" = "v", "r" = "v", "s" = "v"]
 			print a == ["p" = "v", "q" = "v", "r" = "v", "z" = "v"]
 			print a == ["p" = "v", "q" = "v", "r" = "v", "s" = "v"]
-		"#},
+		},
 		["false", "true"],
 	);
 }
@@ -338,13 +338,27 @@ fn equality_rejects_a_missing_key() {
 #[test]
 fn dot_literals() {
 	check(
-		indoc! {r#"
+		oi! {
 			M :: [string]int
 			a: M = .["a" = 1]
 			b :: M.["b" = 2]
 			e: M = .[]
 			a["a"] + b["b"] + e.len()
-		"#},
+		},
 		"3",
 	);
+}
+
+#[test]
+fn generic_from_fills_on_a_concrete_type() {
+	let src = oi! {
+		Color :: enum { red green blue }
+		Mask :: struct { word: u64 }
+		[E] Mask : From[Bits[E]] < {
+			from :: fn(b: Bits[E]) Mask { Mask.{ b.words[0] } }
+		}
+		s: [Color]() = .[.red .blue]
+		print(Mask.from(s).word, Mask.(s).word)
+	};
+	check(src, "5 5");
 }

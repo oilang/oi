@@ -343,7 +343,7 @@ pub(super) fn item<'token, I: Tokens<'token>>(
 		.map(|(name, args)| (name, args.unwrap_or_default()));
 	// arrays and maps
 	let unit = just(Token::LParen).then(just(Token::RParen)).to("()".to_string());
-	let kv = bracket(ident().or_not()).then(ident().or(unit));
+	let kv = bracket(ident().or_not()).then_ignore(p.adjacent.clone()).then(ident().or(unit));
 	let bracket_head =
 		(p.type_params.clone().then(kv.clone()))
 			.or(kv.map(|kv| (vec![], kv)))
@@ -362,6 +362,8 @@ pub(super) fn item<'token, I: Tokens<'token>>(
 	let head = (blanket.map(|(ps, t)| (t, ps)))
 		.or(p.lit_path.clone().then(p.type_params.clone()))
 		.or(bracket_head)
+		.map(|head| (head, vec![]))
+		.or(p.type_params.clone().then(p.lit_path.clone()).map(|(ps, t)| ((t, vec![]), ps)))
 		.boxed();
 	let claim = head
 		.clone()
@@ -376,7 +378,12 @@ pub(super) fn item<'token, I: Tokens<'token>>(
 			.then(list1(trait_ref.clone()))
 			.then(via)
 			.map(|(head, via)| ((head, via), (vec![], vec![]))))
-		.map_with(|((((typ, type_params), traits), via), (fills, fields)), ex| {
+		.map_with(|(((((typ, type_params), ps), traits), via), (mut fills, fields)), ex| {
+			for (fill, _) in &mut fills {
+				if let Expr::Fn(f) = fill {
+					f.type_params.splice(0..0, ps.iter().cloned());
+				}
+			}
 			(
 				Expr::Claim(Box::new(Claim {
 					typ,

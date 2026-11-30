@@ -1021,7 +1021,7 @@ impl TypeCtx<'_> {
 				check_reserved(&p.name, p.span)?;
 				let typ = self.param(&p.typ, p.span)?;
 				let lendable = matches!(
-					typ,
+					typ.variant().map_or(&typ, |(_, enum_typ)| enum_typ),
 					Typ::Int(_)
 						| Typ::UInt(_)
 						| Typ::ISize

@@ -19,7 +19,7 @@ use crate::ast::{
 	TraitRef, TypeExpr, TypeParam, TypeSlot, int_word,
 };
 use crate::diagnostics::{Diagnostic, SourceMap, arity_err, fail, unknown_member};
-use crate::loader::{Program, Publics, Scope, is_hook_trait, is_literal, module_of};
+use crate::loader::{Program, Publics, Scope, fold_const, is_hook_trait, is_literal, module_of};
 use crate::runtime;
 
 pub(crate) mod cache;
@@ -724,6 +724,9 @@ fn static_typ(e: &Expr, types: &TypeCtx, span: Span) -> Result<Typ, Diagnostic> 
 		Expr::Ident(n) if let Some((te, s)) = types.consts.binds.get(&types.scope.qualify_name(n)) => {
 			types.nested(n, span, "types itself")?.resolve(te, *s)
 		}
+		Expr::Binary(..) | Expr::Not(_) if let Some(lit) = fold_const(e, types.consts.map, types.scope) => {
+			static_typ(&lit, types, span)
+		}
 		_ => fail(NO_STATIC_TYPE, span, "annotate it, or initialize it with a literal"),
 	}
 }
@@ -1364,7 +1367,8 @@ impl<M: Module> Compiler<M> {
 									self.register_fills(typ, &bounds, d, home, &mut others, claim)?;
 								}
 							}
-							if !type_params.is_empty() {
+							let open = |p: &TypeParam| args.iter().any(|(te, _)| mentions(te, &p.name));
+							if !type_params.is_empty() || trait_fns(fills).flat_map(|f| &f.type_params).any(open) {
 								continue;
 							}
 						}

@@ -520,7 +520,7 @@ fn enum_indexed_arrays() {
 
 #[test]
 fn variant_types() {
-	let shape = indoc! {"
+	let shape = oi! {
 		Shape :: enum {
 			circle { radius: f64 }
 			triangle(f64, f64, f64)
@@ -528,18 +528,26 @@ fn variant_types() {
 		}
 		area :: fn(c: Shape.circle) f64 { c.radius * c.radius }
 		perimeter :: fn(t: Shape.triangle) f64 { t.0 + t.1 + t.2 }
-	"};
+		grow :: fn(mut c: Shape.circle) { c.radius = c.radius * 2.0 }
+	};
 	check(
 		[
 			shape,
-			indoc! {"
-			loop s in .[Shape.circle.{ radius = 2.0 }, .triangle.(3.0, 4.0, 5.0), .point] {
-				print(match s { is .circle => area(s), is .triangle => perimeter(s), _ => 0.0 })
-			}
-			print(area(.circle.{ radius = 1.0 }))
-		"},
+			oi! {
+				loop s in .[Shape.circle.{ radius = 2.0 }, .triangle.(3.0, 4.0, 5.0), .point] {
+					print(match s {
+						is .circle => area(s),
+						is .triangle => perimeter(s),
+						_ => 0.0
+					})
+				}
+				print(area(.circle.{ radius = 1.0 }))
+				s : Shape = .circle.{ radius = 1.0 }
+				if s is .circle { grow(mut s) }
+				print(s)
+			},
 		],
-		["4.0", "12.0", "0.0", "1.0"],
+		["4.0", "12.0", "0.0", "1.0", "circle.{radius = 2.0}"],
 	);
 	fail(
 		[shape, "s: Shape = .point", "area(s)"],

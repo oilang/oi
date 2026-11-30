@@ -279,7 +279,7 @@ impl<'a, M: Module> Translator<'a, M> {
 	) -> Result<Option<Picked>, Diagnostic> {
 		let tag = format!("{key}#");
 		if args.is_empty()
-			|| !self.funcs.keys().any(|k| k.starts_with(&tag))
+			|| !(self.funcs.keys().chain(self.world.generic_fns.keys())).any(|k| k.starts_with(&tag))
 			|| blanket
 				&& self
 					.type_of(&args[0])
@@ -311,36 +311,36 @@ impl<'a, M: Module> Translator<'a, M> {
 		own.or_else(|| self.recv_instance(&format!("{}.{name}", rc::base_name(&key)), recv))
 	}
 
-	// Find a fill whose parameter takes the given type.
-	pub(super) fn find_fill(&self, key: &str, skip: usize, typ: &Typ) -> Option<FnSig> {
+	// Walk key's numbered fills, instantiating generic ones from the receiver.
+	fn fills(&mut self, key: &str, recv: &Typ) -> impl Iterator<Item = FnSig> {
 		let tag = format!("{key}#");
-		let mut keys: Vec<&String> = self.funcs.keys().filter(|k| k.starts_with(&tag)).collect();
+		let mut keys: Vec<_> = (self.funcs.keys().chain(self.world.generic_fns.keys()))
+			.filter(|k| k.starts_with(&tag))
+			.cloned()
+			.collect();
 		keys.sort();
-		let hit =
-			(keys.into_iter()).find(|k| self.funcs[*k].params.get(skip).is_some_and(|p| access_peel(&p.typ) == typ))?;
-		Some(self.funcs[hit].clone())
+		(keys.into_iter()).filter_map(move |k| self.funcs.get(&k).cloned().or_else(|| self.recv_instance(&k, recv)))
+	}
+
+	// Find a fill whose parameter takes the given type.
+	pub(super) fn find_fill(&mut self, key: &str, skip: usize, typ: &Typ) -> Option<FnSig> {
+		self.fills(key, typ)
+			.find(|s| s.params.get(skip).is_some_and(|p| access_peel(&p.typ) == typ))
 	}
 
 	// A generic type's numbered fill of a method.
 	pub(super) fn generic_fill(&mut self, recv: &Typ, method: &str, arg: &Typ) -> Option<FnSig> {
-		let tag = format!("{}.{method}#", rc::base_name(&recv.key()));
-		let keys: Vec<_> = self.world.generic_fns.keys().filter(|k| k.starts_with(&tag)).cloned().collect();
-		(keys.iter().filter_map(|k| self.recv_instance(k, recv)))
+		let key = format!("{}.{method}", rc::base_name(&recv.key()));
+		self.fills(&key, recv)
 			.find(|s| s.params.get(1).is_some_and(|p| access_peel(&p.typ) == arg))
 	}
 
 	// The int type a claim of a method takes as its operand.
 	pub(super) fn int_operand(&mut self, recv: &Typ, method: &str) -> Option<Typ> {
-		let tag = format!("{}.{method}#", rc::base_name(&recv.key()));
-		let keys: Vec<_> = (self.funcs.keys().chain(self.world.generic_fns.keys()))
-			.filter(|k| k.starts_with(&tag))
-			.cloned()
-			.collect();
-		(keys
-			.iter()
-			.filter_map(|k| self.funcs.get(k).cloned().or_else(|| self.recv_instance(k, recv))))
-		.filter_map(|s| Some(access_peel(&s.params.get(1)?.typ).clone()))
-		.find(|t| matches!(t, Typ::Int(_) | Typ::UInt(_) | Typ::ISize | Typ::USize))
+		let key = format!("{}.{method}", rc::base_name(&recv.key()));
+		let operand = |s: FnSig| Some(access_peel(&s.params.get(1)?.typ).clone());
+		(self.fills(&key, recv).filter_map(operand))
+			.find(|t| matches!(t, Typ::Int(_) | Typ::UInt(_) | Typ::ISize | Typ::USize))
 	}
 
 	// List the fills of a method from the blanket claims covering a type.

@@ -1113,7 +1113,7 @@ impl<'a, M: Module> Translator<'a, M> {
 	}
 
 	// Check that error `from` can flow into `to`, returning the `From` conversion it needs, if any.
-	fn err_into(&self, from: &Typ, to: &Typ, msg: String, span: Span) -> Result<Option<FnSig>, Diagnostic> {
+	fn err_into(&mut self, from: &Typ, to: &Typ, msg: String, span: Span) -> Result<Option<FnSig>, Diagnostic> {
 		let in_sum = self.through_sum(Some(to), |t| t == from).as_ref() == Some(from);
 		if to == from || in_sum || (*to == Typ::Error && self.open_error(from)) {
 			return Ok(None);

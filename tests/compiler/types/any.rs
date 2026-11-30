@@ -173,7 +173,7 @@ fn local_type_binds_alias() {
 fn type_of_static_in_signatures() {
 	check(
 		indoc! {"
-			x := 3
+			x := 1 + 2
 			f :: fn(a: type(x)) type(x) { a + 1 }
 			S :: struct { v: type(x) }
 			print(f(2), S.{4}.v)
