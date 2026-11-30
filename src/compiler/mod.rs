@@ -91,6 +91,7 @@ struct Fills<'a, 'b> {
 	generic: bool,
 	targs: &'b [(String, TypeExpr)],
 	ext: bool,
+	recv: Option<&'a TypeExpr>,
 }
 
 #[derive(Clone)]
@@ -978,13 +979,14 @@ impl<M: Module> Compiler<M> {
 			};
 			Param::type_receiver(&mut params);
 
-			if type_params.is_empty() && fill.type_params.is_empty() {
+			if type_params.is_empty() && fill.type_params.is_empty() && claim.recv.is_none() {
 				others.push(FnItem::new(key, scope, (params, params_tuple, ret), &fill.body));
 				continue;
 			}
 
 			let named = |param: &TypeParam| TypeExpr::Name(param.name.clone());
 			let self_typ = match (typ, type_params) {
+				_ if let Some(recv) = claim.recv => recv.clone(),
 				("array", [elem, ..]) => TypeExpr::Array(Box::new(named(elem))),
 				("map", [key, value, ..]) => TypeExpr::Map(Box::new(named(key)), Box::new(named(value))),
 				("map", [key]) => TypeExpr::Map(Box::new(named(key)), Box::new(TypeExpr::Name("()".into()))),
@@ -1262,6 +1264,7 @@ impl<M: Module> Compiler<M> {
 				Expr::Claim(Claim {
 					typ,
 					type_params,
+					recv,
 					traits: claimed,
 					via,
 					fills,
@@ -1276,7 +1279,7 @@ impl<M: Module> Compiler<M> {
 					let packages = &self.world.publics.packages;
 					let ours = |n: &str| packages.get(module_of(n).unwrap_or_default()) == packages.get(&scope.module);
 					let param = |n: &str| type_params.iter().any(|p| p.name == n);
-					let foreign = TypeCtx::builtin_type(typ) || !ours(typ);
+					let foreign = TypeCtx::builtin_type(typ) || !ours(typ) || recv.is_some();
 					let blanket = param(typ);
 
 					// REF: [Rust RFC 2451](https://rust-lang.github.io/rfcs/2451-re-rebalancing-coherence.html)
@@ -1361,6 +1364,7 @@ impl<M: Module> Compiler<M> {
 									let claim = Fills {
 										decls: &decls,
 										targs: &targs,
+										recv: recv.as_ref(),
 										..Fills::default()
 									};
 									let d = std::slice::from_ref(bind_trait_args(d, tps, args));
@@ -1390,6 +1394,7 @@ impl<M: Module> Compiler<M> {
 						generic,
 						targs: &targs,
 						ext,
+						recv: recv.as_ref(),
 					};
 					self.register_fills(typ, type_params, fills, scope, &mut others, claim)?;
 				}

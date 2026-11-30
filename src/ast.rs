@@ -349,6 +349,7 @@ pub struct StructDef {
 pub struct Claim {
 	pub typ: String,
 	pub type_params: Vec<TypeParam>,
+	pub recv: Option<TypeExpr>,
 	pub traits: Vec<TraitRef>,
 	pub via: Option<String>,
 	pub fills: Vec<Spanned<Expr>>,

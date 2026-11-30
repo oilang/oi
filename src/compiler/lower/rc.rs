@@ -763,6 +763,7 @@ pub(crate) fn base_name(name: &str) -> &str {
 	match name.strip_prefix('[') {
 		Some(rest) if rest.starts_with(']') => "array",
 		Some(rest) if !rest.starts_with(|c: char| c.is_ascii_digit()) => "map",
+		_ if name.starts_with("fn(") => "fn",
 		_ => name.split('[').next().unwrap_or(name),
 	}
 }

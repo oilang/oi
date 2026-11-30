@@ -1091,6 +1091,27 @@ fn blanket_claims() {
 }
 
 #[test]
+fn fn_types_claim_by_shape() {
+	let src = oi! {
+		Arity :: trait { arity: fn(self) int }
+		[A, R] fn(a: A) R : Arity < {
+			arity :: fn(self) int do 1
+		}
+		Twice :: trait { twice: fn(self; x: int) int }
+		[R] fn(a: int) R : Twice < {
+			twice :: fn(self; x: int) int { self(self(x)) }
+		}
+		sq :: fn(x: int) int { x * x }
+
+		n := 3
+		inc: fn(int) int = { $ + n }
+		print(sq.arity(), sq.twice(3), inc.twice(1))
+	};
+	check(src, "1 81 7");
+	fail("fn() int : Neg < {}", "`fn : Neg` is an orphan claim");
+}
+
+#[test]
 fn casts_through_blanket_from() {
 	let main = oi! {
 		V :: struct { at: int }

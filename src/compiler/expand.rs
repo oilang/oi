@@ -43,6 +43,7 @@ pub(super) fn lend(
 						Expr::Claim(Box::new(Claim {
 							typ: claim.typ.clone(),
 							type_params: claim.type_params.clone(),
+							recv: claim.recv.clone(),
 							traits: claim.traits.clone(),
 							via: claim.via.clone(),
 							fills: claim.fills.iter().filter(|e| live(e)).cloned().collect(),
