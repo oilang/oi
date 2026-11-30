@@ -119,7 +119,7 @@ impl Scope {
 
 	// Resolve a bare name through this module's env, qualifying a miss into its own module.
 	pub(crate) fn qualify_name(&self, name: &str) -> String {
-		if let Some((m, t)) = name.split_once('.') {
+		if let Some((m, t)) = name.rsplit_once('.') {
 			return match self.visible.get(m) {
 				Some(vis) => {
 					let t = vis.only.as_ref().and_then(|o| o.get(t)).map_or(t, String::as_str);
@@ -1136,10 +1136,19 @@ impl Loader {
 
 	// Rewrite `m.sub` to an import of submodule `sub`.
 	fn reach_submodules(&self, e: &mut Spanned<Expr>, scope: &mut Scope, imports: &mut Vec<(String, Span)>) {
+		// a quote names its own module by leaf
+		let leaf = scope.module.rsplit('.').next().unwrap_or_default();
+		let own = (matches!(e.0, Expr::Quote(_)) && !scope.visible.contains_key(leaf)).then(|| leaf.to_string());
+		if let Some(leaf) = own.clone() {
+			scope.visible.insert(leaf, Visible { module: scope.module.clone(), only: None });
+		}
+
 		e.0.for_children(|c| match c {
 			Child::List(list) => list.iter_mut().for_each(|e| self.reach_submodules(e, scope, imports)),
 			Child::One(e) => self.reach_submodules(e, scope, imports),
 		});
+		_ = own.map(|leaf| scope.visible.remove(&leaf));
+
 		if let Expr::Field { tuple, field } = &e.0
 			&& let Expr::Ident(head) = &tuple.0
 			&& let Some(Visible { module, only }) = scope.visible.get(head)

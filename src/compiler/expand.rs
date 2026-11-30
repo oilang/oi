@@ -7,8 +7,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::ast::{
-	Capture, Child, Claim, EnumDef, EnumVariant, Expr, Func, MatchArm, Param, Span, Spanned, StructDef, TraitDef,
-	TypeExpr, int_word,
+	Access, Capture, Child, Claim, EnumDef, EnumVariant, Expr, Func, MatchArm, Param, Span, Spanned, StructDef,
+	TraitDef, TypeExpr, int_word,
 };
 use crate::diagnostics::{Diagnostic, SourceMap, arity_err, fail};
 use crate::loader::{Module, Program, Publics, Scope, module_of, wrapped_def};
@@ -280,7 +280,7 @@ fn direct_calls(e: &mut Expr, macros: &HashMap<String, (usize, *const u8)>, scop
 // Resolve a template's module paths where the macro is defined.
 fn def_site(e: &mut Expr, scope: &Scope) {
 	let key = |path: &str| {
-		let (m, rest) = path.split_once('.')?;
+		let (m, rest) = path.rsplit_once('.')?;
 		match scope.visible.contains_key(m) {
 			true => Some(scope.qualify_name(path)),
 			false => (scope.module.rsplit('.').next() == Some(m)).then(|| scope.qualify_name(rest)),
@@ -940,14 +940,20 @@ pub(super) fn spread_arms(arms: &mut Vec<MatchArm>) {
 // A `name: Type` param Ast.
 fn to_param(hole: &Param, a: &Spanned<Expr>) -> Param {
 	let mut p = hole.clone();
-	let (notes, _, (e, _)) = Expr::peel_meta(a);
-	if let Expr::Bind { name, typ: Some(t), value, .. } = e {
+	let (notes, _, mut e) = Expr::peel_meta(a);
+
+	if let Expr::ArgMod(access, inner) = &e.0 {
+		(p.access, e) = (*access, inner);
+	}
+
+	if let Expr::Bind { name, typ: Some(t), value, .. } = &e.0 {
 		p.name = name.split('#').next().unwrap_or(name).into();
 		(p.typ, p.default) = (t.0.clone(), value.as_deref().cloned());
 		p.annotations.extend_from_slice(notes);
 	} else {
 		flag("a param hole needs a `name: Type` Ast", ());
 	}
+
 	p
 }
 
@@ -1308,12 +1314,18 @@ fn field_ast(f: &Param) -> Expr {
 	if let Some(key) = hole_key(&f.typ).filter(|_| f.name.is_empty()) {
 		return Expr::Unquote(key.to_string());
 	}
+
 	let bind = Expr::Bind {
 		mutable: false,
 		name: f.name.clone(),
 		typ: Some(Box::new((f.typ.clone(), f.span))),
 		value: f.default.clone().map(Box::new),
 	};
+	let bind = match f.access {
+		Access::Read => bind,
+		access => Expr::ArgMod(access, Box::new((bind, f.span))),
+	};
+
 	match f.annotations.is_empty() {
 		true => bind,
 		false => Expr::Annotated(f.annotations.clone(), Box::new((bind, f.span))),
@@ -1330,12 +1342,14 @@ pub(crate) extern "C" fn rt_ast_method(a: *mut Spanned<Expr>, m: *const runtime:
 		let (key, value) = (Box::new(key.clone()), Box::new(value.clone()));
 		ast(Expr::Assign { key, value })
 	};
+
 	let m = unsafe { runtime::str_bytes(m) };
 	let (notes, _, (subject, span)) = Expr::peel_meta(unsafe { &*a });
 	let subject = match subject {
-		Expr::Resolved(_, written) => &written.0,
+		Expr::Resolved(_, inner) | Expr::ArgMod(_, inner) => &inner.0,
 		subject => subject,
 	};
+
 	match (m, subject) {
 		(b"notes", _) => asts(&mut notes.iter()),
 		(b"doc", _) => {

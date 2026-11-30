@@ -236,6 +236,19 @@ fn splat_spreads_into_a_claim_body() {
 }
 
 #[test]
+fn spliced_params_keep_access() {
+	let src = oi!(r#"
+		twin! :: fn(f: Ast) Ast { `bump :: fn(%{..f.items}) { n += 1 }` }
+		@twin!
+		bump :: fn(mut n: int) {}
+		count := 1
+		bump(mut count)
+		print(count)
+	"#);
+	check(src, "2");
+}
+
+#[test]
 fn reads_docs() {
 	check(
 		indoc! {r#"
@@ -374,6 +387,15 @@ fn nested_module_macro() {
 			],
 		)
 		.check("2");
+}
+
+#[test]
+fn quote_reaches_own_submodule() {
+	Project::new()
+		.main(["use m", "print(m.one!())"])
+		.lib("m", "pub one! :: fn() Ast { `m.sub.one()` }")
+		.file("m/sub/lib.oi", "pub one :: fn() int { 1 }")
+		.check("1");
 }
 
 #[test]
