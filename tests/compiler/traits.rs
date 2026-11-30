@@ -971,6 +971,24 @@ fn embedding_promotes_a_parameterized_claim() {
 }
 
 #[test]
+fn embedding_promotes_a_generic_claim() {
+	let src = oi! {
+		Speak :: trait { speak: fn(self) string }
+		Box[T] :: struct { v: T }
+		Box[T] : Speak < {
+			speak :: fn(self) string { "box {self.v}" }
+		}
+
+		say[T: Speak] :: fn(x: T) string do x.speak()
+		C :: struct { Box[int]; c: int }
+		W :: struct { b: Box[int] }
+		W :< Speak via b
+		print(say(C.{ Box = Box[int].{ 3 } }), say(W.{ Box[int].{ 4 } }))
+	};
+	check(src, "box 3 box 4");
+}
+
+#[test]
 fn embedding_skips_claims_that_take_self() {
 	let src = oi! {
 		use time
@@ -1199,6 +1217,13 @@ fn generic_claims() {
 		print(Box.{ "a" }.g(), Box.{ 9 } - Box.{ 2 })
 	};
 	check(src, "a 5");
+
+	let src = oi! {
+		Box[T] :: struct { v: T }
+		Box[T] : Display < { str :: fn(self) string do "box" }
+		print(Box.{ v = 1 })
+	};
+	check(src, "box");
 }
 
 #[test]

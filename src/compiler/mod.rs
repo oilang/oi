@@ -92,6 +92,7 @@ struct Fills<'a, 'b> {
 	targs: &'b [(String, TypeExpr)],
 	ext: bool,
 	recv: Option<&'a TypeExpr>,
+	default: bool,
 }
 
 #[derive(Clone)]
@@ -202,6 +203,7 @@ pub(crate) struct GenericFnDef {
 	pub module: String,
 	pub span: Span,
 	pub pure: bool,
+	pub default: bool,
 	pub ctx: Option<String>,
 }
 
@@ -226,6 +228,7 @@ impl GenericFnDef {
 			module: module.into(),
 			span,
 			pure: false,
+			default: false,
 			ctx: Some(CONTEXT.into()),
 		}
 	}
@@ -1010,6 +1013,7 @@ impl<M: Module> Compiler<M> {
 
 			let def = GenericFnDef {
 				self_typ: Some(self_typ),
+				default: claim.default,
 				..GenericFnDef::new((params, params_tuple, ret), &fill.body, all_params, &scope.module, m.1)
 			};
 			self.world.generic_fns.insert(key, def);
@@ -1365,6 +1369,7 @@ impl<M: Module> Compiler<M> {
 										decls: &decls,
 										targs: &targs,
 										recv: recv.as_ref(),
+										default: true,
 										..Fills::default()
 									};
 									let d = std::slice::from_ref(bind_trait_args(d, tps, args));
@@ -1395,6 +1400,7 @@ impl<M: Module> Compiler<M> {
 						targs: &targs,
 						ext,
 						recv: recv.as_ref(),
+						..Fills::default()
 					};
 					self.register_fills(typ, type_params, fills, scope, &mut others, claim)?;
 				}
@@ -1681,7 +1687,7 @@ impl<M: Module> Compiler<M> {
 			return fail(msg, b.span, "claim `Drop` too");
 		}
 
-		let promoted = promote_embeds(&structs, &mut self.world.trait_impls, &trait_bodies, &traits, scope_of);
+		let promoted = promote_embeds(&structs, &mut self.world, &trait_bodies, &traits, scope_of);
 		trait_bodies.extend(promoted);
 
 		// generic claims

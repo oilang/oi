@@ -205,6 +205,7 @@ impl<'a, M: Module> Translator<'a, M> {
 			module: self.types.scope.module.clone(),
 			span,
 			pure: self.pure,
+			default: false,
 			ctx,
 		};
 		let sym = format!("anon${}_{}", span.start, self.out.mono.len());

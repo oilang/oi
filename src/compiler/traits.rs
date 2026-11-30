@@ -189,7 +189,7 @@ fn unliftable(f: &Func, by: &[(String, TypeExpr)]) -> bool {
 // Embedding promotes the embedded type's claims, routed like an implicit `via`.
 pub(super) fn promote_embeds<'p>(
 	structs: &HashMap<String, Vec<FieldDef>>,
-	impls: &mut HashSet<(String, String)>,
+	world: &mut World,
 	claims: &[TraitBody<'p>],
 	traits: &HashMap<&str, TraitItem>,
 	scope_of: impl Fn(&str) -> &'p Scope,
@@ -209,7 +209,14 @@ pub(super) fn promote_embeds<'p>(
 				let sn = lends(f);
 				// a trait object claims its own trait
 				let tns: Vec<String> = match f.typ {
-					Typ::Struct(..) => (impls.iter().filter(|(t, _)| *t == sn)).map(|(_, tn)| tn.clone()).collect(),
+					Typ::Struct(..) => {
+						// generic claims
+						let generic = (world.generic_claims.keys()).filter(|k| {
+							k.0 == lower::base_name(&sn) && world.claim_args.get(*k).is_none_or(Vec::is_empty)
+						});
+						let own = world.trait_impls.iter().filter(|(t, _)| *t == sn);
+						own.chain(generic).map(|(_, tn)| tn.clone()).collect()
+					}
 					Typ::Trait(_) | Typ::Error => vec![sn.clone()],
 					_ => continue,
 				};
@@ -219,7 +226,7 @@ pub(super) fn promote_embeds<'p>(
 					let args = (claims.iter().chain(out.iter()))
 						.find(|b| b.typ == sn && b.trait_name == tn)
 						.map_or(&[][..], |b| b.args);
-					if is_hook_trait(&tn) || !lifts(&tn, args) || !impls.insert((typ.clone(), tn.clone())) {
+					if is_hook_trait(&tn) || !lifts(&tn, args) || !world.trait_impls.insert((typ.clone(), tn.clone())) {
 						continue;
 					}
 
@@ -268,7 +275,8 @@ pub(super) fn check_impls<'p>(
 				return fail(msg, span, "no such field");
 			};
 			// check whether a via actually claims the mentioned trait
-			if sn != tn && !world.trait_impls.contains(&(sn.clone(), tn.to_string())) {
+			let generic = world.generic_claims.contains_key(&(lower::base_name(&sn).into(), tn.clone()));
+			if sn != tn && !generic && !world.trait_impls.contains(&(sn.clone(), tn.to_string())) {
 				let msg = format!("`{sn}` does not claim `{tn}`, so `{typ}` cannot delegate to it");
 				return fail(msg, span, "claim it first");
 			}

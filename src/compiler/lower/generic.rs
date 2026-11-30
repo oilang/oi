@@ -378,7 +378,7 @@ impl<'a, M: Module> Translator<'a, M> {
 			ctx: def.ctx.clone(),
 			unsafe_call: false,
 			pure: def.pure || has_ann(self.types.consts.anns, name, role::PURE.path()),
-			default: false,
+			default: def.default,
 		};
 		self.out.mono.insert(sym.clone(), fn_sig.clone());
 		self.out.pending.push((sym, def.clone(), subst));
