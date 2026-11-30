@@ -7,6 +7,7 @@ pub mod repl;
 pub mod run;
 
 use oi::Reported;
+use oi::driver::DebugOpts;
 
 use crate::cli::Command;
 
@@ -16,6 +17,11 @@ pub fn dispatch(cmd: Command) -> Result<(), Reported> {
 		Command::Init => init::init(),
 		Command::New { name } => init::new(&name),
 		Command::Run { file, args, opts } => run::run(&run::entry(file), args, opts),
+		Command::Check { file } => run::run(
+			&run::entry(file),
+			vec![],
+			DebugOpts { check: true, ..Default::default() },
+		),
 		Command::Build { file, out, lib, target, timings } => {
 			run::build(&run::entry(file), out.as_deref(), lib, target.as_deref(), timings)
 		}

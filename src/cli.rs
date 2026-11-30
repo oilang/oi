@@ -58,6 +58,12 @@ pub enum Command {
 		opts: DebugOpts,
 	},
 
+	/// Parse and type-check an Oi file without running it.
+	Check {
+		/// Path to the .oi source file.
+		file: Option<PathBuf>,
+	},
+
 	/// Compile an Oi file to a native executable.
 	Build {
 		/// Path to the source file.

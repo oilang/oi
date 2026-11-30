@@ -83,6 +83,7 @@ fn emit_dumps_each_stage_to_stderr() {
 fn check_type_checks_without_running() {
 	let dir = Project::new().file("main.oi", r#"print("should not run")"#);
 	assert_eq!(dir.ok(&["run", "--check"]), "");
+	assert_eq!(dir.ok(&["check"]), "");
 
 	let dir = Project::new().file("main.oi", "x + 1");
 	let out = dir.oi(&["run", "--check"]);

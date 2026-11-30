@@ -58,7 +58,7 @@ fn run() -> Result<(), Box<dyn Error + Sync + Send>> {
 
 			let overlay = serde_json::to_string(&*unsaved.lock().unwrap()).unwrap_or_default();
 			let mut oi = |args: &[&str]| output(args, &entry, &overlay, &requests, &mut queue);
-			let Some(mut stderr) = oi(&["run", "--check", &entry.to_string_lossy()]) else {
+			let Some(mut stderr) = oi(&["check", &entry.to_string_lossy()]) else {
 				continue;
 			};
 
