@@ -295,7 +295,7 @@ impl<'a, M: Module> Translator<'a, M> {
 	}
 
 	// Clone the buffer before a write if it's shared.
-	pub(super) fn cow_array(&mut self, header: Value, elem: &Typ) {
+	pub(crate) fn cow_array(&mut self, header: Value, elem: &Typ) {
 		let size = self.stride_val(elem);
 		let n = self.rt_call("array_cow", &[header, size]).unwrap();
 		let zero = self.b.ins().iconst(self.int, 0);

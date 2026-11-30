@@ -133,7 +133,9 @@ pub(crate) fn self_option(ret: &TypeSlot) -> bool {
 // Whether an object can call it.
 pub(crate) fn object_safe(Func { params, ret, .. }: &Func) -> bool {
 	let boxable = |te: &TypeExpr| match te {
-		TypeExpr::Name("Self") | TypeExpr::Generic("Option", [TypeExpr::Name("Self")]) => true,
+		TypeExpr::Name("Self")
+		| TypeExpr::Generic("Option", [TypeExpr::Name("Self")])
+		| TypeExpr::Array(TypeExpr::Name("Self")) => true,
 		te => !mentions(te, "Self"),
 	};
 	ret.as_ref().is_none_or(|(te, _)| boxable(te)) && !params.iter().skip(1).any(|p| mentions(&p.typ, "Self"))

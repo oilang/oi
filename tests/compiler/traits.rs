@@ -608,24 +608,32 @@ fn self_return_reboxes_through_object() {
 }
 
 #[test]
-fn option_self_return_reboxes_through_object() {
+fn option_and_array_self_returns_rebox_through_object() {
 	let src = oi! {
 		Pet :: trait {
 			name : fn(self) string
 			next : fn(self) ?Self
+			litter : fn(self) []Self
 		}
 		Dog :: struct { n: string }
 		Dog : Pet < {
 			name :: fn(self) string { self.n }
-			next :: fn(self) ?Self { if self.n == "rex" { Dog.{ "max" } } else { none } }
+			next :: fn(self) ?Self {
+				if self.n == "rex" { Dog.{ "max" } } else { none }
+			}
+			litter :: fn(self) []Self {
+				.[Dog.{ "{self.n}1" }, Dog.{ "{self.n}2" }]
+			}
 		}
 		p : Pet : Dog.{ "rex" }
 		match p.next() {
 			.some.(q) => print(q.name(), (q.next() or Dog.{ "end" }).name()),
 			_ => print("none"),
 		}
+		xs := p.litter()
+		print(xs.len(), xs[0].litter()[1].name())
 	};
-	check(src, "max end");
+	check(src, ["max end", "2 rex12"]);
 	assert_clean(src);
 
 	let src = oi! {

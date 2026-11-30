@@ -1184,15 +1184,15 @@ impl<'a, M: Module> Translator<'a, M> {
 			return fail(msg, span, "an object only borrows its data");
 		}
 
-		// Self/?Self
+		// Self/?Self/[]Self
 		let bare = matches!(ret, Some((TypeExpr::Name("Self"), _)));
 		let opt = self_option(ret);
+		let elems = matches!(ret, Some((TypeExpr::Array(TypeExpr::Name("Self")), _)));
 		if !object_safe(decl) {
 			let msg = format!("cannot call `{method}` through a `{tn}` object");
 			return fail(msg, span, "uses `Self` beyond the receiver");
 		}
 
-		// the receiver slot is the erased data pointer, the rest resolve like any signature
 		let mut typs = vec![FnParam::new(Typ::Trait(tn.into()))];
 		for p in params.iter().skip(1) {
 			typs.push(FnParam::of(p, access_wrap(p.access, types.resolve(&p.typ, p.span)?)));
@@ -1201,6 +1201,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		let ret = match ret {
 			_ if bare => Typ::Trait(tn.into()),
 			_ if opt => self.types.core_enum(role::OPTION, &[Typ::Trait(tn.into())]),
+			_ if elems => Typ::Array(Box::new(Typ::Trait(tn.into()))),
 			Some((te, s)) => types.resolve(te, *s)?,
 			None => Typ::unit(),
 		};
@@ -1220,6 +1221,15 @@ impl<'a, M: Module> Translator<'a, M> {
 			});
 			self.enter(done);
 		}
+
+		if elems {
+			let (desc, data) = (self.ld_word(boxv, -16), self.array_data(val));
+			self.each_elem(val, &typ, |s, i, ev| {
+				let (boxp, at) = (s.box_with(desc, vtable, ev), s.nth_addr(data, i, &Typ::ISize));
+				s.st(at, 0, boxp);
+			});
+		}
+
 		if !bare {
 			return Ok((val, typ));
 		}
