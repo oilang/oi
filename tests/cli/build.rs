@@ -115,6 +115,23 @@ fn link_annotation_accepts_a_file_path() {
 }
 
 #[test]
+fn link_annotation_takes_a_static_archive_under_build_only() {
+	let src = [r#"@link.{"s7"}"#, "seven : fn() int : foreign", "print(unsafe seven())"];
+	let dir = Project::new()
+		.file("dep.c", "long seven(void) { return 7; }")
+		.file("main.oi", src);
+	let ar = Command::new("sh")
+		.args(["-c", "cc -c dep.c && ar rcs libs7.a dep.o"])
+		.current_dir(&dir)
+		.status();
+	assert!(ar.unwrap().success());
+
+	dir.ok(&["build"]);
+	assert_eq!(trim(&bin(dir.as_ref().join("main")).stdout), "7");
+	assert!(stderr(&dir.oi(&["run", "main.oi"])).contains("needs `oi build`"));
+}
+
+#[test]
 fn c_structs_cross_by_value() {
 	let dep = indoc! {"
 		typedef struct { int a; double b; } Small;
@@ -217,18 +234,16 @@ fn export_annotation_marks_c_abi_fns() {
 
 #[test]
 fn c_calls_oi_with_structs_by_value() {
-	let src = indoc! {"
-		@c
-		Vec2 :: struct { x: f32, y: f32 }
-		@c
-		Big :: struct { n: int, d: [3]f64 }
-		@export
-		sum :: fn(v: Vec2, b: Big) f64 { f64.(v.x + v.y) + f64.(b.n) + b.d[2] }
-		@export
-		grow :: fn(n: int, b: Big) Big { .{ n = b.n + n, d = b.d } }
-		@export
-		apply :: fn(f: @c fn(v: Vec2) Vec2, g: @c fn(n: int) Big, v: Vec2) Vec2 { .{ x = f(v).y, y = f32.(g(4).n) } }
-	"};
+	let src = oi! {
+		@c Vec2 :: struct { x: f32, y: f32 }
+		@c Big :: struct { n: int, d: [3]f64 }
+
+		@export sum :: fn(v: Vec2, b: Big) f64 { f64.(v.x + v.y) + f64.(b.n) + b.d[2] }
+		@export grow :: fn(n: int, b: Big) Big { .{ n = b.n + n, d = b.d } }
+		@export apply :: fn(f: @c fn(v: Vec2) Vec2, g: @c fn(n: int) Big, v: Vec2) Vec2 { .{ x = f(v).y, y = f32.(g(4).n) } }
+
+		main :: fn() do print(0)
+	};
 	let caller = indoc! {r#"
 		#include <stdio.h>
 		typedef struct { float x, y; } Vec2;

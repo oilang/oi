@@ -144,6 +144,7 @@ pub fn build_source(
 			.map_err(|e| fail(format!("cannot write {}: {e}", tmp.display())))
 	};
 	let libs = link_libs.iter().flat_map(|l| match Path::new(l).is_absolute() {
+		true if l.ends_with(".a") => vec![l.clone()],
 		true => vec![
 			l.clone(),
 			format!("-Wl,-rpath,{}", Path::new(l).parent().unwrap().display()),

@@ -1399,7 +1399,7 @@ impl<M: Module> Compiler<M> {
 					self.register_fills(typ, type_params, fills, scope, &mut others, claim)?;
 				}
 				Expr::Fn(Func { name: "main", body, ret, .. }) => {
-					main_body = Some(body);
+					main_body = Some(if self.lib { &[] } else { body });
 					main_ret = ret.as_deref();
 				}
 				Expr::Fn(func) if !func.type_params.is_empty() => {
@@ -1788,8 +1788,7 @@ impl<M: Module> Compiler<M> {
 			let access: Vec<Access> = param_types.iter().map(|(_, a, _)| *a).collect();
 			let ret = types.resolve(ret, span)?;
 			let mut bare = display_name(name).to_string();
-			// filter out cross-platform libs
-			let cross = *self.module.isa().triple() != Triple::host();
+			let mut unloaded = *self.module.isa().triple() != Triple::host();
 
 			// `@link`
 			let link = role::LINK.path();
@@ -1816,7 +1815,8 @@ impl<M: Module> Compiler<M> {
 
 				let here = Path::new(program.map.locate_span(span.into_range()).0).parent();
 				let dirs = here.into_iter().chain(program.roots.iter().map(|r| r.as_path()));
-				let found = dirs.map(|d| d.join(&file)).find(|p| p.is_file());
+				let files = [&file, &format!("lib{lib}.a")];
+				let found = dirs.flat_map(|d| files.map(|f| d.join(f))).find(|p| p.is_file());
 				let lib = match found.or_else(|| explicit.then(|| lib.into())) {
 					Some(path) => match std::fs::canonicalize(path) {
 						Ok(path) => path.to_string_lossy().into_owned(),
@@ -1824,23 +1824,32 @@ impl<M: Module> Compiler<M> {
 					},
 					None => lib.clone(),
 				};
+
+				if lib.ends_with(".a") && !self.aot {
+					return fail(format!("`{lib}` needs `oi build`"), a.1, "cannot load a static library");
+				}
+
+				unloaded |= lib.ends_with(".a");
 				if !self.link_libs.contains(&lib) {
-					if !cross && !load_library(&lib) {
+					if !unloaded && !load_library(&lib) {
 						return fail(format!("unknown library `{lib}`"), a.1, "dlopen failed");
 					}
 					self.link_libs.push(lib);
 				}
 			}
+
 			let bare = bare.as_str();
-			if !cross && !process_symbol_exists(bare) {
+			if !unloaded && !process_symbol_exists(bare) {
 				let msg = format!("unknown foreign symbol `{bare}`");
 				return fail(msg, span, "no such symbol");
 			}
+
 			for p in &params {
 				if let Typ::Fn(ps, r) = &p.typ {
 					check_c_sig(types, bare, ps, r, span)?;
 				}
 			}
+
 			let sig = self.declare_fn((bare, Linkage::Import, true), params, access, ret, None, types);
 			funcs.insert(name.clone(), sig);
 		}
