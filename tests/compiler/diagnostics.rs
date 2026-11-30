@@ -1,3 +1,5 @@
+use expect_test::{Expect, expect};
+
 use crate::helpers::*;
 
 #[test]
@@ -57,7 +59,6 @@ fn unexpected_token() {
 
 #[test]
 fn bad_assign() {
-	fail(["x :: 1", "x = 2"], "cannot assign to immutable");
 	fail("x = 5", "cannot assign to undefined variable");
 	fail(["x := 1", "x = 2.5"], "truncated");
 }
@@ -88,4 +89,76 @@ fn top_level_stmt_with_main() {
 		2
 	"};
 	fail(src, "top-level statements");
+}
+
+/// Assert the rendered diagnostic (without ariadne's trailing padding).
+fn snapshot(rendered: &str, expected: Expect) {
+	let lines: Vec<_> = rendered.lines().map(str::trim_end).collect();
+	expected.assert_eq(&lines.join("\n"));
+}
+
+#[test]
+fn snapshot_note() {
+	snapshot(
+		&fail(["x :: 1", "x = 2"], ""),
+		expect![[r#"
+Error: cannot assign to immutable `x`
+   ╭─[ <stdin>:2:1 ]
+   │
+ 2 │ x = 2
+   │ ──┬──
+   │   ╰──── immutably bound
+   │
+   │ Note: use `x := ...` to allow assignment
+───╯"#]],
+	);
+}
+
+#[test]
+fn snapshot_secondary_label() {
+	let src = indoc! {r#"
+		File :: struct { fd: int }
+		File : Drop < { drop :: fn(mut self) { print("drop", self.fd) } }
+		f :: File.{fd = 1}
+		g :: f
+		print(f)
+	"#};
+	snapshot(
+		&fail(src, ""),
+		expect![[r#"
+Error: `f` was moved
+   ╭─[ <stdin>:5:7 ]
+   │
+ 5 │ print(f)
+   │       ┬
+   │       ╰── used after move
+   │
+   ├─[ <stdin>:5:7 ]
+   │
+ 4 │ g :: f
+   │      ┬
+   │      ╰── moved here
+───╯"#]],
+	);
+}
+
+#[test]
+fn snapshot_multi_file_rebases_spans() {
+	let project = crate::common::Project::new()
+		.main(["use foo", "print(foo.hi())"])
+		.file("foo/a.oi", ["module foo", "pub two :: fn() int { 2 }"])
+		.file("foo/b.oi", ["module foo", "pub hi :: fn() int {", "\t\"s\"", "}"]);
+	let out = crate::common::err(project.run());
+	let dir = project.as_ref().to_str().unwrap();
+	snapshot(
+		&out.replace(dir, "<dir>"),
+		expect![[r#"
+Error: expected int return value, got string
+   ╭─[ <dir>/foo/b.oi:3:2 ]
+   │
+ 3 │     "s"
+   │     ─┬─
+   │      ╰─── wrong return type
+───╯"#]],
+	);
 }

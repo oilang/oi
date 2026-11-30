@@ -36,4 +36,5 @@ toml_edit = "0.25.20"
 
 [dev-dependencies]
 oi-macros = { path = "base/macros" }
+expect-test = "1.5.1"
 pretty_assertions = "1.4"
