@@ -170,7 +170,7 @@ impl<'a> TypeCtx<'a> {
 	pub fn field(&self, p: &Param) -> Result<FieldDef, Diagnostic> {
 		Ok(FieldDef {
 			name: p.name.clone(),
-			typ: word_slot(self.resolve(&p.typ, p.span)?, p.span)?,
+			typ: self.resolve(&p.typ, p.span)?,
 			default: p.default.clone(),
 			embedded: embedded(p),
 			annotations: qualify_anns(self.scope, &p.annotations),
@@ -210,13 +210,14 @@ impl<'a> TypeCtx<'a> {
 			.filter(|inner| matches!(inner, Typ::Str | Typ::Array(_) | Typ::Map(..)))
 	}
 
-	// Each field's offset, one word apiece.
+	// Each field's offset.
 	pub fn layout(&self, typ: &Typ) -> Option<Layout> {
 		let (mut fields, mut off) = (Vec::new(), 0);
 		for t in typ.slots()? {
 			let words = 1 + self.inline_opt(typ, &t) as i32;
+			let size = (words * 8).max(elem_size(&t) as i32);
 			fields.push(Field { off, words, typ: t });
-			off += words * 8;
+			off += size;
 		}
 		Some(Layout { fields, size: off as u32 })
 	}
@@ -289,9 +290,9 @@ pub(crate) fn builtin(name: &str) -> Option<Typ> {
 pub(crate) fn word_slot(typ: Typ, span: Span) -> Result<Typ, Diagnostic> {
 	match typ {
 		Typ::Int(128) | Typ::UInt(128) => fail(
-			format!("`{typ}` can't live in an aggregate yet"),
+			format!("`{typ}` can't live in a tuple or enum payload yet"),
 			span,
-			"only a local, param, return or array element",
+			"use a struct field",
 		),
 		_ => Ok(typ),
 	}

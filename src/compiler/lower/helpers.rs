@@ -195,17 +195,21 @@ impl<M: Module> Translator<'_, M> {
 		self.rt_call("free", &[val]);
 	}
 
+	// The bytes values take in consecutive slots.
+	pub(super) fn slots_size(&self, vals: &[Value]) -> u32 {
+		vals.iter().map(|v| self.b.func.dfg.value_type(*v).bytes().max(8)).sum()
+	}
+
 	// Store values into consecutive slots of `ptr`.
 	pub(super) fn store_slots(&mut self, ptr: Value, vals: &[Value]) {
 		for (i, v) in vals.iter().enumerate() {
-			self.st(ptr, i as i32 * 8, *v);
+			self.st(ptr, self.slots_size(&vals[..i]) as i32, *v);
 		}
 	}
 
 	// A fresh frame block holding the given values.
 	pub(super) fn frame_slots(&mut self, vals: &[Value]) -> Value {
-		let size = vals.iter().map(|v| self.b.func.dfg.value_type(*v).bytes().max(8)).sum();
-		let ptr = self.stack_slot(size);
+		let ptr = self.stack_slot(self.slots_size(vals));
 		self.store_slots(ptr, vals);
 		ptr
 	}

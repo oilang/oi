@@ -145,6 +145,21 @@ fn wide_ints() {
 }
 
 #[test]
+fn wide_fields_and_captures() {
+	let src = oi! {
+		Big :: struct { a: u8, n: i128, b: int }
+		x := Big.{ a = 1, n = i128.(-3) << 100, b = 7 }
+		y := x
+		n := x.n
+		s := "own{y.b}"
+		f := fn [n, move s] () string do "{n + 1} {s}"
+		print(x == y, f())
+	};
+	check(src, "true -3802951800684688204490109616127 own7");
+	assert_clean(src);
+}
+
+#[test]
 fn wide_pow() {
 	check(
 		"print(i128.(3) ** 50, u128.(3) ** 50, i128.(-3) ** 3)",

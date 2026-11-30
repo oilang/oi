@@ -2498,12 +2498,15 @@ impl<M: Module> Compiler<M> {
 		}
 
 		if !def.captures.is_empty() {
-			let env = param_vals[def.params.len() + def.ctx.is_some() as usize];
-			for (i, (name, typ, boxed)) in def.captures.iter().enumerate() {
+			let (env, mut off) = (param_vals[def.params.len() + def.ctx.is_some() as usize], 8);
+			for (name, typ, boxed) in def.captures {
 				let cl = if *boxed { trans.int } else { cl_type(typ, trans.int) };
-				let val = trans.b.ins().load(cl, MemFlags::new(), env, ((i + 1) * 8) as i32);
+				let val = trans.b.ins().load(cl, MemFlags::new(), env, off);
+				off += cl.bytes().max(8) as i32;
+
 				let var = trans.b.declare_var(cl);
 				trans.b.def_var(var, val);
+
 				let local = Local {
 					boxed: *boxed,
 					..Local::plain(var, typ.clone(), *boxed)

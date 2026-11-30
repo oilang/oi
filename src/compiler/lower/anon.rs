@@ -98,7 +98,6 @@ impl<'a, M: Module> Translator<'a, M> {
 			}
 
 			let local = self.local(name, span.into_range())?;
-			word_slot(local.typ.clone(), span)?;
 			if isolated && boxed {
 				let msg = format!("`mut {name}` can't cross threads");
 				return fail(msg, span, "it shares the binding");
@@ -229,7 +228,8 @@ impl<'a, M: Module> Translator<'a, M> {
 		let slots: Vec<_> = std::iter::once(addr).chain(resolved.iter().map(|r| r.3)).collect();
 
 		let drops: Vec<_> = (captures.iter().zip(&resolved))
-			.map(|(c, r)| if owned(c) { r.1.clone() } else { Typ::ISize })
+			.map(|(c, r)| (r, owned(c) || !r.2 && elem_size(&r.1) > 8))
+			.map(|(r, typed)| if typed { r.1.clone() } else { Typ::ISize })
 			.collect();
 		let thunk = match drops.iter().any(|t| self.slot_owns(t)) {
 			false => self.b.ins().iconst(self.int, 0),
@@ -241,7 +241,7 @@ impl<'a, M: Module> Translator<'a, M> {
 				self.b.ins().func_addr(self.int, f)
 			}
 		};
-		let env = self.rc_alloc((slots.len() * 8) as i64, &[thunk]);
+		let env = self.rc_alloc(self.slots_size(&slots).into(), &[thunk]);
 		self.store_slots(env, &slots);
 
 		let mut typ = sig.ctx_marked(Typ::Closure(params, Box::new(sig.ret.clone()), depth));
