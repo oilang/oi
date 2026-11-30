@@ -6,12 +6,12 @@ fn compares() {
 		indoc! {"
 			print(2 == 2, 2 != 3, 2 < 3, 2 > 3, 3 <= 3, 2 >= 3)
 			print(1.5 < 2.0, true == true, 1.0 == 1, 1 == 1.0, 1 < 2.0)
-			print(1 + 2 < 2 + 2, 1 < 2 == 3 < 4)
+			print(1 + 2 < 2 + 2, 1 < 2 == 3 < 4, (1 < 2) == (3 < 4))
 		"},
 		[
 			"true true true false true false",
 			"true true true true true",
-			"true true",
+			"true false true",
 		],
 	);
 }
@@ -38,13 +38,31 @@ fn option_against_none_skips_payload_eq() {
 #[test]
 fn recursive_types_compare() {
 	check(
-		indoc! {"
+		oi! {
 			J :: :null | int | []J
 			a: J = [1 [2 :null], [[3]]]
 			b: J = [1 [2 :null], [[3]]]
 			c: J = [1 [2 :null], [[4]]]
 			print(a == b, a == c, a != c)
-		"},
+		},
 		["true false true"],
+	);
+}
+
+#[test]
+fn comparisons_chain() {
+	check(
+		oi! {
+			Mid :: struct { at: int }
+			mid :: fn(at: int) Mid { print("mid"); Mid.{ at } }
+			x, y := true, false
+			print(
+				1 < mid(2).at <= 2,
+				3 < mid(2).at < 1,
+				0 <= 1 < 2 == 2,
+				x == y == false,
+			)
+		},
+		["mid", "mid", "true false true false"],
 	);
 }

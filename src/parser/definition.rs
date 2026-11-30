@@ -71,6 +71,37 @@ fn pipe(value: Spanned<Expr>, step: Spanned<Expr>, span: Span) -> Spanned<Expr> 
 	)
 }
 
+fn rooted(e: &Expr) -> bool {
+	match e {
+		Expr::Field { tuple: base, .. } | Expr::Deref(base) => rooted(&base.0),
+		other => matches!(other, Expr::Ident(_)),
+	}
+}
+
+// Chain comparisons.
+fn compare(op: BinOp, lhs: Spanned<Expr>, rhs: Spanned<Expr>, span: Span) -> Spanned<Expr> {
+	let binary = |op, lhs, rhs| (Expr::Binary(op, Box::new(lhs), Box::new(rhs)), span);
+	match lhs.0 {
+		// a parenthesized lhs starts after the comparison does
+		_ if lhs.1.start != span.start => binary(op, lhs, rhs),
+		Expr::Binary(BinOp::And, first, last) => binary(BinOp::And, *first, compare(op, *last, rhs, span)),
+		Expr::Binary(prev @ (BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Gt | BinOp::Le | BinOp::Ge), left, mid) => {
+			let (mid, reuse) = match mid.0 {
+				Expr::Dollar | Expr::Int(_) | Expr::Float(_) => (*mid.clone(), *mid),
+				_ if rooted(&mid.0) => (*mid.clone(), *mid),
+				_ => {
+					let name = format!("${}", mid.1.start);
+					let temp = (Expr::Ident(name.clone()), mid.1);
+					let (mutable, typ, value) = (false, None, Some(mid));
+					((Expr::Bind { mutable, name, typ, value }, temp.1), temp)
+				}
+			};
+			binary(BinOp::And, binary(prev, *left, mid), binary(op, reuse, rhs))
+		}
+		lhs_expr => binary(op, (lhs_expr, lhs.1), rhs),
+	}
+}
+
 // A juxtaposed leading literal and/or trailing fn.
 type Juxt = (Option<Spanned<Expr>>, Option<Spanned<Expr>>);
 
@@ -574,13 +605,6 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 		.map_with(|inner, ex| (Expr::Comp(Box::new(inner)), ex.span()))
 		.boxed();
 
-	fn rooted(e: &Expr) -> bool {
-		match e {
-			Expr::Field { tuple: base, .. } | Expr::Deref(base) => rooted(&base.0),
-			other => matches!(other, Expr::Ident(_)),
-		}
-	}
-
 	let opened = |e: Spanned<Expr>| match e.0 {
 		_ if rooted(&e.0) => e,
 		_ => {
@@ -822,11 +846,6 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 				binop(8, Token::Tilde, BinOp::BitXor),
 				binop(6, Token::Pipe, BinOp::BitOr),
 			),
-			// relational
-			binop(5, Token::Lt, BinOp::Lt),
-			binop(5, Token::Gt, BinOp::Gt),
-			binop(5, Token::Le, BinOp::Le),
-			binop(5, Token::Ge, BinOp::Ge),
 			// trait check
 			postfix(
 				5,
@@ -845,8 +864,15 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 			infix(left(5), is, |lhs, negated: bool, pat, ex| {
 				is_match(lhs, negated, pat, ex.span())
 			}),
-			// equality | membership
-			(binop(4, Token::Eq, BinOp::Eq), binop(4, Token::Ne, BinOp::Ne)),
+			// comparison | membership
+			infix(
+				left(4),
+				select! {
+					Token::Eq => BinOp::Eq, Token::Ne => BinOp::Ne,
+					Token::Lt => BinOp::Lt, Token::Gt => BinOp::Gt, Token::Le => BinOp::Le, Token::Ge => BinOp::Ge,
+				},
+				|lhs, op, rhs, ex| compare(op, lhs, rhs, ex.span()),
+			),
 			infix(
 				left(4),
 				just(Token::In).to(false).or(just(Token::NotIn).to(true)),

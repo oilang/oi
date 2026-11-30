@@ -677,6 +677,9 @@ Frac : Cmp < {
 }
 assert!(Frac.{1, 3} < Frac.{1, 2})
 
+# comparisons chain, so `a < b <= c` is `a < b && b <= c` with `b` evaluated once
+assert!(Frac.{1, 3} < Frac.{1, 2} <= Frac.{2, 4})
+
 # `in` dispatches to a `Contains[T]` claim, so any type can be searched
 Bag :: struct { items: []int }
 Bag : Contains[int] < {
