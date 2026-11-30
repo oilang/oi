@@ -179,6 +179,15 @@ fn notes_reach_the_def_a_macro_call_expands_to() {
 }
 
 #[test]
+fn core_test_note_reads_back() {
+	let src = oi! {
+		@test.{ skip = true } foo :: fn() {}
+		comp loop d in defs(test) do print(d.note[test]())
+	};
+	check(src, r#"some.(test.{name = "", skip = true})"#);
+}
+
+#[test]
 fn notes_before_an_attr_macro_reach_its_def() {
 	let src = oi! {
 		keep! :: fn(input: Ast) Ast do input

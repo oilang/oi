@@ -533,7 +533,10 @@ impl Expander {
 					Expr::Fn(f) if f.name.contains('!') => Ok(()),
 					Expr::Quote(_) => Ok(()),
 					Expr::MacroDef(_) => fail("macros can only be defined at the top level", e.1, "nested macro def"),
-					_ => e.0.try_children(|c| self.expand(c, scope, depth)).map(|()| stack_notes(&mut e.0)),
+					_ => {
+						e.0.try_children(|c| self.expand(c, scope, depth))
+							.map(|()| stack_notes(&mut e.0))
+					}
 				}
 			}
 		}

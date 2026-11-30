@@ -7,8 +7,8 @@ pub lang :: struct { key: string }
 @lang pub required :: ()
 
 @lang pub test :: struct {
-	name: string = ""
-	skip: bool = false
+	pub name: string
+	pub skip: bool
 }
 
 ## Expands to a `@test` fn right now.

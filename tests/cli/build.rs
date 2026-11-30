@@ -3,6 +3,7 @@ use std::path::Path;
 use std::process::Command;
 
 use indoc::indoc;
+use oi_macros::oi;
 
 use crate::common::{Project, Run, bin, oi, ok, stderr, trim};
 
