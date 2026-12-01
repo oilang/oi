@@ -436,11 +436,13 @@ fn subdir_is_a_submodule() {
 	for main in [
 		"use foo\nprint(foo.api.gen() + foo.hi())",
 		"use foo.api.gen\nprint(gen() + 1)",
+		"use foo\nf :: fn(t: foo.api.T) int { t.x }\nprint(f(foo.api.T.{ x = 8 }))",
 	] {
 		let p = Project::new()
 			.main([main])
 			.lib("foo", ["pub hi :: fn() int { 1 }"])
-			.file("foo/api/gen.oi", ["module api", "pub gen :: fn() int { 7 }"]);
+			.file("foo/api/gen.oi", ["module api", "pub gen :: fn() int { 7 }"])
+			.file("foo/api/t.oi", ["module api", "pub T :: struct { pub x: int }"]);
 		p.check("8");
 	}
 }

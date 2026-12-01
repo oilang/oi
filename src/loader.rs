@@ -767,8 +767,10 @@ impl Loader {
 					if *with {
 						withs.push(local.clone());
 					}
-					let only =
-						narrows.then(|| items.iter().map(|it| (it.local.0.clone(), it.remote().0.clone())).collect());
+
+					let pair = |it: &UseItem| (it.local.0.clone(), it.remote().0.clone());
+					let bang = |(local, remote)| (format!("{local}!"), format!("{remote}!"));
+					let only = narrows.then(|| items.iter().flat_map(|it| [pair(it), bang(pair(it))]).collect());
 					let vis = Visible { module: module.clone(), only };
 
 					if public.is_some() {
@@ -1149,20 +1151,46 @@ impl Loader {
 		});
 		_ = own.map(|leaf| scope.visible.remove(&leaf));
 
+		// make dotted type name reach its module path
+		let span = e.1;
+		let mut reach = |name: &str| self.reach(name.rsplit_once('.')?.0, span, scope, imports);
+		if let Expr::StructLit { name, .. } = &e.0 {
+			reach(name);
+		}
+		for t in e.0.types() {
+			t.walk_mut(&mut |t| {
+				if let TypeExpr::Name(n) | TypeExpr::Generic(n, _) = t {
+					reach(n);
+				}
+			});
+		}
+
 		if let Expr::Field { tuple, field } = &e.0
 			&& let Expr::Ident(head) = &tuple.0
-			&& let Some(Visible { module, only }) = scope.visible.get(head)
-			&& let Some(vis) = self.reexported_modules.get(&format!("{module}::{field}")).cloned().or_else(|| {
+			&& self.reach(&format!("{head}.{field}"), span, scope, imports).is_some()
+		{
+			e.0 = Expr::Ident(format!("{head}.{field}"));
+		}
+	}
+
+	// Make a dotted path visible when it names a submodule of a visible module.
+	fn reach(&self, path: &str, span: Span, scope: &mut Scope, imports: &mut Vec<(String, Span)>) -> Option<()> {
+		let (head, field) = path.rsplit_once('.')?;
+		self.reach(head, span, scope, imports);
+		let Visible { module, only } = scope.visible.get(head)?;
+		let vis = self
+			.reexported_modules
+			.get(&format!("{module}::{field}"))
+			.cloned()
+			.or_else(|| {
 				let module = self.canon(&format!("{module}.{field}"), module);
 				(only.is_none() && self.is_module(&module)).then(|| {
-					imports.push((module.clone(), e.1));
+					imports.push((module.clone(), span));
 					Visible { module, only: None }
 				})
-			}) {
-			let local = format!("{head}.{field}");
-			scope.visible.insert(local.clone(), vis);
-			e.0 = Expr::Ident(local);
-		}
+			})?;
+		scope.visible.insert(path.into(), vis);
+		Some(())
 	}
 
 	// Load a dir as one module.

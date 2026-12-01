@@ -355,12 +355,9 @@ where
 	// param access modifiers
 	let access = choice((just(Token::Mut).to(Access::Mut), just(Token::Move).to(Access::Move))).boxed();
 
-	let dotted_name = ident()
-		.then(just(Token::Dot).ignore_then(ident()).or_not())
-		.map(|(first, rest)| match rest {
-			Some(second) => format!("{first}.{second}"),
-			None => first,
-		});
+	let dotted_name = ident().foldl(just(Token::Dot).ignore_then(ident()).repeated(), |path, next| {
+		format!("{path}.{next}")
+	});
 
 	// a guard on the source text between the previous token and the next
 	let gap_guard = move |ok: fn(Option<&str>) -> bool, msg: &'static str| {

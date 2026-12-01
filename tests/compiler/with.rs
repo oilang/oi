@@ -100,6 +100,7 @@ fn glob_import() {
 		print(parse("[1, 2]") or panic!())
 	};
 	check(src, ["9", "[1,2]"]);
+	check(["with s :: use sync.{ spawn }", "print(spawn!(4).wait())"], "4");
 
 	fail("with use math.{ max }", "`with` needs a module import");
 	fail(
