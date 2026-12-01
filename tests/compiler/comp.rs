@@ -134,6 +134,18 @@ fn comp_if() {
 	"#};
 	check(src, ["eq", "no", "no"]);
 
+	// bool ops over type tests
+	let src = oi! {
+		kind[T] :: fn() int {
+			comp if T == float || !(T != bool) { 1 } else { 2 }
+		}
+		total :: comp fn() int {
+			kind[float]() + kind[bool]() + kind[int]()
+		}
+		print(total(), kind[int]())
+	};
+	check(src, "4 2");
+
 	// type patterns
 	let src = indoc! {r#"
 		f[T] :: fn() {

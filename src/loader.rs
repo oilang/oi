@@ -252,6 +252,7 @@ pub(crate) fn fold_const(e: &Expr, consts: &HashMap<String, Spanned<Expr>>, scop
 		},
 		Expr::Not(v) => match fold(v)? {
 			Expr::Int(n) => Expr::Int(!n),
+			Expr::Bool(b) => Expr::Bool(!b),
 			_ => return None,
 		},
 		Expr::Ident(n) => fold_const(&consts.get(&scope.qualify_name(n))?.0, consts, scope)?,
@@ -301,6 +302,8 @@ pub(crate) fn fold_const(e: &Expr, consts: &HashMap<String, Spanned<Expr>>, scop
 				_ => return None,
 			}),
 			(Expr::String(a), Expr::String(b)) if *op == BinOp::Add => Expr::String(a + &b),
+			(Expr::Bool(a), Expr::Bool(b)) if *op == BinOp::And => Expr::Bool(a && b),
+			(Expr::Bool(a), Expr::Bool(b)) if *op == BinOp::Or => Expr::Bool(a || b),
 			_ => return None,
 		},
 		_ if is_literal(e) => e.clone(),
