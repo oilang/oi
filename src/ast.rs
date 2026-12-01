@@ -819,9 +819,10 @@ pub fn place(name: &str, field: Option<&String>, span: Span) -> Spanned<Expr> {
 	}
 }
 
-// Bind each computed index in a place chain.
+// Bind each computed index in a place chain, and a pointer view under it as `^T`.
 pub fn pin(place: &mut Spanned<Expr>) -> Vec<Spanned<Expr>> {
 	let mut binds = vec![];
+
 	if let Expr::Field { tuple: base, .. }
 	| Expr::Index { collection: base, .. }
 	| Expr::Deref(base)
@@ -829,6 +830,16 @@ pub fn pin(place: &mut Spanned<Expr>) -> Vec<Spanned<Expr>> {
 	{
 		binds = pin(base);
 	}
+
+	if let Expr::Cast { target, .. } = &mut place.0 {
+		let name = format!("$v{}_{}", place.1.start, place.1.end);
+		if !matches!(target.0, TypeExpr::Ref(_)) {
+			target.0 = TypeExpr::Ref(Box::new(target.0.clone()));
+		}
+		let view = (Expr::Ident(name.clone()), place.1);
+		binds.push(bind(&name, std::mem::replace(place, view)));
+	}
+
 	if let Expr::Index { index, .. } = &mut place.0
 		&& !matches!(index.0, Expr::Ident(_) | Expr::Int(_) | Expr::String(_) | Expr::Atom(_))
 		&& !matches!(&index.0, Expr::EnumShorthand { args: [], .. })
@@ -837,6 +848,7 @@ pub fn pin(place: &mut Spanned<Expr>) -> Vec<Spanned<Expr>> {
 		let ident = (Expr::Ident(name.clone()), index.1);
 		binds.push(bind(&name, std::mem::replace(index, ident)));
 	}
+
 	binds
 }
 
@@ -879,14 +891,6 @@ fn set(mut place: Spanned<Expr>, value: Spanned<Expr>, span: Span) -> Spanned<Ex
 	}
 	if let Some((name, Some(field))) = unplace(&place.0) {
 		return (Expr::FieldAssign { name, field, value }, span);
-	}
-
-	// allow assigning fields through pointer views
-	if let Expr::Cast { target, args } = place.0 {
-		let name = format!("$v{}_{}", place.1.start, place.1.end);
-		let target = Box::new((TypeExpr::Ref(Box::new(target.0)), target.1));
-		let view = bind(&name, (Expr::Cast { target, args }, place.1));
-		return (Expr::Block(vec![view, (Expr::DerefAssign { name, value }, span)]), span);
 	}
 
 	if let Expr::Deref(base) = &place.0

@@ -264,26 +264,22 @@ impl<'a, M: Module> Translator<'a, M> {
 			return Ok(out);
 		}
 
-		if let (Typ::Ref(_), Typ::TupleStruct(p, _)) = (target, &typ)
+		// a raw address is a place
+		if let (Typ::Ref(_) | Typ::Struct(..), Typ::TupleStruct(p, _)) = (target, &typ)
 			&& p == role::PTR.path()
 		{
 			self.require_unsafe(&format!("{target} cast"), span)?;
-			return Ok((
-				val,
-				Typ::Annotated(vec![role::UNOWNED.into()], Box::new(target.clone())),
-			));
-		}
-
-		if let (Typ::Struct(name, _), Typ::TupleStruct(p, _)) = (target, &typ)
-			&& p == role::PTR.path()
-		{
-			// a raw address is a place
-			self.require_unsafe(&format!("{target} cast"), span)?;
-			if is_c_struct(self.types.consts.anns, name) {
-				let msg = format!("`{target}` is a `@c` struct, C layout behind a `ptr`");
+			if let view @ Typ::Struct(name, _) = peel(target)
+				&& is_c_struct(self.types.consts.anns, name)
+			{
+				let msg = format!("`{view}` is a `@c` struct, C layout behind a `ptr`");
 				return fail(msg, span, "copy it with `p.read[T]()`");
 			}
-			return Ok((val, target.clone()));
+			let typ = match target {
+				Typ::Ref(_) => Typ::Annotated(vec![role::UNOWNED.into()], Box::new(target.clone())),
+				_ => target.clone(),
+			};
+			return Ok((val, typ));
 		}
 		if let (Typ::CStr, Typ::TupleStruct(p, _)) = (target, &typ)
 			&& p == role::PTR.path()

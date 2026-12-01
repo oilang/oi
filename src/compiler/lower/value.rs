@@ -449,6 +449,7 @@ impl<'a, M: Module> Translator<'a, M> {
 	// See through `^T` and variant refinements.
 	pub(super) fn peeled(&self, typ: &Typ) -> Typ {
 		match peel(typ) {
+			Typ::Annotated(a, t) if a == &[role::UNOWNED] => self.peeled(t),
 			t if let Some((_, base)) = t.variant() => base.clone(),
 			t => self.types.full(t),
 		}

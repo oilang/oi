@@ -91,6 +91,25 @@ fn field_write_through_ptr_view() {
 }
 
 #[test]
+fn field_write_through_ptr_view_is_in_place() {
+	let src = oi! {
+		H :: struct { id: int }
+		H : Drop, Copy < {
+			drop :: fn(mut self) { print("drop", self.id) }
+			copy :: fn(mut self) { print("copy", self.id) }
+		}
+		S :: struct { held: H, n: int, m: [string]int }
+		buf: []int = .[0 0 0]
+		unsafe buf.ptr.write(S.{})
+		unsafe ^S.(buf.ptr).n = 5
+		unsafe S.(buf.ptr).m["a"] = 1
+		unsafe S.(buf.ptr).held = H.{ 2 }
+		print("done")
+	};
+	check(src, ["drop 0", "copy 2", "drop 2", "done"]);
+}
+
+#[test]
 fn c_struct_array_field_lays_out_inline() {
 	let src = oi! {
 		@c P :: struct { x, y: f64 }

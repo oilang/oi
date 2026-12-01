@@ -487,8 +487,16 @@ impl<'a, M: Module> Translator<'a, M> {
 
 				Expr::OrElse { value, body } if !want => last = self.or_else(value, body, stmt.1, false)?,
 
-				Expr::Block(body) if stmt_target.is_none_or(Typ::is_unit) => {
-					match self.scoped(|s| s.block_tail(body, stmt_target))? {
+				Expr::Block(_) | Expr::Unsafe(_)
+					if let (Expr::Block(body), danger) = match &stmt.0 {
+						Expr::Unsafe(inner) => (&inner.0, 1),
+						block => (block, 0),
+					} && stmt_target.is_none_or(Typ::is_unit) =>
+				{
+					self.unsafely += danger;
+					let flow = self.scoped(|s| s.block_tail(body, stmt_target));
+					self.unsafely -= danger;
+					match flow? {
 						Some((v, t)) if !want => self.release_value(v, &t),
 						Some(vt) => last = vt,
 						None => return Ok(None),
