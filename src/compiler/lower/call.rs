@@ -87,6 +87,7 @@ pub(super) enum Lent {
 	Whole(Local),
 	Slice { parent: Local, lo: Value, len: Value },
 	Place(Local, Box<Spanned<Expr>>),
+	Object(Box<Lent>, Value, Typ, String, Span),
 }
 
 impl<'a, M: Module> Translator<'a, M> {
@@ -598,14 +599,18 @@ impl<'a, M: Module> Translator<'a, M> {
 				&& self.claims(&typ, tn)
 			{
 				self.check_cell_object(&typ, tn, arg.1)?;
+
 				let vtable = self.vtable_addr(&typ.key(), tn);
 				let data = if typ.slots().is_some() {
 					self.ld_word(cell, 0)
 				} else {
 					cell
 				};
+
 				let desc = self.any_desc(&typ);
-				return Ok((self.lent_object(desc, vtable, data), to.clone(), Some((cell, entry))));
+				let obj = self.lent_object(desc, vtable, data);
+				let back = Lent::Object(Box::new(entry), obj, typ, tn.clone(), arg.1);
+				return Ok((obj, to.clone(), Some((cell, back))));
 			}
 			return Ok((cell, typ, Some((cell, entry))));
 		}
@@ -693,7 +698,16 @@ impl<'a, M: Module> Translator<'a, M> {
 	// After a call, reload a binding.
 	pub(super) fn reload_lent(&mut self, lent: &[(Value, Lent)]) -> Result<(), Diagnostic> {
 		for (slot, entry) in lent {
-			let (Lent::Whole(local) | Lent::Slice { parent: local, .. } | Lent::Place(local, _)) = entry;
+			let mut entry = entry;
+			if let Lent::Object(inner, obj, typ, tn, span) = entry {
+				self.object_back(*slot, *obj, typ, tn, *span)?;
+				entry = inner;
+			}
+
+			let (Lent::Whole(local) | Lent::Slice { parent: local, .. } | Lent::Place(local, _)) = entry else {
+				unreachable!()
+			};
+
 			let val = self.ld_typ(*slot, 0, &local.typ);
 			match entry {
 				Lent::Whole(local) => self.write_local(local, val),
@@ -701,6 +715,7 @@ impl<'a, M: Module> Translator<'a, M> {
 					self.write_local(tmp, val);
 					self.expr(back)?;
 				}
+				Lent::Object(..) => unreachable!("an object wraps a binding"),
 				Lent::Slice { parent, lo, len } => {
 					let elem = array_elem(&parent.typ).clone();
 					let base = self.read_local(parent);
@@ -713,7 +728,40 @@ impl<'a, M: Module> Translator<'a, M> {
 				}
 			}
 		}
+
 		Ok(())
+	}
+
+	// Copy an object the callee reassigned back into the binding at `cell`.
+	fn object_back(&mut self, cell: Value, obj: Value, typ: &Typ, tn: &str, span: Span) -> Result<(), Diagnostic> {
+		let (slots, cur) = (typ.slots().is_some(), self.ld_word(obj, 0));
+		let (vtable, data) = self.unbox(cur);
+		let lent = if slots { self.ld_word(cell, 0) } else { cell };
+		let moved = self.b.ins().icmp(IntCC::NotEqual, data, lent);
+
+		self.when(moved, |s| {
+			let own = s.vtable_addr(&typ.key(), tn);
+			let other = s.b.ins().icmp(IntCC::NotEqual, vtable, own);
+			s.trap_if(other, &format!("cannot store another `{tn}` in a `{typ}`"), span)?;
+
+			// release before copying
+			let old = s.ld_typ(cell, 0, typ);
+			s.release_value(old, typ);
+
+			// move a move-only payload out
+			let new = if slots && s.is_affine(typ) {
+				let zero = s.b.ins().iconst(s.int, 0);
+				s.st(cur, -16, zero);
+				s.unbox_ret(data, typ)
+			} else {
+				let val = if slots { data } else { s.ld_typ(data, 0, typ) };
+				s.copy_bind(val, typ)
+			};
+
+			s.st(cell, 0, new);
+			s.release_value(cur, &Typ::Trait(tn.into()));
+			Ok(())
+		})
 	}
 
 	// Callsite access checks.

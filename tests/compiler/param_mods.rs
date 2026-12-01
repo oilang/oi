@@ -205,6 +205,33 @@ fn callee_cannot_mutate_plain_param() {
 }
 
 #[test]
+fn mut_trait_object_param_copies_back() {
+	let pets = oi! {
+		Pet :: trait { name : fn(self) string }
+		Dog :: struct { n: string }
+		File :: struct { fd: int }
+		Dog : Pet < { name :: fn(self) string { self.n } }
+		File : Pet < { name :: fn(self) string { "{self.fd}" } }
+		File : Drop < { drop :: fn(mut self) { print("drop", self.fd) } }
+		dog :: fn(mut p: Pet) { p = Dog.{ "{p.name()}2" } }
+		file :: fn(mut p: Pet) { p = File.{ 2 } }
+	};
+	let src = oi! {
+		d := Dog.{ "b" }
+		loop i in 0..2 do dog(mut d)
+		f := File.{ 1 }
+		file(mut f)
+		print(d.n, f.fd)
+	};
+	check([pets, src], ["drop 1", "b22 2", "drop 2"]);
+	assert_clean([pets, src]);
+	fail_rt(
+		[pets, "f := File.{ 1 }", "dog(mut f)"],
+		"cannot store another `Pet` in a `File`",
+	);
+}
+
+#[test]
 fn mut_fn_typed_param_lends_through_callback() {
 	check(
 		indoc! {"
