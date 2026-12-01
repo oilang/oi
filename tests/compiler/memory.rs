@@ -484,3 +484,8 @@ fn printed_display_strings_are_freed() {
 		print(Tag.{7}, [Tag.{8}, Tag.{9}])
 	"#});
 }
+
+#[test]
+fn comp_frees_what_it_yields() {
+	assert_clean(oi!(r#"print(comp ["a" "b"].map { "{$}{$}" })"#));
+}

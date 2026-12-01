@@ -59,7 +59,7 @@ impl<'a, M: Module> Translator<'a, M> {
 	}
 
 	// Lift an unquoted value into a Ast literal pointer, ready to splice into a template.
-	fn lift_unquote(&mut self, val: Value, typ: &Typ, span: Span) -> Result<Value, Diagnostic> {
+	pub(super) fn lift_unquote(&mut self, val: Value, typ: &Typ, span: Span) -> Result<Value, Diagnostic> {
 		let (tag, bits) = match typ {
 			Typ::Ast => return Ok(val),
 			Typ::Int(_) | Typ::ISize | Typ::UInt(_) | Typ::USize => (comp::TAG_INT, self.scalar_bits(val, typ)),

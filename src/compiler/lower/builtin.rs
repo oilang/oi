@@ -113,10 +113,6 @@ impl<'a, M: Module> Translator<'a, M> {
 			"core::__comp_yield" => {
 				(self.ret, self.is_main) = (None, true);
 				let (val, typ) = self.expr(&args[0])?;
-
-				// reify reads it after the run
-				self.untemp(val);
-
 				self.comp_yield(val, &typ, args[0].1)?;
 				Ok(Some(self.unit_value()))
 			}
@@ -145,6 +141,7 @@ impl<'a, M: Module> Translator<'a, M> {
 					let fv = self.ld_field(val, &field);
 					self.comp_yield(fv, &field.typ, span)?;
 				}
+
 				let name = self.str_const(name);
 				let nfields = self.b.ins().iconst(self.int, fields.len() as i64);
 				self.extern_call(comp::RT_COMP_STRUCT, &[name, nfields], None);
@@ -156,6 +153,7 @@ impl<'a, M: Module> Translator<'a, M> {
 					err = err.take().or(s.comp_yield(ev, &elem, span).err())
 				});
 				err.map_or(Ok(()), Err)?;
+
 				let tag = if elem == Typ::Ast {
 					comp::TAG_AST_SEQ
 				} else {
@@ -165,7 +163,7 @@ impl<'a, M: Module> Translator<'a, M> {
 			}
 			Typ::Ast => (comp::TAG_AST, val),
 			Typ::Bool => (comp::TAG_BOOL, val),
-			Typ::Str => (comp::TAG_STR, val),
+			Typ::Str => (comp::TAG_AST, self.lift_unquote(val, typ, span)?),
 			Typ::Atom => (comp::TAG_ATOM, val),
 			Typ::TypeId => (comp::TAG_TYPE, val),
 			Typ::Int(_) | Typ::ISize | Typ::UInt(_) | Typ::USize => (comp::TAG_INT, self.scalar_bits(val, typ)),
@@ -189,6 +187,7 @@ impl<'a, M: Module> Translator<'a, M> {
 				return fail(comp::UNREIFIABLE, span, "not comptime-reifiable");
 			}
 		};
+
 		let tag_v = self.b.ins().iconst(self.int, tag);
 		self.extern_call(comp::RT_COMP_YIELD, &[tag_v, bits], None);
 		Ok(())
