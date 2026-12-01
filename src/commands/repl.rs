@@ -91,7 +91,7 @@ fn help_topic(name: &str, session: &str) {
 		core_source(head).is_some() || Path::new(head).is_dir() || Path::new(&format!("{head}.oi")).is_file()
 	});
 	let src = module.map_or(session.into(), |m| format!("{session}use {m}\n"));
-	let Ok(program) = load(vec![("<repl>".into(), src)], Path::new(".")) else {
+	let Ok(program) = load(vec![("<repl>".into(), src)], Path::new("."), false) else {
 		return;
 	};
 	let docs = lookup(&program, name).unwrap_or_else(|| format!("no docs for `{name}`"));

@@ -12,7 +12,7 @@ use std::time::Duration;
 
 // Flush stdout, then fail without a core dump.
 fn die() -> ! {
-	let _ = std::io::Write::flush(&mut std::io::stdout());
+	flush();
 	std::process::exit(101);
 }
 
@@ -281,8 +281,14 @@ pub unsafe extern "C" fn panic(ctx: *const i64, msg: *const StrHeader, at: *cons
 #[unsafe(export_name = "oi_fail")]
 pub unsafe extern "C" fn fail(msg: *const StrHeader) {
 	eprintln!("error: {}", unsafe { str_lossy(msg) });
-	let _ = std::io::Write::flush(&mut std::io::stdout());
+	flush();
 	std::process::exit(1);
+}
+
+/// Flush buffered stdout.
+#[unsafe(export_name = "oi_flush")]
+pub extern "C" fn flush() {
+	let _ = std::io::Write::flush(&mut std::io::stdout());
 }
 
 /// Copy a c-string's bytes into a fresh string handle.

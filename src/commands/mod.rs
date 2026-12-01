@@ -26,7 +26,7 @@ pub fn dispatch(cmd: Command) -> Result<(), Reported> {
 			run::build(&run::entry(file), out.as_deref(), lib, target.as_deref(), timings)
 		}
 		Command::Exec { source, opts } => exec::run(source, opts),
-		Command::Test { file, patterns } => run::test(&run::entry(file), &patterns),
+		Command::Test { file, patterns } => run::test(&run::entry(file), patterns),
 		Command::Repl => repl::run(),
 		Command::Lsp => lsp::serve(),
 		Command::Install { path, prefix, link } => install::install(path.as_deref(), prefix.as_deref(), link),

@@ -32,6 +32,10 @@ pub struct DebugOpts {
 	/// Parse and type-check without running.
 	#[arg(long)]
 	pub check: bool,
+
+	/// Run the `@test` fns in place of `main`.
+	#[arg(skip)]
+	pub test: bool,
 }
 
 fn load<M: cranelift_module::Module>(
@@ -40,7 +44,7 @@ fn load<M: cranelift_module::Module>(
 	root: &Path,
 ) -> Result<loader::Program, Reported> {
 	let t = Instant::now();
-	let program = loader::load(entry, root)?;
+	let program = loader::load(entry, root, compiler.include_tests)?;
 	compiler.timings.push(("load", t.elapsed()));
 	Ok(program)
 }
@@ -54,6 +58,7 @@ pub fn run_snippet(name: &str, src: String, opts: DebugOpts) -> Result<(), Repor
 pub fn run_source(entry: Entry, root: &Path, args: &[String], opts: DebugOpts) -> Result<(), Reported> {
 	let mut compiler = Compiler::default();
 	compiler.emit_clif = opts.emit == Some(Emit::Clif);
+	compiler.include_tests = opts.test;
 	if opts.emit == Some(Emit::Tokens) {
 		for (name, src) in &entry {
 			eprintln!("-- {name} --");
@@ -188,58 +193,4 @@ pub fn build_source(
 pub fn fail(msg: impl std::fmt::Display) -> Reported {
 	eprintln!("oi: {msg}");
 	Reported
-}
-
-/// Compile a program in test mode and run every `@test` fn in the main module.
-pub fn test_source(entry: Entry, root: &Path, patterns: &[String]) -> Result<(), Reported> {
-	let mut compiler = Compiler::default();
-	compiler.include_tests = true;
-	let program = load(&mut compiler, entry, root)?;
-	let map = program.map.clone();
-	compiler.compile(program).map_err(|e| e.report_mapped(&map))?;
-	let total = compiler.tests.len();
-	if !patterns.is_empty() {
-		compiler.tests.retain(|(_, display, _, tags)| {
-			patterns.iter().any(|pattern| match pattern.strip_prefix(':') {
-				Some(tag) => tags.iter().any(|candidate| candidate == tag),
-				None => display.contains(pattern),
-			})
-		});
-	}
-	let filtered = total - compiler.tests.len();
-	let mut passed = 0;
-	let mut skipped = 0;
-	for (fn_name, display, skip, _) in &compiler.tests {
-		print!("test {display} ... ");
-		std::io::Write::flush(&mut std::io::stdout()).ok();
-		if *skip {
-			println!("skipped");
-			skipped += 1;
-			continue;
-		}
-		// SAFETY: there are no other threads, the child only runs the fn and exits
-		let ok = match unsafe { libc::fork() } {
-			0 => {
-				compiler.finalized_test(fn_name)();
-				std::process::exit(0)
-			}
-			-1 => return Err(fail("fork failed")),
-			pid => {
-				let mut status = 0;
-				// SAFETY: `pid` is our own child, `status` is a valid out-pointer
-				unsafe { libc::waitpid(pid, &mut status, 0) };
-				libc::WIFEXITED(status) && libc::WEXITSTATUS(status) == 0
-			}
-		};
-		println!("{}", if ok { "ok" } else { "FAILED" });
-		passed += ok as usize;
-	}
-	let failed = compiler.tests.len() - passed - skipped;
-	let tail: String = [(failed, "failed"), (skipped, "skipped"), (filtered, "filtered out")]
-		.iter()
-		.filter(|(n, _)| *n > 0)
-		.map(|(n, what)| format!("; {n} {what}"))
-		.collect();
-	println!("{passed} passed{tail}");
-	if failed == 0 { Ok(()) } else { Err(Reported) }
 }

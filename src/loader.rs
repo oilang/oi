@@ -1548,7 +1548,7 @@ pub fn home() -> PathBuf {
 pub type Entry = Vec<(String, String)>;
 
 // Load the whole program from the entry's files, with `root` anchoring module lookups.
-pub fn load(entry: Entry, root: &Path) -> Result<Program, Reported> {
+pub fn load(entry: Entry, root: &Path, tests: bool) -> Result<Program, Reported> {
 	let deps = std::env::var_os("OI_PATH").unwrap_or_default();
 	let deps = std::env::split_paths(&deps).filter(|p| !p.as_os_str().is_empty());
 	let program = Program {
@@ -1606,7 +1606,9 @@ pub fn load(entry: Entry, root: &Path) -> Result<Program, Reported> {
 	loader.depend(&loader.own.clone(), &pkg, manifest.deps)?;
 
 	// import core implicitly
-	loader.load_files("core", core_files(&CORE))?;
+	let mut core = core_files(&CORE);
+	core.retain(|(name, _)| tests || name != "core/test.oi");
+	loader.load_files("core", core)?;
 	role::fill(&loader.program);
 
 	let os = (Expr::Atom(std::env::consts::OS.into()), Span::from(0..0));

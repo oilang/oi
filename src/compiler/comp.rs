@@ -337,7 +337,7 @@ fn type_pattern(types: &TypeCtx, (pat, span): &Spanned<Expr>, typ: &Typ) -> Opti
 // Whether an expression uses the Ast var as the type it names.
 fn as_type(e: &Expr, var: &str) -> bool {
 	match e {
-		Expr::StructLit { name, .. } => name == var,
+		Expr::StructLit { name, .. } | Expr::Call { name, .. } => name == var,
 		Expr::MethodCall { recv, method, .. } => {
 			matches!(&recv.0, Expr::Ident(n) if n == var)
 				&& !matches!(method.as_str(), "str" | "repr" | "int" | "note" | "value")

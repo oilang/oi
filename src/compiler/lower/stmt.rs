@@ -30,6 +30,11 @@ impl<'a, M: Module> Translator<'a, M> {
 					);
 					&zeroed
 				}
+				Expr::Bind { name, value: Some(v), .. } if let (_, _, (Expr::Fn(f), at)) = Expr::peel_meta(v) => {
+					let written = Box::new((Expr::Ident(display_name(&f.name).into()), *at));
+					zeroed = crate::ast::bind(name, (Expr::Resolved(f.name.clone(), written), *at));
+					&zeroed
+				}
 				Expr::Assign { .. } if let Some(member) = self.through_with(stmt)? => {
 					zeroed = member;
 					&zeroed

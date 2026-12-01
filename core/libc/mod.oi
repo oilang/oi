@@ -43,6 +43,8 @@ pub getcwd : fn(buf: ptr, size: usize) ptr : foreign
 pub getpid : fn() i32 : foreign
 pub system : fn(cmd: cstr) i32 : foreign
 pub exit : fn(code: i32) : foreign
+pub fork : fn() i32 : foreign
+pub waitpid : fn(pid: i32, status: ptr, options: i32) i32 : foreign
 
 # time
 pub clock_gettime : fn(clock: i32, spec: ptr) i32 : foreign

@@ -78,6 +78,7 @@ pub oi_f16_to_f32 : fn(bits: u16) f32 : foreign
 pub oi_f32_to_f16 : fn(x: f32) u16 : foreign
 pub oi_panic : fn(ctx: ptr, msg: string, at: Src) : foreign
 pub oi_fail : fn(msg: string) : foreign
+pub oi_flush : fn() : foreign
 pub oi_panic_oob : fn(ctx: ptr, index: isize, len: isize, at: Src) : foreign
 pub oi_assert_fail : fn(ctx: ptr, msg: string, at: Src) : foreign
 

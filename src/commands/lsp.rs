@@ -302,7 +302,7 @@ fn program_at(docs: &HashMap<PathBuf, String>, params: &Value) -> Option<(Progra
 	// `load` reads modules from disk, so only the entry can be an open buffer
 	let main = entry(&file);
 	let text = docs.get(&main).cloned().or_else(|| std::fs::read_to_string(&main).ok())?;
-	let program = load(vec![(main.display().to_string(), text)], root(&main)).ok()?;
+	let program = load(vec![(main.display().to_string(), text)], root(&main), false).ok()?;
 	Some((program, src[toks[start].1.start..toks[end].1.end].into()))
 }
 

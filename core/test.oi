@@ -1,0 +1,59 @@
+module core
+
+use libc
+use os
+use rt
+
+## Runs each `@test` fn the args select in a forked child, then reports the tally.
+run_tests :: fn() {
+	patterns :: os.args()[1..]
+	passed, failed, skipped, filtered: int
+
+	status :: unsafe libc.malloc(4)
+	comp loop t in defs(test) {
+		note :: t.note[test]() or test.{}
+		name :: if note.name == "" do %{t.name.str().replace("::", ".")} else do note.name
+		tags: []string = %{t.notes.filter { $.kind == "atom" }.map { $.str() }}
+		picked :: patterns.is_empty() || patterns.any {
+			if $.starts_with(":") do tags.contains($[1..]) else do name.contains($)
+		}
+
+		if !picked {
+			filtered += 1
+		} else if note.skip {
+			print("test {name} ... skipped")
+			skipped += 1
+		} else {
+			write("test {name} ... ")
+			unsafe rt.oi_flush()
+			pid :: unsafe libc.fork()
+			if pid < 0 do panic!("fork failed")
+			if pid == 0 {
+				settle(t())
+				os.exit()
+			}
+
+			_ := unsafe libc.waitpid(pid, status, 0)
+			ok :: unsafe status.read[i32]() == 0
+			print(if ok do "ok" else do "FAILED")
+			if ok do passed += 1 else do failed += 1
+		}
+	}
+	unsafe libc.free(status)
+
+	tail := ""
+	loop (n, what) in [(failed, "failed"), (skipped, "skipped"), (filtered, "filtered out")] {
+		if n > 0 do tail += "; {n} {what}"
+	}
+
+	print("{passed} passed{tail}")
+	if failed > 0 do os.exit(1)
+}
+
+## Fails on a test's `none` or error.
+settle[T] :: fn(result: T) {
+	comp match T {
+		?E => if result == none do unsafe rt.oi_fail("unwrapped `none`"),
+		_ => comp if T != () do result or unsafe rt.oi_fail("{$}{origin($)}"),
+	}
+}

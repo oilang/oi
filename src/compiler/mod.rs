@@ -42,6 +42,8 @@ pub(crate) use typ::*;
 // The implicit context and the type it binds to.
 pub(crate) const CTX: &str = "ctx";
 const CONTEXT: &str = "core::Context";
+// The core fn `oi test` enters.
+const TEST_RUNNER: &str = "core::run_tests";
 
 // The fields every `Ast` has.
 pub(crate) const AST_FIELDS: &[&str] = &[
@@ -685,7 +687,6 @@ pub struct Compiler<M: Module = JITModule> {
 	aot: bool,
 	pub(crate) emit_clif: bool,
 	pub(crate) include_tests: bool,
-	pub(crate) tests: Vec<(String, String, bool, Vec<String>)>,
 	pub(crate) stage0: bool,
 	link_libs: Vec<String>,
 	exports: HashMap<String, String>,
@@ -904,7 +905,6 @@ impl<M: Module> Compiler<M> {
 			aot: false,
 			emit_clif: false,
 			include_tests: false,
-			tests: Vec::new(),
 			stage0: false,
 			link_libs: Vec::new(),
 			exports: HashMap::new(),
@@ -1061,13 +1061,13 @@ impl<M: Module> Compiler<M> {
 		// stage 0 cleanup
 		self.world = World::default();
 		self.static_inits.clear();
-		self.tests.clear();
 		self.out.wanted.clear();
 		self.out.vtables.clear();
 		self.out.pending.clear();
 		self.module.clear_context(&mut self.ctx);
 		self.builder_ctx = FunctionBuilderContext::new();
 
+		self.out.roots.extend(self.include_tests.then(|| TEST_RUNNER.into()));
 		self.cache = cache::Store::open(&program.roots[0], "cache");
 		if let Some(store) = self.cache.as_ref().filter(|_| !self.stage0) {
 			store.sweep();
@@ -1427,11 +1427,10 @@ impl<M: Module> Compiler<M> {
 				Expr::Fn(func) => {
 					let Func { name, params, ret, .. } = &**func;
 					// `@test`
-					let test_anns: Vec<_> = (self.annotations.get(name).into_iter().flatten())
+					if (self.annotations.get(name).into_iter().flatten())
 						.filter(|_| !program.core_origin.contains(&scope.module))
-						.filter_map(|a| ann(a, role::TEST.path()))
-						.collect();
-					if !test_anns.is_empty() {
+						.any(|a| ann(a, role::TEST.path()).is_some())
+					{
 						if !self.include_tests {
 							continue;
 						}
@@ -1444,24 +1443,6 @@ impl<M: Module> Compiler<M> {
 							let msg = format!("test `{name}` must be `fn()`");
 							return fail(msg, item.1, "tests take no params and return nothing, `?()` or `!()`");
 						}
-
-						let lit = |key: &str, i: usize| {
-							test_anns.iter().find_map(|fields| {
-								fields.iter().enumerate().find_map(|(j, (k, v))| {
-									(k.as_deref() == Some(key) || k.is_none() && j == i).then_some(&v.0)
-								})
-							})
-						};
-						let display = match lit("name", 0) {
-							Some(Expr::String(s)) => s.clone(),
-							_ => name.replace("::", "."),
-						};
-						let skip = matches!(lit("skip", 1), Some(Expr::Bool(true)));
-						let tags = self.annotations[name].iter().filter_map(|a| match &a.0 {
-							Expr::Atom(tag) => Some(tag.clone()),
-							_ => None,
-						});
-						self.tests.push((name.clone(), display, skip, tags.collect()));
 					}
 
 					if others.iter().any(|f| f.key == *name) {
@@ -1771,9 +1752,7 @@ impl<M: Module> Compiler<M> {
 			}
 			let (sym, linkage) = self.symbol(&item.key);
 			// context-less fns
-			let foreign = self.exports.contains_key(&item.key)
-				|| self.out.roots.contains(&item.key)
-				|| self.tests.iter().any(|(n, ..)| *n == item.key);
+			let foreign = self.exports.contains_key(&item.key) || self.out.roots.contains(&item.key);
 			let ctx = anns.into_iter().flatten().find_map(|a| ctx_ann(item.scope, a));
 			let ctx = ctx.unwrap_or(Some(CONTEXT.into())).filter(|_| !foreign);
 			let mut sig = self.declare_fn((&sym, linkage, foreign), params, access, ret, ctx, types);
@@ -1877,10 +1856,7 @@ impl<M: Module> Compiler<M> {
 			.filter(|(id, _)| !self.defined.contains(id))
 			.collect();
 		self.out.wanted.extend(
-			self.tests
-				.iter()
-				.map(|(key, ..)| key)
-				.chain(self.exports.keys())
+			(self.exports.keys())
 				.filter(|_| !self.stage0)
 				.chain(self.out.roots.iter())
 				.filter_map(|key| funcs.get(key).map(|sig| sig.id)),
@@ -1957,15 +1933,7 @@ impl<M: Module> Compiler<M> {
 		let entry_id = self.finish_fn("oi_main");
 		self.compile_entry(entry_id, typ, &funcs, types);
 
-		// wrap fallible tests to fail on none/error
 		let id = self.finish_fn("__oi_main");
-		for (name, ..) in self.tests.clone() {
-			let FnSig { id, ret, .. } = funcs[&name].clone();
-			if !ret.is_unit() {
-				self.compile_entry(id, ret, &funcs, types);
-				self.finish_fn(&format!("__oi_test_{name}"));
-			}
-		}
 
 		let mut render = HashMap::new();
 		loop {
@@ -2111,7 +2079,7 @@ impl<M: Module> Compiler<M> {
 					ctxless: (self.annotations.get(&item.key).into_iter().flatten())
 						.find(|a| ctx_ann(item.scope, a) == Some(None))
 						.map(|a| a.1),
-					is_test: self.tests.iter().any(|(n, ..)| *n == item.key),
+					is_test: item.key == TEST_RUNNER,
 					root_ctx: self.out.roots.contains(&item.key),
 					..FnDef::default()
 				};
@@ -2158,7 +2126,10 @@ impl<M: Module> Compiler<M> {
 		self.hoisted = funcs;
 		self.out.instances = generics.instance_args.take();
 
-		Ok(id)
+		Ok(match self.include_tests {
+			true => self.hoisted[TEST_RUNNER].id,
+			false => id,
+		})
 	}
 
 	// Lower a hoisted fn.
@@ -2599,15 +2570,6 @@ impl Compiler {
 
 	pub(crate) fn finalized(&self, name: &str) -> *const u8 {
 		self.module.get_finalized_function(self.hoisted[name].id)
-	}
-
-	pub(crate) fn finalized_test(&self, name: &str) -> fn() {
-		let code = match self.module.get_name(&format!("__oi_test_{name}")) {
-			Some(FuncOrDataId::Func(id)) => self.module.get_finalized_function(id),
-			_ => self.finalized(name),
-		};
-		// SAFETY: a `@test` is `fn()`, or entered through its `fn()` wrapper
-		unsafe { std::mem::transmute::<*const u8, fn()>(code) }
 	}
 
 	// Compile and run a stage-0 program, leaving `roots` callable.

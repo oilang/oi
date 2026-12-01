@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use oi::Reported;
-use oi::driver::{DebugOpts, build_source, fail, run_source, test_source};
+use oi::driver::{DebugOpts, build_source, fail, run_source};
 use oi::loader::{Entry, read_src};
 
 /// Resolve the entry file.
@@ -36,8 +36,8 @@ pub fn build(file: &Path, out: Option<&Path>, lib: bool, target: Option<&str>, t
 }
 
 /// Compile a source file and call its `@test` fns.
-pub fn test(file: &Path, patterns: &[String]) -> Result<(), Reported> {
-	test_source(files(file)?, root(file), patterns)
+pub fn test(file: &Path, args: Vec<String>) -> Result<(), Reported> {
+	run(file, args, DebugOpts { test: true, ..Default::default() })
 }
 
 pub fn files(file: &Path) -> Result<Entry, Reported> {
