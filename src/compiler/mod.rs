@@ -633,6 +633,7 @@ struct World {
 	generic_fns: HashMap<String, GenericFnDef>,
 	trait_impls: HashSet<(String, String)>,
 	generic_claims: HashMap<(String, String), Vec<TypeParam>>,
+	fn_claims: Vec<(String, TypeExpr, Vec<TypeParam>)>,
 	blankets: Vec<(Option<String>, TraitRef)>,
 	claim_args: HashMap<(String, String), Vec<Spanned<TypeExpr>>>,
 	module_scopes: HashMap<String, Scope>,
@@ -936,6 +937,8 @@ impl<M: Module> Compiler<M> {
 			let (anns, public, m) = Expr::peel_meta(m);
 			let Expr::Fn(fill) = &m.0 else { continue };
 			let name = &fill.name;
+			let repeats = claim.generic || claim.recv.is_some();
+
 			// key claims by type+name to handle generics
 			let key = match claim.generic && type_params.is_empty() {
 				true => format!("{typ}.{name}#{}", m.1.start),
@@ -950,15 +953,17 @@ impl<M: Module> Compiler<M> {
 					format!("{typ}.{name}${}", scope.module.replace('.', "$"))
 				}
 				// repeated claims
-				false if claim.generic && self.world.generic_fns.contains_key(&format!("{typ}.{name}")) => {
+				false if repeats && self.world.generic_fns.contains_key(&format!("{typ}.{name}")) => {
 					format!("{typ}.{name}#{}", self.world.generic_fns.len())
 				}
 				false => format!("{typ}.{name}"),
 			};
+
 			self.annotations
 				.entry(key.clone())
 				.or_default()
 				.extend(qualify_anns(scope, anns));
+
 			// visibility
 			if !public && claim.decls.is_empty() && typ.starts_with(&format!("{}::", scope.module)) {
 				self.world.privates.entry(typ.to_string()).or_default().insert(name.clone());
@@ -1277,6 +1282,7 @@ impl<M: Module> Compiler<M> {
 						.map(|(tn, args)| (scope.qualify_trait(tn), pin_args(args, scope)))
 						.collect();
 
+					let recv = &recv.as_ref().map(|r| pin_args(&[(r.clone(), item.1)], scope)[0].0.clone());
 					let in_core = self.world.core_origin.contains(&scope.module);
 					let in_module = |n: &str| module_of(n).unwrap_or_default() == scope.module;
 					let packages = &self.world.publics.packages;
@@ -1327,10 +1333,13 @@ impl<M: Module> Compiler<M> {
 						.collect();
 					let mut bounds = type_params.clone();
 					qualify_bounds(scope, &mut bounds);
+					let generic_self = recv.is_some() || !type_params.is_empty();
 					for (tn, args) in &claimed {
 						self.world.claim_args.insert((typ.clone(), tn.clone()), args.to_vec());
 						let assoc = traits.get(tn.as_str()).map_or(vec![], |t| assoc(t.1, args));
-						if type_params.is_empty() {
+						if let Some(shape) = recv {
+							self.world.fn_claims.push((tn.clone(), shape.clone(), bounds.clone()));
+						} else if type_params.is_empty() {
 							self.world.trait_impls.insert((typ.clone(), tn.clone()));
 							let me = [("Self".to_string(), TypeExpr::Name(typ.clone()))];
 							for (slot, te) in assoc {
@@ -1362,7 +1371,7 @@ impl<M: Module> Compiler<M> {
 							};
 							for d in ms {
 								if matches!(&d.0, Expr::Fn(Func { name, body, type_params: mtp, .. })
-									if !body.is_empty() && !filled(name) && !(type_params.is_empty() && mtp.is_empty()))
+									if !body.is_empty() && !filled(name) && (generic_self || !mtp.is_empty()))
 								{
 									let claim = Fills {
 										decls: &decls,
@@ -1376,7 +1385,7 @@ impl<M: Module> Compiler<M> {
 								}
 							}
 							let open = |p: &TypeParam| args.iter().any(|(te, _)| mentions(te, &p.name));
-							if !type_params.is_empty() || trait_fns(fills).flat_map(|f| &f.type_params).any(open) {
+							if generic_self || trait_fns(fills).flat_map(|f| &f.type_params).any(open) {
 								continue;
 							}
 						}

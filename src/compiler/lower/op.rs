@@ -208,6 +208,7 @@ impl<'a, M: Module> Translator<'a, M> {
 					.all(|(p, a)| self.types.value_param(p) || p.bound.as_ref().is_none_or(|b| self.claims(a, b)))
 			})
 			|| builtin_claim(typ, tn)
+			|| (self.world.fn_claims.iter()).any(|(t, shape, tps)| t == tn && self.fits_shape(shape, tps, typ))
 			|| (self.world.blankets.iter())
 				.any(|(bound, (t, _))| t == tn && bound.as_ref().is_some_and(|b| self.claims(typ, b)))
 				&& (tn != role::ORDINAL.path() || self.types.assoc_int(&typ.to_string(), "count").is_some())

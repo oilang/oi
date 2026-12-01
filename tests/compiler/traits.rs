@@ -1112,20 +1112,27 @@ fn blanket_claims() {
 fn fn_types_claim_by_shape() {
 	let src = oi! {
 		Arity :: trait { arity: fn(self) int }
-		[A, R] fn(a: A) R : Arity < {
+		[A: Cmp, R] fn(a: A) R : Arity < {
 			arity :: fn(self) int do 1
+		}
+		fn(a: int, b: int) int : Arity < {
+			arity :: fn(self) int do 2
 		}
 		Twice :: trait { twice: fn(self; x: int) int }
 		[R] fn(a: int) R : Twice < {
 			twice :: fn(self; x: int) int { self(self(x)) }
 		}
 		sq :: fn(x: int) int { x * x }
+		count[T: Arity] :: fn(f: T) int { f.arity() }
 
 		n := 3
 		inc: fn(int) int = { $ + n }
-		print(sq.arity(), sq.twice(3), inc.twice(1))
+		print(sq.arity(), sq.twice(3), inc.twice(1), count(fn(x: int, y: int) int { x + y }))
 	};
-	check(src, "1 81 7");
+	check(src, "1 81 7 2");
+
+	let unbound = "Foo :: struct {}\ncount(fn(x: Foo) int { 1 })";
+	fail([src, unbound], "`fn(Foo) int` does not claim `Arity`");
 	fail("fn() int : Neg < {}", "`fn : Neg` is an orphan claim");
 }
 

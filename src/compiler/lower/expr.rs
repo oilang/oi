@@ -558,11 +558,20 @@ impl<'a, M: Module> Translator<'a, M> {
 				let recv_expr = bound.is_some().then_some(recv);
 				self.check_member(&sname, method, expr.1)?;
 				let base = rc::base_name(&sname);
-				let (key, gkey) = match self.extension(base, method, expr.1)? {
+				let (mut key, mut gkey) = match self.extension(base, method, expr.1)? {
 					Some(ext) => (ext.clone(), ext),
 					None => (format!("{sname}.{method}"), format!("{base}.{method}")),
 				};
 				self.check_type_args(method, &gkey, type_args, expr.1)?;
+
+				if let Some((_, rt)) = bound.as_ref().filter(|_| base == "fn") {
+					let fit = |(k, d): (&String, &GenericFnDef)| {
+						let shape = d.self_typ.as_ref().filter(|_| k.split('#').next() == Some(&gkey))?;
+						self.fits_shape(shape, &d.type_params, rt).then(|| k.clone())
+					};
+					gkey = self.world.generic_fns.iter().filter_map(fit).min().unwrap_or_default();
+					key.clone_from(&gkey);
+				}
 
 				if let Some(sig) = self.funcs.get(&key).cloned() {
 					return self.call_sig(&key, sig, bound.map(|(v, _)| v), recv_expr, args, expr.1);

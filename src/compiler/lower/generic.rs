@@ -278,6 +278,15 @@ impl<'a, M: Module> Translator<'a, M> {
 		self.declare_instance(key, &def, infer.subst).ok()
 	}
 
+	// Whether a fn type fits a claimed fn shape and meets its bounds.
+	pub(super) fn fits_shape(&self, shape: &TypeExpr, tps: &[TypeParam], typ: &Typ) -> bool {
+		let mut infer = Infer::new(tps, self.types.generics);
+		let unified = infer.unify(shape, typ).is_ok();
+		let mut bounds = tps.iter().filter_map(|p| Some((p.bound.as_ref()?, infer.subst.get(&p.name)?)));
+		let found = self.types.with_type_params(&infer.subst).resolve(shape, Span::default());
+		unified && found.is_ok_and(|t| t.key() == typ.key()) && bounds.all(|(b, t)| self.claims(t, b))
+	}
+
 	// Resolve the trait args of a type's trait claim.
 	pub(super) fn claimed_args(&self, typ: &Typ, tn: &str) -> Option<Result<Vec<Spanned<Typ>>, Diagnostic>> {
 		let key = (rc::base_name(&typ.key()).to_string(), tn.to_string());
