@@ -129,15 +129,12 @@ fn snapshot_secondary_label() {
 Error: `f` was moved
    ╭─[ <stdin>:5:7 ]
    │
- 5 │ print(f)
-   │       ┬
-   │       ╰── used after move
-   │
-   ├─[ <stdin>:5:7 ]
-   │
  4 │ g :: f
    │      ┬
    │      ╰── moved here
+ 5 │ print(f)
+   │       ┬
+   │       ╰── used after move
 ───╯"#]],
 	);
 }
