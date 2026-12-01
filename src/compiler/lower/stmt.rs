@@ -147,6 +147,24 @@ impl<'a, M: Module> Translator<'a, M> {
 						self.move_resource(v, &typ)?;
 					}
 
+					// a repl's top-level binds live in leaked cells that later lines read
+					if *mutable
+						&& self.script
+						&& self.scopes.len() == 1
+						&& !self.is_linear(&typ)
+						&& let Some(repl) = self.out.repl.as_mut()
+					{
+						let cell = Box::into_raw(Box::new(0i64)) as i64;
+						repl.push((name.clone(), cell, typ.clone()));
+						let addr = self.b.ins().iconst(self.int, cell);
+						let local = self.static_local(addr, typ);
+						let val = self.copy_in(val, &local.typ);
+						self.untemp(val);
+						self.write_local(&local, val);
+						self.vars.insert(name.clone(), local);
+						continue;
+					}
+
 					// zeros are already owned
 					let final_val = match value.is_none() {
 						true => val,

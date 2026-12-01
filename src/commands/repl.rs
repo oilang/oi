@@ -1,13 +1,12 @@
-use std::collections::HashSet;
 use std::io::IsTerminal as _;
 use std::path::Path;
 
 use indoc::eprintdoc;
 use oi::Reported;
 use oi::ast::{Claim, EnumDef, Expr, Func, Span, Spanned, StructDef, TraitDef};
-use oi::driver::{DebugOpts, run_snippet};
-use oi::lexer::{lex_at, prescan};
-use oi::loader::{Program, core_source, load, parse_file};
+use oi::compiler::Compiler;
+use oi::driver::{DebugOpts, run_in};
+use oi::loader::{Loader, Program, core_source, open};
 
 use crate::cli::VERSION;
 
@@ -64,19 +63,21 @@ pub fn run() -> Result<(), Reported> {
 		Box::new(move || lines.next()?.ok())
 	};
 
-	let mut session = String::new();
+	let fresh = || open(vec![], Path::new("."), false);
+	let (mut compiler, mut session) = (Compiler::repl(), fresh()?);
 	while let Some(line) = next() {
 		match line.trim() {
 			"" => {}
 			topic if topic.starts_with(":h ") => help_topic(topic[3..].trim(), &session),
 			":help" | ":h" => eprint!("oi {VERSION}\n{HELP}"),
 			":quit" | ":q" | ":exit" | ":x" => break,
-			":clear" | ":c" => session.clear(),
+			":clear" | ":c" => (compiler, session) = (Compiler::repl(), fresh()?),
 			_ => {
-				let src = format!("{session}{line}\n");
-				let raw = prescan(&lex_at(&src, 0)).0.into_iter().collect();
-				if run_snippet("<repl>", src, DebugOpts::default()).is_ok() {
-					session.push_str(&defs(&line, &raw));
+				let mut loaded = session.clone();
+				let ran = (loaded.line(format!("{line}\n")))
+					.and_then(|program| run_in(&mut compiler, program, &[], DebugOpts::default()));
+				if ran.is_ok() {
+					session = loaded;
 				}
 			}
 		}
@@ -86,12 +87,12 @@ pub fn run() -> Result<(), Reported> {
 }
 
 // Prints docs and signature for a name, from the session or a module it names.
-fn help_topic(name: &str, session: &str) {
+fn help_topic(name: &str, session: &Loader) {
 	let module = name.split_once('.').map(|(head, _)| head).filter(|head| {
 		core_source(head).is_some() || Path::new(head).is_dir() || Path::new(&format!("{head}.oi")).is_file()
 	});
-	let src = module.map_or(session.into(), |m| format!("{session}use {m}\n"));
-	let Ok(program) = load(vec![("<repl>".into(), src)], Path::new("."), false) else {
+	let src = module.map_or(String::new(), |m| format!("use {m}\n"));
+	let Ok(program) = session.clone().line(src) else {
 		return;
 	};
 	let docs = lookup(&program, name).unwrap_or_else(|| format!("no docs for `{name}`"));
@@ -154,22 +155,4 @@ fn reedline() -> reedline::Reedline {
 		)))
 		.with_mouse_click(reedline::MouseClickMode::EnabledWithOsc133)
 		.use_bracketed_paste(true)
-}
-
-// The source of `line`'s definitions, one per line. Ran every subsequent turn.
-fn defs(line: &str, raw: &HashSet<String>) -> String {
-	parse_file("<repl>", line, 0, raw)
-		.unwrap_or_default()
-		.iter()
-		.filter(|(e, _)| is_def(e))
-		.map(|(_, s)| format!("{}\n", &line[s.start..s.end]))
-		.collect()
-}
-
-fn is_def(e: &Expr) -> bool {
-	match e {
-		Expr::Pub(_, b) | Expr::Annotated(_, b) => is_def(&b.0),
-		Expr::Bind { .. } | Expr::Use { .. } | Expr::Claim(_) | Expr::MacroDef(_) => true,
-		_ => e.def_name().is_some(),
-	}
 }

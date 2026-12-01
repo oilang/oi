@@ -86,6 +86,16 @@ impl<'a, M: Module> Translator<'a, M> {
 	// Intern an atom name to a pointer-sized symbol.
 	pub(super) fn atom_const(&mut self, name: &str) -> Value {
 		let sym = format!("__atom_{name}");
+
+		// leaked so a repl's atoms keep their identity across JITs
+		if self.out.repl.is_some() {
+			let header = *self.out.cells.entry(sym).or_insert_with(|| {
+				let data = format!(":{name}\0").leak().as_ptr() as i64;
+				vec![data, name.len() as i64 + 1, runtime::IMMORTAL, 0].leak().as_ptr() as i64
+			});
+			return self.b.ins().iconst(self.int, header);
+		}
+
 		if self.out.atoms.insert(name.to_string()) {
 			define_str(&mut self.module, &sym, &format!(":{name}"));
 		}

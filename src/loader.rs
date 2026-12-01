@@ -199,7 +199,7 @@ impl Publics {
 }
 
 // A whole program, with its source files and modules and pubs, oh my.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Program {
 	pub map: SourceMap,
 	pub modules: Vec<Module>,
@@ -571,8 +571,8 @@ fn read_interface(store: &mut cache::Store, pkg: &Path) -> HashMap<String, Scann
 	scans
 }
 
-#[derive(Default)]
-struct Loader {
+#[derive(Default, Clone)]
+pub struct Loader {
 	program: Program,
 	entry_paths: Vec<PathBuf>,
 	reexported_modules: HashMap<String, Visible>,
@@ -1023,7 +1023,11 @@ impl Loader {
 
 	// Parse a set of files into one module.
 	fn load_files(&mut self, name: &str, files: Vec<(String, String)>) -> Result<(), Reported> {
-		let mut module = Module::new(name);
+		let at = self.program.modules.iter().position(|m| m.name == name).unwrap_or_else(|| {
+			self.program.modules.push(Module::new(name));
+			self.program.modules.len() - 1
+		});
+		let mut module = self.reopen(at);
 		let mut imports = vec![];
 		self.prescan_module(name, &files);
 		self.fill().map_err(|ds| self.report(ds))?;
@@ -1055,8 +1059,7 @@ impl Loader {
 			module.scope.files.push((base..base + self.program.map.src(base).len(), scope));
 		}
 
-		self.program.modules.push(Module::new(name));
-		self.seal(self.program.modules.len() - 1, module, imports)
+		self.seal(at, module, imports)
 	}
 
 	// Map a given dir to its absolute path.
@@ -1272,7 +1275,7 @@ impl Loader {
 
 	// Find raw-stream macros in a module and everything it imports.
 	fn prescan_module(&mut self, name: &str, files: &[(String, String)]) {
-		if !self.prescanned.insert(name.to_string()) {
+		if !self.prescanned.insert(name.to_string()) && name != "main" {
 			return;
 		}
 
@@ -1332,8 +1335,7 @@ impl Loader {
 
 				let Some(base) = f.base else { continue };
 				let at = self.program.modules.iter().position(|m| m.name == f.module).unwrap();
-				let mut m = std::mem::replace(&mut self.program.modules[at], Module::new(&f.module));
-				m.scope.env.retain(|k, v| v.strip_prefix("core::") != Some(k));
+				let mut m = self.reopen(at);
 
 				let (file, src) = (self.program.map.locate_span(base..base).0, self.program.map.src(base));
 				let items = parse_file(file, src, base, &self.raw_macros)?;
@@ -1346,11 +1348,17 @@ impl Loader {
 		}
 	}
 
-	// Land an importing call's output where the call stood, then load its imports.
-	fn land(&mut self, Landing { module: at, item, body }: Landing) -> Result<(), Reported> {
+	// Take a loaded module out to add files, dropping prelude names.
+	fn reopen(&mut self, at: usize) -> Module {
 		let name = self.program.modules[at].name.clone();
 		let mut m = std::mem::replace(&mut self.program.modules[at], Module::new(&name));
 		m.scope.env.retain(|k, v| v.strip_prefix("core::") != Some(k));
+		m
+	}
+
+	// Land an importing call's output where the call stood, then load its imports.
+	fn land(&mut self, Landing { module: at, item, body }: Landing) -> Result<(), Reported> {
+		let mut m = self.reopen(at);
 
 		let mut rest = m.items.split_off(item);
 		let call = rest.remove(0).1;
@@ -1549,6 +1557,11 @@ pub type Entry = Vec<(String, String)>;
 
 // Load the whole program from the entry's files, with `root` anchoring module lookups.
 pub fn load(entry: Entry, root: &Path, tests: bool) -> Result<Program, Reported> {
+	Ok(open(entry, root, tests)?.program)
+}
+
+// Load the entry's files into a loader a repl can keep adding lines to.
+pub fn open(entry: Entry, root: &Path, tests: bool) -> Result<Loader, Reported> {
 	let deps = std::env::var_os("OI_PATH").unwrap_or_default();
 	let deps = std::env::split_paths(&deps).filter(|p| !p.as_os_str().is_empty());
 	let program = Program {
@@ -1616,7 +1629,12 @@ pub fn load(entry: Entry, root: &Path, tests: bool) -> Result<Program, Reported>
 	loader.program.publics.vis.insert("core::BUILD_OS".into(), Vis::Pub);
 	loader.program.publics.packages.insert(String::new(), root.to_path_buf());
 	loader.load_files("main", entry)?;
+	settle(&mut loader)?;
+	Ok(loader)
+}
 
+// Fill, resolve, and land importing macro calls until nothing more lands.
+fn settle(loader: &mut Loader) -> Result<(), Reported> {
 	for depth in 0.. {
 		loader.fill().map_err(|ds| loader.report(ds))?;
 		loader.resolve_reexports();
@@ -1632,5 +1650,31 @@ pub fn load(entry: Entry, root: &Path, tests: bool) -> Result<Program, Reported>
 		landings.into_iter().rev().try_for_each(|landing| loader.land(landing))?;
 	}
 
-	Ok(loader.program)
+	Ok(())
+}
+
+impl Loader {
+	// Load a repl line into main under the earlier lines' imports, keeping only its definitions.
+	pub fn line(&mut self, src: String) -> Result<Program, Reported> {
+		let at = self.program.modules.iter().position(|m| m.name == "main").unwrap();
+		let scope = &mut self.program.modules[at].scope;
+		let file = format!("<repl:{}>", scope.files.len() + 1);
+		let prev = scope.files.last().map(|(_, s)| s.clone()).unwrap_or_default();
+		scope.visible = prev.visible;
+		self.load_files("main", vec![(file, src)])?;
+
+		let (_, scope) = self.program.modules[at].scope.files.last_mut().unwrap();
+		scope.withs.extend(prev.withs);
+		scope.env = prev.env.into_iter().chain(std::mem::take(&mut scope.env)).collect();
+		settle(self)?;
+
+		let program = self.program.clone();
+		self.program.modules[at].items.retain(|(e, _)| match e {
+			Expr::Bind { mutable, .. } => !mutable,
+			Expr::Claim(_) | Expr::MacroDef(_) => true,
+			_ => e.def_name().is_some(),
+		});
+
+		Ok(program)
+	}
 }

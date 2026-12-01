@@ -8,7 +8,7 @@ fn repl(input: &str) -> String {
 
 #[test]
 fn only_definitions_replay() {
-	assert_eq!(repl("x := 1\nprint x\ny := 2\n"), "1\n1\n2");
+	assert_eq!(repl("x := { print(\"hi\"); 1 }\nprint x\ny := 2\n"), "hi\n1\n1\n2");
 }
 
 #[test]
@@ -34,4 +34,10 @@ fn help_topic_prints_docs_and_signature() {
 		"{err}"
 	);
 	assert!(err.contains("## First n characters.\nfirst :: fn(self"), "{err}");
+}
+
+#[test]
+fn session_outlives_new_types_and_failed_lines() {
+	let src = "print 1\nprint \"s\"\nx := :ok\nf :: fn() int { nope() }; print f()\nprint x == :ok\n";
+	assert_eq!(repl(src), "1\ns\n:ok\ntrue");
 }

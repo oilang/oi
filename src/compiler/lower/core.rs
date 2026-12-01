@@ -394,15 +394,7 @@ impl<'a, M: Module> Translator<'a, M> {
 			.collect();
 		for (key, sym, typ) in cells {
 			let addr = self.data_addr(&sym);
-			let var = self.b.declare_var(self.int);
-			self.b.def_var(var, addr);
-			let local = Local {
-				var,
-				typ,
-				mutable: true,
-				boxed: true,
-				stat: true,
-			};
+			let local = self.static_local(addr, typ);
 			let scope = self.types.scope;
 			let bare = (scope.env.keys().chain(scope.module_env.keys()))
 				.find(|b| scope.lookup(b) == Some(&key))
@@ -412,6 +404,13 @@ impl<'a, M: Module> Translator<'a, M> {
 			}
 			self.vars.insert(key, local);
 		}
+
+		for (name, cell, typ) in self.out.repl.clone().into_iter().flatten() {
+			let addr = self.b.ins().iconst(self.int, cell);
+			let local = self.static_local(addr, typ);
+			self.vars.insert(name, local);
+		}
+
 		for (key, span, init) in inits {
 			let local = self.vars[key].clone();
 			let val = match init {
@@ -427,6 +426,19 @@ impl<'a, M: Module> Translator<'a, M> {
 			self.write_local(&local, val);
 		}
 		Ok(())
+	}
+
+	// Reads the static cell at `addr` through a boxed local.
+	pub(super) fn static_local(&mut self, addr: Value, typ: Typ) -> Local {
+		let var = self.b.declare_var(self.int);
+		self.b.def_var(var, addr);
+		Local {
+			var,
+			typ,
+			mutable: true,
+			boxed: true,
+			stat: true,
+		}
 	}
 
 	// Fold a `comp` const on first read in stage 0, into a cell shared by later reads.

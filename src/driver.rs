@@ -8,7 +8,7 @@ use target_lexicon::Triple;
 use crate::Reported;
 use crate::compiler::Compiler;
 use crate::lexer::lex_at;
-use crate::loader::{self, Entry};
+use crate::loader::{self, Entry, Program};
 
 /// A compilation stage to dump to stderr instead of running.
 #[derive(clap::ValueEnum, Clone, Copy, PartialEq, Eq)]
@@ -59,6 +59,7 @@ pub fn run_source(entry: Entry, root: &Path, args: &[String], opts: DebugOpts) -
 	let mut compiler = Compiler::default();
 	compiler.emit_clif = opts.emit == Some(Emit::Clif);
 	compiler.include_tests = opts.test;
+
 	if opts.emit == Some(Emit::Tokens) {
 		for (name, src) in &entry {
 			eprintln!("-- {name} --");
@@ -69,7 +70,11 @@ pub fn run_source(entry: Entry, root: &Path, args: &[String], opts: DebugOpts) -
 	}
 
 	let program = load(&mut compiler, entry, root)?;
+	run_in(&mut compiler, program, args, opts)
+}
 
+/// Compile and run a loaded program on a compiler that may have run earlier ones.
+pub fn run_in(compiler: &mut Compiler, program: Program, args: &[String], opts: DebugOpts) -> Result<(), Reported> {
 	if opts.emit == Some(Emit::Ast) {
 		for m in program.modules.iter().filter(|m| m.name == "main") {
 			eprintln!("{:#?}", m.items);

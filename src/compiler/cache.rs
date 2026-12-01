@@ -5,6 +5,7 @@ use std::time::{Duration, SystemTime};
 use cranelift::codegen::incremental_cache::CacheKvStore;
 
 // Cranelift's codegen cache, one file per fn under `.oi/`.
+#[derive(Clone)]
 pub struct Store(PathBuf);
 
 impl Store {

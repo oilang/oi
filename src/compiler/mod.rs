@@ -670,6 +670,11 @@ struct Artifacts {
 	string_idx: usize,
 	atoms: HashSet<String>,
 	memos: HashSet<usize>,
+	repl: Option<Vec<(String, i64, Typ)>>,
+	cells: HashMap<String, i64>,
+	entries: usize,
+	anys: Vec<(String, Typ, bool, runtime::Sink)>,
+	retargets: Vec<(i64, FuncId)>,
 }
 
 pub struct Compiler<M: Module = JITModule> {
@@ -1060,6 +1065,7 @@ impl<M: Module> Compiler<M> {
 
 		// stage 0 cleanup
 		self.world = World::default();
+		self.out.printers.append(&mut self.out.anys);
 		self.static_inits.clear();
 		self.out.wanted.clear();
 		self.out.vtables.clear();
@@ -1930,10 +1936,11 @@ impl<M: Module> Compiler<M> {
 			types,
 		)?;
 
-		let entry_id = self.finish_fn("oi_main");
+		self.out.entries += 1;
+		let entry_id = self.finish_fn(&format!("oi_main#{}", self.out.entries));
 		self.compile_entry(entry_id, typ, &funcs, types);
 
-		let id = self.finish_fn("__oi_main");
+		let id = self.finish_fn(&format!("__oi_main#{}", self.out.entries));
 
 		let mut render = HashMap::new();
 		loop {
@@ -2210,28 +2217,73 @@ impl<M: Module> Compiler<M> {
 			trans.emit_variant(&typ, val, quote, sink);
 			trans.b.ins().return_(&[]);
 			trans.b.finalize();
-			self.finish_fn(&sym);
+
+			if self.dispatch(&sym, &typ) {
+				self.out.anys.push((sym, typ, quote, sink));
+			}
 		}
+
 		// once every type coerced into `any` is known
 		let sym = oi_symbol("eq_any");
+		let stale = self.out.repl.is_some() && self.module.get_name(&format!("{sym}#{}", self.out.entries)).is_none();
 		if let Some(FuncOrDataId::Func(id)) = self.module.declarations().get_name(&sym)
-			&& !self.defined.contains(&id)
+			&& (!self.defined.contains(&id) || stale)
 		{
 			self.out.eqs.push((sym, Typ::Any));
 		}
+
 		while let Some((sym, typ)) = self.out.eqs.pop() {
 			let params = vec![(String::new(), typ.clone(), Access::Read); 2];
 			let def = FnDef { params: &params, ..FnDef::default() };
 			let (mut trans, block) = self.translator(&def, funcs, types);
 			trans.b.func.signature.returns.push(AbiParam::new(types::I8));
+
 			let [a, b]: [Value; 2] = trans.b.block_params(block).try_into().unwrap();
 			let eq = trans.emit_eq_body(a, b, &typ);
 			trans.b.ins().return_(&[eq]);
 			trans.b.finalize();
-			self.finish_fn(&sym);
+
+			self.dispatch(&sym, &typ);
 		}
 
 		self.out.pending.pop()
+	}
+
+	// Finishes a fn, or in a repl a fresh `any` dispatch that `sym` jumps to through a leaked cell.
+	fn dispatch(&mut self, sym: &str, typ: &Typ) -> bool {
+		if !matches!(typ, Typ::Any | Typ::TypeId) || self.out.repl.is_none() {
+			self.finish_fn(sym);
+			return false;
+		}
+
+		let sig = self.ctx.func.signature.clone();
+		let target = self.finish_fn(&format!("{sym}#{}", self.out.entries));
+		let cell = *self
+			.out
+			.cells
+			.entry(sym.into())
+			.or_insert_with(|| Box::into_raw(Box::new(0i64)) as i64);
+		self.out.retargets.push((cell, target));
+
+		self.ctx.func.signature = sig.clone();
+		let ptr = self.module.target_config().pointer_type();
+		let mut b = FunctionBuilder::new(&mut self.ctx.func, &mut self.builder_ctx);
+		let block = b.create_block();
+		b.append_block_params_for_function_params(block);
+		b.switch_to_block(block);
+		b.seal_block(block);
+
+		let args = b.block_params(block).to_vec();
+		let addr = b.ins().iconst(ptr, cell);
+		let callee = b.ins().load(ptr, MemFlags::trusted(), addr, 0);
+		let sig = b.import_signature(sig);
+		let call = b.ins().call_indirect(sig, callee, &args);
+		let rets = b.inst_results(call).to_vec();
+		b.ins().return_(&rets);
+		b.finalize();
+		self.finish_fn(sym);
+
+		true
 	}
 
 	// A fn's object symbol, an import until lowering defines it.
@@ -2560,10 +2612,31 @@ impl<M: Module> Compiler<M> {
 }
 
 impl Compiler {
+	/// A compiler that keeps a repl's top-level binds across lines.
+	pub fn repl() -> Self {
+		let mut compiler = Self::default();
+		compiler.out.repl = Some(vec![]);
+		compiler
+	}
+
 	pub fn compile(&mut self, program: Program) -> Result<*const u8, Diagnostic> {
 		let (t, n) = (Instant::now(), self.timings.len());
-		let id = self.build(program)?;
+		let kept = (self.out.repl.clone(), self.out.anys.clone());
+		let id = (self.build(program)).inspect_err(|_| {
+			// a failed build half defines the JIT, so a repl moves to a fresh one
+			if kept.0.is_some() {
+				let old = std::mem::take(self);
+				(self.out.repl, self.out.anys) = kept;
+				(self.out.cells, self.out.any_types) = (old.out.cells, old.out.any_types);
+				// earlier lines' code still runs
+				std::mem::forget(old.module);
+			}
+		})?;
 		self.module.finalize_definitions().expect("finalize definitions");
+		for (cell, target) in std::mem::take(&mut self.out.retargets) {
+			// SAFETY: `dispatch` leaked the cell to hold only its fn
+			unsafe { *(cell as *mut *const u8) = self.module.get_finalized_function(target) };
+		}
 		self.time_codegen(t, n);
 		Ok(self.module.get_finalized_function(id))
 	}
