@@ -163,3 +163,15 @@ fn bind_groups_split_into_statics_and_consts() {
 	"#};
 	check(src, "4 4 2 2 10 3");
 }
+
+#[test]
+fn static_takes_its_type_from_a_call() {
+	check(
+		oi! {
+			f :: fn() int do 3
+			x := f()
+			main :: fn() do print(x)
+		},
+		"3",
+	);
+}

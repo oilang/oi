@@ -1882,6 +1882,9 @@ impl<M: Module> Compiler<M> {
 			let types = base.with_scope(scope);
 			let typ = match (&annot, &init) {
 				(Some((t, s)), _) => types.resolve(t, *s)?,
+				(None, Some((Expr::Call { name, .. }, _))) if let Some(sig) = funcs.get(&scope.qualify_name(name)) => {
+					sig.ret.clone()
+				}
 				(None, Some(init)) => static_typ(&init.0, &types, span)?,
 				(None, None) => {
 					let msg = format!("static `{}` needs a type annotation", display_name(&name));
