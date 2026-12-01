@@ -805,8 +805,8 @@ impl<'a, M: Module> Translator<'a, M> {
 			}
 
 			if want == Access::Read
-				&& let Some(root) = lent_recv
-				&& matches!(&Self::place_root(arg).0, Expr::Ident(name) if name == root)
+				&& let (Some(root), Some(re)) = (lent_recv, recv)
+				&& Self::place_path(re).iter().zip(&Self::place_path(arg)).all(|(a, b)| a == b)
 				&& self.type_of(arg).is_ok_and(|typ| self.needs_release(&typ))
 			{
 				let msg = format!("cannot pass a borrow of `{root}` to its own `mut self` call");
@@ -844,6 +844,17 @@ impl<'a, M: Module> Translator<'a, M> {
 			}
 			_ => e,
 		}
+	}
+
+	// The names a place steps through from its root, `None` for anything else.
+	fn place_path(e: &Spanned<Expr>) -> Vec<Option<&str>> {
+		let (base, step) = match &e.0 {
+			Expr::Field { tuple, field } => (tuple, Some(field.as_str())),
+			Expr::Index { collection, .. } | Expr::Slice { collection, .. } => (collection, None),
+			Expr::Ident(name) => return vec![Some(name)],
+			_ => return vec![None],
+		};
+		[Self::place_path(base), vec![step]].concat()
 	}
 
 	// Whether moving `expr` would take it from a binding.

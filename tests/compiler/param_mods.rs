@@ -256,3 +256,15 @@ fn mut_closure_rejected_for_plain_fn_param() {
 	"};
 	fail(src, "wrong argument type");
 }
+
+#[test]
+fn borrow_into_own_mut_call() {
+	let types = oi! {
+		Log :: struct { lines: []string }
+		Log :< { add :: fn(mut self; line: string) { self.lines << line } }
+		App :: struct { name: string, log: Log, logs: []Log }
+		a := App.{ name = "x" }
+	};
+	check([types, "a.log.add(a.name)", "print(a.log.lines[0])"], ["x"]);
+	fail([types, "a.logs[0].add(a.logs[1].lines[0])"], "its own `mut self` call");
+}
