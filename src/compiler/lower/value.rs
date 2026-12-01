@@ -277,6 +277,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		if *target == Typ::Ast && matches!(value.0, Expr::Resolved(..) | Expr::TypePat(_)) {
 			return Ok(Some(self.quote(std::slice::from_ref(value), value.1)?.0));
 		}
+
 		if *target == Typ::Ast
 			&& let Some((n, q)) = match &value.0 {
 				Expr::Ident(n) if !self.vars.contains_key(n) => Some((n, self.qualify(n).into_owned())),
@@ -299,6 +300,7 @@ impl<'a, M: Module> Translator<'a, M> {
 			Diagnostic::new(format!("{n} is out of range for {target}"), value.1.into_range())
 				.with_label(format!("doesn't fit in {target}"))
 		};
+
 		if let Some(res) = self.types.pack_ret(target) {
 			let (ok, err) = self.fallible_split(&res).expect("a return pack");
 			if err.is_none() && matches!(inner, Expr::Ident("none")) {
@@ -311,13 +313,20 @@ impl<'a, M: Module> Translator<'a, M> {
 			}
 			return Ok(None);
 		}
+
 		if let Some(some) = self.types.option_inner(target) {
 			match inner {
 				Expr::Ident("none") | Expr::EnumShorthand { variant: "none", .. } => {
 					return Ok(Some(self.make_option(target, None)));
 				}
 				Expr::EnumShorthand { variant: "some", args: [arg] } => {
-					let v = self.check_typed(arg, &some, "type mismatch")?;
+					let (v, at) = self.check_expr(arg, &some)?;
+					if at != some {
+						return fail(format!("expected {some}, got {at}"), arg.1, "type mismatch");
+					}
+					if self.ret.as_ref().is_some_and(|(ret, _)| ret == target) {
+						closure_escape(&at, arg.1.into_range(), "returned")?;
+					}
 					self.move_resource(arg, &some)?;
 					return Ok(Some(self.make_option(target, Some(v))));
 				}
@@ -326,6 +335,7 @@ impl<'a, M: Module> Translator<'a, M> {
 			let v = self.coerce_lit(value, &some)?;
 			return Ok(v.map(|v| self.make_option(target, Some(v))));
 		}
+
 		if let Some((ok, err)) = self.types.result_parts(target) {
 			let has = |t: &Typ| match inner {
 				Expr::EnumShorthand { variant, .. } | Expr::Atom(variant) | Expr::Ident(variant) => {
@@ -337,14 +347,17 @@ impl<'a, M: Module> Translator<'a, M> {
 			let Some((disc, side)) = [ok.clone(), err].into_iter().enumerate().find(|(_, t)| has(t)) else {
 				return Ok(None);
 			};
+
 			let variants = self.variants_of(target);
 			let Some(v) = self.coerce_lit(value, &side)? else {
 				return Ok(None);
 			};
+
 			let v = self.make_enum(&variants, disc as i64, &[v]);
 			self.temp(v, target);
 			return Ok(Some(v));
 		}
+
 		let sign = if neg { -1 } else { 1 };
 		let int;
 		let inner = match inner {

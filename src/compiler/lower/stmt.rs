@@ -229,6 +229,8 @@ impl<'a, M: Module> Translator<'a, M> {
 						);
 					}
 
+					let action = format!("stored in `{name}`");
+					escape_from(&typ, self.vars.depth(name) + 1, value.1.into_range(), &action)?;
 					self.move_resource(value, &typ)?;
 					self.slots.retain(|s| s != name);
 
@@ -609,9 +611,8 @@ impl<'a, M: Module> Translator<'a, M> {
 		}
 		if let Some(e) = read.as_ref().or(stmts.last()) {
 			self.move_resource(e, &last.1)?;
-			if matches!(last.1, Typ::Closure(_, _, Some(depth)) if depth > 0 && depth == self.vars.marks.len()) {
-				closure_escape(&last.1, e.1.into_range(), "yielded from this block")?;
-			}
+			let block = self.vars.marks.len().max(1);
+			escape_from(&last.1, block, e.1.into_range(), "yielded from this block")?;
 		}
 
 		Ok(Some(last))

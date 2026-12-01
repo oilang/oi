@@ -151,9 +151,30 @@ fn closure_cannot_escape() {
 	fail(src, "borrows its captures, so it can't be returned");
 
 	let src = oi! {
-		inner := { m :: 2; fn [m] () int do m }
+		maybe :: fn() ?fn() int {
+			n :: 10
+			return .some.(fn [n] () int do n)
+		}
+		maybe()
+	};
+	fail(src, "borrows its captures, so it can't be returned");
+
+	let src = oi! {
+		inner := {
+			m :: 2
+			(fn [m] () int do m, 1)
+		}
 	};
 	fail(src, "borrows its captures, so it can't be yielded from this block");
+
+	let src = oi! {
+		h := fn() int do 0
+		{
+			m :: 2
+			h = fn [m] () int do m
+		}
+	};
+	fail(src, "borrows its captures, so it can't be stored in `h`");
 
 	let src = oi! {
 		n :: 1
@@ -170,9 +191,13 @@ fn generic_pass_through_keeps_the_borrow() {
 		id[T] :: fn(x: T) T do x
 		n :: 10
 		f := id(fn [n] () int do n)
-		print(f())
+		make :: fn() fn() int {
+			m :: 7
+			return id(fn [move m] () int do m)
+		}
+		print(f(), make()())
 	};
-	check(src, "10");
+	check(src, "10 7");
 
 	let src = oi! {
 		id[T] :: fn(x: T) T do x

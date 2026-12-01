@@ -48,7 +48,12 @@ pub(super) fn struct_pattern(
 
 // Enforce a closure not outliving its captures.
 pub(super) fn closure_escape(typ: &Typ, span: Range<usize>, action: &str) -> Result<(), Diagnostic> {
-	if let Typ::Closure(_, _, Some(_)) = typ {
+	escape_from(typ, 0, span, action)
+}
+
+// Enforce a closure not outliving the scopes at depth `from` and deeper.
+pub(super) fn escape_from(typ: &Typ, from: usize, span: Range<usize>, action: &str) -> Result<(), Diagnostic> {
+	if matches!(typ, Typ::Closure(_, _, Some(depth)) if *depth >= from) {
 		return Err(Diagnostic::new(
 			format!("this closure borrows its captures, so it can't be {action}"),
 			span,
@@ -56,9 +61,11 @@ pub(super) fn closure_escape(typ: &Typ, span: Range<usize>, action: &str) -> Res
 		.with_label("borrows its captures")
 		.with_note("use `[move ...]` in the capture list to give the closure ownership"));
 	}
+
 	if let Typ::Tuple(fs) = typ {
-		return fs.iter().try_for_each(|(_, t)| closure_escape(t, span.clone(), action));
+		return fs.iter().try_for_each(|(_, t)| escape_from(t, from, span.clone(), action));
 	}
+
 	Ok(())
 }
 

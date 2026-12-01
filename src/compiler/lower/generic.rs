@@ -98,6 +98,9 @@ pub(super) fn mangle(name: &str, subst: &HashMap<String, Typ>, order: &[TypePara
 	for p in order {
 		sym.push('$');
 		sym.push_str(&subst[&p.name].key());
+		if let Typ::Closure(_, _, Some(depth)) = &subst[&p.name] {
+			sym.push_str(&format!("&{depth}"));
+		}
 	}
 	sym
 }
