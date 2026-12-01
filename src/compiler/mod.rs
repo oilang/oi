@@ -32,6 +32,7 @@ mod traits;
 mod typ;
 
 use expand::expand;
+pub(crate) use expand::imports;
 use lower::Translator;
 use lower::value::{define_data, define_once, define_ptr_data, define_str};
 pub(crate) use resolve::*;

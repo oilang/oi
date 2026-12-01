@@ -74,6 +74,13 @@ impl Module {
 	}
 }
 
+// A top-level macro call's output, bound for where the call stood.
+pub(crate) struct Landing {
+	pub module: usize,
+	pub item: usize,
+	pub body: Vec<Spanned<Expr>>,
+}
+
 // A module's view of names.
 #[derive(Default, Clone)]
 pub struct Scope {
@@ -993,11 +1000,9 @@ impl Loader {
 		})
 	}
 
-	// Seal a module, then load its imports.
-	fn seal(&mut self, mut module: Module, imports: Vec<(String, Span)>) -> Result<(), Reported> {
+	// Seal a module into its slot, then load its imports.
+	fn seal(&mut self, at: usize, mut module: Module, imports: Vec<(String, Span)>) -> Result<(), Reported> {
 		self.loading.push(module.name.clone());
-		let at = self.program.modules.len();
-		self.program.modules.push(Module::new(&module.name));
 		for (name, span) in imports {
 			self.load_module(&name, span)?;
 		}
@@ -1050,7 +1055,8 @@ impl Loader {
 			module.scope.files.push((base..base + self.program.map.src(base).len(), scope));
 		}
 
-		self.seal(module, imports)
+		self.program.modules.push(Module::new(name));
+		self.seal(self.program.modules.len() - 1, module, imports)
 	}
 
 	// Map a given dir to its absolute path.
@@ -1340,6 +1346,29 @@ impl Loader {
 		}
 	}
 
+	// Land an importing call's output where the call stood, then load its imports.
+	fn land(&mut self, Landing { module: at, item, body }: Landing) -> Result<(), Reported> {
+		let name = self.program.modules[at].name.clone();
+		let mut m = std::mem::replace(&mut self.program.modules[at], Module::new(&name));
+		m.scope.env.retain(|k, v| v.strip_prefix("core::") != Some(k));
+
+		let mut rest = m.items.split_off(item);
+		let call = rest.remove(0).1;
+		let file = m.scope.files.iter().position(|(range, _)| range.contains(&call.start)).unwrap();
+		m.scope.visible = std::mem::take(&mut m.scope.files[file].1.visible);
+
+		let mut imports = vec![];
+		let scope = self.add_file(&mut m, &mut imports, body).map_err(|d| self.report([d]))?;
+		m.items.append(&mut rest);
+
+		let (_, own) = &mut m.scope.files[file];
+		own.env.extend(scope.env);
+		own.visible = scope.visible;
+		own.withs.extend(scope.withs);
+
+		self.seal(at, m, imports)
+	}
+
 	// Collapse `pub use` chains to their final targets, then point every binding at them.
 	fn resolve_reexports(&mut self) {
 		let resolved: HashMap<_, _> = self
@@ -1585,10 +1614,21 @@ pub fn load(entry: Entry, root: &Path) -> Result<Program, Reported> {
 	loader.program.publics.vis.insert("core::BUILD_OS".into(), Vis::Pub);
 	loader.program.publics.packages.insert(String::new(), root.to_path_buf());
 	loader.load_files("main", entry)?;
-	loader.fill().map_err(|ds| loader.report(ds))?;
-	loader.resolve_reexports();
-	loader.seed_prelude();
-	loader.resolve_claims();
+
+	for depth in 0.. {
+		loader.fill().map_err(|ds| loader.report(ds))?;
+		loader.resolve_reexports();
+		loader.seed_prelude();
+		loader.resolve_claims();
+
+		let landings = crate::compiler::imports(&mut loader.program, depth).map_err(|d| loader.report([d]))?;
+		if landings.is_empty() {
+			break;
+		}
+
+		// last first, so the calls before keep their place
+		landings.into_iter().rev().try_for_each(|landing| loader.land(landing))?;
+	}
 
 	Ok(loader.program)
 }

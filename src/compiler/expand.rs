@@ -11,7 +11,7 @@ use crate::ast::{
 	TraitDef, TypeExpr, int_word,
 };
 use crate::diagnostics::{Diagnostic, SourceMap, arity_err, fail};
-use crate::loader::{Module, Program, Publics, Scope, module_of, wrapped_def};
+use crate::loader::{Landing, Module, Program, Publics, Scope, module_of, wrapped_def};
 use crate::runtime;
 
 use super::{Compiler, display_name};
@@ -348,8 +348,7 @@ impl Expander {
 	}
 
 	// Compile every macro body as a real fn, in one synthetic program, and grab their pointers.
-	fn compile_stage0(&mut self, program: &mut Program) -> Result<(), Diagnostic> {
-		let roots: Vec<_> = self.macros.keys().cloned().collect();
+	fn compile_stage0(&mut self, program: &mut Program, roots: Vec<String>) -> Result<(), Diagnostic> {
 		let [mut dead, named] = dead_fns(program, &roots, &mut self.defs);
 		if program.held.values().any(|f| f.fires(&named)) {
 			dead.clear();
@@ -364,6 +363,7 @@ impl Expander {
 			let scope = &scopes[module];
 			items.retain_mut(|(e, span)| {
 				let lent = match e {
+					Expr::MacroDef(_) => false,
 					_ if module != "main" => true,
 					Expr::Fn(Func { name, .. }) => name != "main",
 					Expr::Bind { .. } => false,
@@ -375,10 +375,10 @@ impl Expander {
 		});
 		synthetic.annotations.retain(|k, _| k.contains("::"));
 		let compiler = self.stage0.get_or_insert_with(Compiler::default);
-		compiler.run_stage0(synthetic, roots)?;
+		compiler.run_stage0(synthetic, roots.clone())?;
 		super::comp::seen(compiler);
-		for (name, (_, ptr)) in &mut self.macros {
-			*ptr = compiler.finalized(name);
+		for name in roots {
+			self.macros.get_mut(&name).unwrap().1 = compiler.finalized(&name);
 		}
 		Ok(())
 	}
@@ -533,6 +533,7 @@ impl Expander {
 					Expr::Fn(f) if f.name.contains('!') => Ok(()),
 					Expr::Quote(_) => Ok(()),
 					Expr::MacroDef(_) => fail("macros can only be defined at the top level", e.1, "nested macro def"),
+					Expr::Use { .. } => fail("a macro can only import from a top-level call", e.1, "`use` lands here"),
 					_ => {
 						e.0.try_children(|c| self.expand(c, scope, depth))
 							.map(|()| stack_notes(&mut e.0))
@@ -541,6 +542,45 @@ impl Expander {
 			}
 		}
 	}
+}
+
+// Run each top-level call to a macro whose quotes write `use`.
+pub fn imports(program: &mut Program, depth: usize) -> Result<Vec<Landing>, Diagnostic> {
+	let (mut ex, mut importers, mut landings) = (Expander::default(), vec![], vec![]);
+	(ex.publics, ex.attrs) = (program.publics.clone(), true);
+
+	for (e, span) in program.modules.iter_mut().flat_map(|m| &mut m.items) {
+		let Expr::MacroDef(func) = e else { continue };
+
+		let mut writes = false;
+		(func.body.iter_mut()).for_each(|s| s.0.walk(&mut |x| writes |= matches!(x, Expr::Use { .. })));
+		importers.extend(writes.then(|| func.name.clone()));
+		ex.define(func.clone(), *span)?;
+	}
+	for (module, m) in program.modules.iter().enumerate() {
+		for (item, (e, span)) in m.items.iter().enumerate() {
+			let Expr::MacroCall { name, .. } = e else { continue };
+
+			let key = ex.resolve(name, m.scope.at(*span), *span).unwrap_or_default();
+			landings.extend(importers.contains(&key).then_some(Landing { module, item, body: vec![] }));
+		}
+	}
+	if landings.is_empty() {
+		return Ok(landings);
+	}
+
+	MAP.set(program.map.clone());
+	DEFS.take();
+	ex.compile_stage0(program, importers)?;
+
+	for landing in &mut landings {
+		let m = &program.modules[landing.module];
+		let call = &m.items[landing.item];
+		landing.body = ex.call(call, m.scope.at(call.1), depth)?.unwrap_or_default();
+		landing.body.iter_mut().for_each(|s| s.1 = call.1);
+	}
+
+	Ok(landings)
 }
 
 // Expand all macro calls across a program's modules, keeping the stage-0 JIT that ran them.
@@ -564,7 +604,7 @@ pub fn expand(mut out: Program) -> Result<(Program, Option<Compiler>), Diagnosti
 	let called =
 		(out.modules.iter_mut()).any(|m| m.items.iter_mut().any(|it| ex.calls_macro(&mut it.0, m.scope.at(it.1))));
 	if called {
-		ex.compile_stage0(&mut out)?;
+		ex.compile_stage0(&mut out, ex.macros.keys().cloned().collect())?;
 	}
 
 	// attribute macros

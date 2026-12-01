@@ -1,7 +1,7 @@
 use indoc::indoc;
 
 use crate::common::Project;
-use crate::helpers::{check, fail};
+use crate::helpers::{check, fail, oi};
 
 #[test]
 fn static_is_shared_by_every_fn() {

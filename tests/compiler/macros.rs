@@ -1240,3 +1240,9 @@ fn spliced_place_is_assignable() {
 		"only a name can be assigned",
 	);
 }
+
+#[test]
+fn use_lands_from_a_top_level_call() {
+	let imports = "imports! :: fn() Ast { `use math\nup :: fn() float { math.ceil(0.5) }` }";
+	check([imports, "imports!()", "print(up() + math.floor(1.5))"], "2.0");
+}

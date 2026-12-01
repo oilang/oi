@@ -455,7 +455,7 @@ pub(super) fn item<'token, I: Tokens<'token>>(
 			};
 			(Expr::Annotated(anns, Box::new(item)), ex.span())
 		});
-	item.define(annotated.clone().or(public.clone()).or(def.clone()));
+	item.define(annotated.clone().or(public.clone()).or(def.clone()).or(use_decl.clone()));
 
 	// annotation macros
 	let attr = just(Token::At)
