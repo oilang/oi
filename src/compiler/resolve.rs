@@ -210,10 +210,22 @@ impl<'a> TypeCtx<'a> {
 			.filter(|inner| matches!(inner, Typ::Str | Typ::Array(_) | Typ::Map(..)))
 	}
 
+	// Fill in the fields a self-nested struct drops to stay finite.
+	pub fn full(&self, typ: &Typ) -> Typ {
+		self.unshed(typ).unwrap_or_else(|| typ.clone())
+	}
+
+	// Look up the fields of a self-nested struct truncated to its name.
+	pub fn unshed(&self, typ: &Typ) -> Option<Typ> {
+		let Typ::Struct(n, []) = typ else { return None };
+		let fields = self.structs.get(n).filter(|fs| !fs.is_empty())?;
+		Some(Typ::Struct(n.clone(), fields.clone()))
+	}
+
 	// Each field's offset.
 	pub fn layout(&self, typ: &Typ) -> Option<Layout> {
 		let (mut fields, mut off) = (Vec::new(), 0);
-		for t in typ.slots()? {
+		for t in self.full(typ).slots()? {
 			let words = 1 + self.inline_opt(typ, &t) as i32;
 			let size = (words * 8).max(elem_size(&t) as i32);
 			fields.push(Field { off, words, typ: t });

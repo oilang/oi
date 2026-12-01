@@ -489,9 +489,8 @@ impl PartialEq for Typ {
 		match (self, other) {
 			_ if self.bool_bytes().zip(other.bool_bytes()).is_some() => true,
 			(Typ::Tuple(a), Typ::Tuple(b)) => a.len() == b.len() && a.iter().zip(b).all(|((_, x), (_, y))| x == y),
-			(Typ::TupleStruct(a, _), Typ::TupleStruct(b, _)) => a == b,
+			(Typ::TupleStruct(a, _), Typ::TupleStruct(b, _)) | (Typ::Struct(a, _), Typ::Struct(b, _)) => a == b,
 			(Typ::Int(a), Typ::Int(b)) | (Typ::UInt(a), Typ::UInt(b)) | (Typ::Float(a), Typ::Float(b)) => a == b,
-			(Typ::Struct(n, a), Typ::Struct(m, b)) => n == m && a == b,
 			(Typ::Enum(a), Typ::Enum(b)) => a == b,
 			(Typ::Trait(a), Typ::Trait(b)) => a == b,
 			(Typ::Array(a), Typ::Array(b)) => a == b,

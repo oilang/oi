@@ -427,8 +427,7 @@ impl<'a, M: Module> Translator<'a, M> {
 	pub(super) fn peeled(&self, typ: &Typ) -> Typ {
 		match peel(typ) {
 			t if let Some((_, base)) = t.variant() => base.clone(),
-			Typ::Struct(n, []) => Typ::Struct(n.clone(), self.types.structs.get(n).cloned().unwrap_or_default()),
-			t => t.clone(),
+			t => self.types.full(t),
 		}
 	}
 
@@ -1826,8 +1825,8 @@ impl<'a, M: Module> Translator<'a, M> {
 		}
 
 		// anonymous structs are named by their shape
-		let anon = target.and_then(|t| match t {
-			Typ::Struct(n, fs) if *n == name => Some(fs.clone()),
+		let anon = target.and_then(|t| match self.types.full(t) {
+			Typ::Struct(n, fs) if n == name => Some(fs),
 			_ => None,
 		});
 		let struct_fields = match explicit.or(anon).or_else(|| self.types.structs.get(name.as_str()).cloned()) {

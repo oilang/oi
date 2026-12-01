@@ -564,14 +564,13 @@ fn typed_lit(
 	})
 }
 
-// No placeholder struct may appear outside a `^T`, enum payloads included, one level deep.
+// Guard against placeholder structs outside their allowed contexts.
 fn ref_guarded(typ: &Typ, placeholders: &HashSet<String>, enums: Option<&HashMap<String, Vec<VariantInfo>>>) -> bool {
 	let payloads = |vs: &[VariantInfo]| vs.iter().all(|v| v.payload.iter().all(|t| ref_guarded(t, placeholders, None)));
 	match typ {
-		Typ::Ref(_) => true,
+		Typ::Ref(_) | Typ::Array(_) | Typ::Map(..) => true,
 		Typ::Struct(n, fs) => !placeholders.contains(n) && fs.iter().all(|f| ref_guarded(&f.typ, placeholders, enums)),
-		Typ::Array(i) | Typ::FixedArray(i, _) => ref_guarded(i, placeholders, enums),
-		Typ::Map(k, v) => ref_guarded(k, placeholders, enums) && ref_guarded(v, placeholders, enums),
+		Typ::FixedArray(i, _) => ref_guarded(i, placeholders, enums),
 		Typ::Tuple(fs) | Typ::TupleStruct(_, fs) => fs.iter().all(|(_, t)| ref_guarded(t, placeholders, enums)),
 		Typ::Sum(_, vs) => payloads(vs),
 		Typ::Enum(n) => enums.and_then(|es| es.get(n)).is_none_or(|vs| payloads(vs)),
@@ -2198,7 +2197,13 @@ impl<M: Module> Compiler<M> {
 			let def = FnDef { params: &params, ..FnDef::default() };
 			let (mut trans, block) = self.translator(&def, funcs, types);
 			let env = trans.b.block_params(block)[0];
-			trans.release_box(env, &typ, sym.ends_with("#copy"));
+
+			if sym.ends_with("#unshare") {
+				trans.unshare(env, &typ);
+			} else {
+				trans.release_box(env, &typ, sym.ends_with("#copy"));
+			}
+
 			trans.b.ins().return_(&[]);
 			trans.b.finalize();
 			self.finish_fn(&sym);

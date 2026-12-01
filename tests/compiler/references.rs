@@ -170,6 +170,19 @@ fn value_recursion_still_errors() {
 		"recursive field `a` has infinite size",
 	);
 	fail("Node :: struct { v: int, next: (int, ?Node) }", "use `(int, ?^Node)`");
+	fail("Node :: struct { v: int, kids: [2]Node }", "use `[2]^Node`");
+}
+
+#[test]
+fn self_ref_heap_fields() {
+	let src = oi! {
+		Node :: struct { v: int, kids: []Node, tags: [string]Node }
+		n := Node.{ kids = [Node.{ v = 2, kids = [Node.{ v = 3 }] }] }
+		n.tags["a"] = Node.{ v = 4 }
+		print(n.kids[0].kids[0].v, n.kids[0].kids)
+	};
+	check(src, "3 [Node.{v = 3, kids = [], tags = []}]");
+	assert_clean(src);
 }
 
 #[test]
@@ -195,6 +208,17 @@ fn cycle_with_acyclic_hangoff_reclaimed() {
 		a.next = ?^Node.(b)
 		print(a.value)
 	"#});
+}
+
+#[test]
+fn cycle_through_closure_capture_reclaimed() {
+	assert_clean(oi! {
+		Node :: struct { value: int, f: fn() int }
+		n := &Node.{ value = 1, f = fn() int do 0 }
+		m :: n
+		n.f = fn [move m] () int do m.value
+		print(n.f())
+	});
 }
 
 #[test]

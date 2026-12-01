@@ -91,7 +91,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		if matches!(typ, Typ::Any | Typ::TypeId) {
 			return self.emit_any(val, typ, quote, sink);
 		}
-		if let Typ::Ref(_) = typ {
+		if let Typ::Ref(_) | Typ::Struct(..) = typ {
 			let (val, inner) = self.deref(val, typ);
 			return self.emit_print(val, &inner, quote, sink);
 		}
@@ -177,6 +177,8 @@ impl<'a, M: Module> Translator<'a, M> {
 				});
 				self.write_lit("]", sink);
 			}
+
+			Typ::Struct(..) if self.types.unshed(typ).is_some() => self.call_variant(typ, val, quote, sink),
 
 			Typ::Struct(sname, fields) => {
 				// less-noisy anonymous struct names

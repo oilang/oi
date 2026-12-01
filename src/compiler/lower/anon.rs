@@ -232,17 +232,9 @@ impl<'a, M: Module> Translator<'a, M> {
 			.map(|(c, r)| (r, owned(c) || !r.2 && elem_size(&r.1) > 8))
 			.map(|(r, typed)| if typed { r.1.clone() } else { Typ::ISize })
 			.collect();
-		let thunk = match drops.iter().any(|t| self.slot_owns(t)) {
-			false => self.b.ins().iconst(self.int, 0),
-			true => {
-				let drop = oi_symbol(&format!("{sym}#drop"));
-				let slots = std::iter::once(Typ::ISize).chain(drops).map(|t| (None, t)).collect();
-				self.out.env_drops.push((drop.clone(), Typ::Tuple(slots)));
-				let f = self.import_fn(&drop, &[self.int], None);
-				self.b.ins().func_addr(self.int, f)
-			}
-		};
-		let env = self.rc_alloc(self.slots_size(&slots).into(), &[thunk]);
+		let env_typ = Typ::Tuple(std::iter::once(Typ::ISize).chain(drops).map(|t| (None, t)).collect());
+		let desc = self.trace_desc(&sym, &env_typ);
+		let env = self.rc_alloc(self.slots_size(&slots).into(), &[desc]);
 		self.store_slots(env, &slots);
 
 		let mut typ = sig.ctx_marked(Typ::Closure(params, Box::new(sig.ret.clone()), depth));

@@ -56,7 +56,7 @@ impl<'a, M: Module> Translator<'a, M> {
 
 	// Whether a scope must release a value of this type.
 	pub(super) fn needs_release(&self, typ: &Typ) -> bool {
-		let parts = match typ.unkeyed() {
+		let parts = match &self.types.full(typ.unkeyed()) {
 			Typ::FixedArray(elem, _) => self.slot_owns(elem),
 			t => t.slots().is_some_and(|ts| ts.iter().any(|t| self.slot_owns(t))),
 		};
@@ -70,7 +70,7 @@ impl<'a, M: Module> Translator<'a, M> {
 	}
 
 	// Give an owned value its own copy of every buffer it reaches.
-	pub(super) fn unshare(&mut self, val: Value, typ: &Typ) -> Value {
+	pub(crate) fn unshare(&mut self, val: Value, typ: &Typ) -> Value {
 		match typ {
 			Typ::Array(elem) => {
 				self.cow_array(val, elem);
@@ -110,6 +110,7 @@ impl<'a, M: Module> Translator<'a, M> {
 				});
 				self.b.use_var(out)
 			}
+			t if self.out_of_line(val, t, "unshare") => val,
 			t if self.enum_box(t) => {
 				self.owned_payloads(val, t, |s, payload| {
 					let pv = s.ld_field(val, payload);
@@ -235,6 +236,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		{
 			let elem = (**elem).clone();
 			self.each_elem(val, typ, |s, _, ev| s.release_field(ev, &elem));
+		} else if self.out_of_line(val, typ, "nested") {
 		} else if typ.slots().is_some() {
 			if self.is_resource(typ) {
 				self.run_hook(val, typ, "drop");
@@ -267,6 +269,21 @@ impl<'a, M: Module> Translator<'a, M> {
 		if inline(typ, &self.types).is_some() {
 			self.rt_call("free", &[val]);
 		}
+	}
+
+	// Release or unshare a self-nested struct through a thunk, to stop codegen recursion.
+	fn out_of_line(&mut self, val: Value, typ: &Typ, hook: &str) -> bool {
+		let Some(full) = self.types.unshed(typ) else {
+			return false;
+		};
+
+		let sym = oi_symbol(&format!("{}#{hook}", typ.key()));
+		if self.module.declarations().get_name(&sym).is_none() {
+			self.out.env_drops.push((sym.clone(), full));
+		}
+
+		self.extern_call(&sym, &[val], None);
+		true
 	}
 
 	// Retain (copy in place) or release what a field owns, an inline Option its payload.
@@ -405,8 +422,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		for Field { off, typ: t, .. } in &slots {
 			// kinds: 0 ref, 1 nested struct + description, 2 array, 3 map, 4 string, 5 array of refs
 			let off = *off as i64;
-			// fn envs aren't traced, so a cycle through one leaks
-			if let Some((_, release)) = handle_fns(t).filter(|(_, r)| *r != "fn_release") {
+			if let Some((_, release)) = handle_fns(t) {
 				words.push(
 					off | match release {
 						"array_release" if cyclic(t) => 5,
@@ -785,7 +801,7 @@ pub(super) fn handle_fns(typ: &Typ) -> Option<(&'static str, &'static str)> {
 		Typ::Array(_) => Some(("array_share", "array_release")),
 		Typ::Str => Some(("str_share", "str_release")),
 		Typ::Map(..) => Some(("map_share", "map_release")),
-		Typ::Fn(..) | Typ::Closure(..) => Some(("ref_share", "fn_release")),
+		Typ::Fn(..) | Typ::Closure(..) => Some(("ref_share", "ref_release")),
 		Typ::Annotated(a, t) if helpers::is_isolated(a) => handle_fns(t),
 		Typ::Ref(_) | Typ::Any | Typ::Trait(_) | Typ::Error => Some(("ref_share", "ref_release")),
 		t if opt_ref(t) => Some(("ref_share", "ref_release")),
