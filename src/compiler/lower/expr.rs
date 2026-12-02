@@ -89,8 +89,8 @@ impl<'a, M: Module> Translator<'a, M> {
 	}
 
 	pub(super) fn lower(&mut self, expr: &Spanned<Expr>, hint: Option<&Typ>) -> Result<TypedVal, Diagnostic> {
-		if let Some(Typ::Fn(..)) = hint
-			&& let Some(dot) = dot_fn(expr)
+		if let Some(Typ::Fn(params, _)) = hint
+			&& let Some(dot) = dot_fn(expr).or_else(|| op_fn(expr, params.len()))
 		{
 			return self.lower(&dot, hint);
 		}
@@ -117,6 +117,12 @@ impl<'a, M: Module> Translator<'a, M> {
 			)
 			.with_label("no enum type is expected in this position")
 			.with_note(format!("qualify it as `Color.{variant}`, or pass it as a fn"))),
+
+			Expr::OpRef(_) => fail(
+				"an operator is a value only where a fn is expected",
+				expr.1,
+				"no fn of its operand count is expected here",
+			),
 
 			Expr::ArgMod(a, _) => fail(
 				format!("`{a}` is only allowed on call arguments"),

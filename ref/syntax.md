@@ -2451,6 +2451,11 @@ main :: fn() {
 	# the same fns go anywhere a fn is expected
 	users.map(.name.len())
 	words.map(string.trim)
+	# an operator is `{ $.0 + $.1 }`, or `{ -$ }` against one param
+	nums.fold(0, +)
+	# an operator expression led by `.x` is one fn, only that `.x` reads `$`
+	files.filter(.size > 10)
+	pixels.filter(.kind == .red)
 
 	# `.m()` is a method, `.x` alone is a field
 	# a step using `$` (a call, an `if`, a block) is evaluated in place with `$` bound

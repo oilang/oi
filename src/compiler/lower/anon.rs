@@ -11,7 +11,7 @@ pub(super) enum AnonSig<'a> {
 impl<'a, M: Module> Translator<'a, M> {
 	// Type a returnless fn literal against `params`, inferring its return from the body.
 	pub(super) fn anon_hint(&mut self, lit: &Spanned<Expr>, params: Vec<FnParam>) -> Result<Option<Typ>, Diagnostic> {
-		if let Some(dot) = dot_fn(lit) {
+		if let Some(dot) = dot_fn(lit).or_else(|| op_fn(lit, params.len())) {
 			return self.anon_hint(&dot, params);
 		}
 		if let Some(sig) = self.type_method(lit) {

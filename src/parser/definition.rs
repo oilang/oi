@@ -688,6 +688,18 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 		})
 		.boxed();
 
+	let op_ref = select! {
+		Token::Plus => BinOp::Add, Token::Minus | Token::SpaceMinus => BinOp::Sub, Token::Asterisk => BinOp::Mul,
+		Token::StarStar => BinOp::Pow, Token::Slash => BinOp::Div, Token::Percent => BinOp::Mod,
+		Token::Amp => BinOp::BitAnd, Token::Pipe => BinOp::BitOr, Token::Tilde => BinOp::BitXor,
+		Token::LtLt => BinOp::Shl, Token::GtGt => BinOp::Shr, Token::Eq => BinOp::Eq, Token::Ne => BinOp::Ne,
+		Token::Lt => BinOp::Lt, Token::Gt => BinOp::Gt, Token::Le => BinOp::Le, Token::Ge => BinOp::Ge,
+	}
+	.map(ast::OpRef::Binary)
+	.or(just(Token::Not).to(ast::OpRef::Not))
+	.then_ignore(one_of([Token::Comma, Token::RParen, Token::RBracket]).rewind())
+	.map_with(|op, ex| (Expr::OpRef(op), ex.span()));
+
 	// atoms
 	let atom = choice((
 		dot_map,
@@ -714,6 +726,7 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 		break_expr.or(return_expr).or(defer_expr).or(discard_expr).or(fallthrough_expr),
 		continue_expr.or(cancel_expr),
 		anon_fn.clone(),
+		op_ref,
 		bad,
 	))
 	.boxed();

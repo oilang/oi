@@ -322,6 +322,7 @@ pub enum Expr {
 	Binary(BinOp, Box<Spanned<Expr>>, Box<Spanned<Expr>>),
 	Not(Box<Spanned<Expr>>),
 	Recv(Box<Spanned<Expr>>),
+	OpRef(OpRef),
 
 	// meta
 	Doc(Vec<String>),
@@ -552,6 +553,7 @@ impl Expr {
 			| Expr::Atom(_)
 			| Expr::Ident(_)
 			| Expr::Dollar
+			| Expr::OpRef(_)
 			| Expr::Foreign
 			| Expr::Continue(_)
 			| Expr::Cancel(_)
@@ -651,6 +653,13 @@ pub enum BinOp {
 	Or,
 	In,
 	Send,
+}
+
+// An operator as a fn value.
+#[derive(Debug, Clone, Copy)]
+pub enum OpRef {
+	Binary(BinOp),
+	Not,
 }
 
 impl fmt::Display for BinOp {
@@ -944,12 +953,15 @@ pub fn dollar_is(typ: TypeExpr, span: Span) -> Spanned<Expr> {
 	(Expr::Is { subject, typ, negated }, span)
 }
 
-// Builds `{ $.x.m(args) }` from a chain rooted at `.x` or `.m(args)`.
+// Builds a closure from a chain or operator expression.
 pub fn dot_fn(expr: &Spanned<Expr>) -> Option<Spanned<Expr>> {
 	fn root((expr, span): &mut Spanned<Expr>) -> bool {
 		let recv = Box::new((Expr::Dollar, *span));
 		*expr = match expr {
-			Expr::Field { tuple: next, .. } | Expr::MethodCall { recv: next, .. } | Expr::Propagate(next) => {
+			Expr::Field { tuple: next, .. }
+			| Expr::MethodCall { recv: next, .. }
+			| Expr::Propagate(next)
+			| Expr::Binary(_, next, _) => {
 				return root(next);
 			}
 			Expr::EnumShorthand { variant, args: [] } => Expr::Field { tuple: recv, field: variant.clone() },
@@ -968,6 +980,21 @@ pub fn dot_fn(expr: &Spanned<Expr>) -> Option<Spanned<Expr>> {
 	// skip cloning fn literals
 	let mut stage = (!matches!(expr.0, Expr::AnonFn { .. } | Expr::Block(_))).then(|| expr.clone())?;
 	root(&mut stage).then(|| (Expr::Block(vec![stage]), expr.1))
+}
+
+// Builds closure from an operator.
+pub fn op_fn(expr: &Spanned<Expr>, arity: usize) -> Option<Spanned<Expr>> {
+	let (Expr::OpRef(op), span) = expr else { return None };
+	let dollar = Box::new((Expr::Dollar, *span));
+	let field = |n: &str| Box::new((Expr::Field { tuple: dollar.clone(), field: n.into() }, *span));
+
+	let body = match (op, arity) {
+		(OpRef::Binary(op), 2) => Expr::Binary(*op, field("0"), field("1")),
+		(OpRef::Binary(BinOp::Sub), 1) => Expr::Negative(dollar),
+		(OpRef::Not, 1) => Expr::Not(dollar),
+		_ => return None,
+	};
+	Some((Expr::Block(vec![(body, *span)]), *span))
 }
 
 // Replaces this scope's `$` with `to` unless nested.

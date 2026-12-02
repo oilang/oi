@@ -172,6 +172,21 @@ fn dot_fns() {
 }
 
 #[test]
+fn operator_fns() {
+	let src = oi! {
+		Color :: enum { red green }
+		P :: struct { size: int, kind: Color }
+		ps := [P.{ size = 4, kind = .red }, P.{ size = 20, kind = .green }]
+		ap :: fn(f: fn(int, int) int) int { f(2, 3) }
+
+		print(ap(+), ap(-), [4].map(-), [true].map(!))
+		print(ps.filter(.size > 10).len(), ps.filter(.kind == .red).map(.size))
+	};
+	check(src, ["5 -1 [-4] [false]", "1 [4]"]);
+	fail("x := (+)", "an operator is a value only where a fn is expected");
+}
+
+#[test]
 fn void_stage_yields_dollar() {
 	let src = oi! {
 		n := 3 |> print($) |> $ * 2
