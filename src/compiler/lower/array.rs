@@ -155,7 +155,6 @@ impl<'a, M: Module> Translator<'a, M> {
 		};
 		let elem = self.types.resolve(te, *te_span)?;
 		let n = self.int_value(count, "length")?;
-		let n = self.intcast(n, self.int, true);
 		let stride = self.elem_stride(&elem);
 		let bytes = self.b.ins().imul_imm(n, stride);
 		let data = self.rt_call("ptr_buffer", &[ptr, bytes]).unwrap();
@@ -352,21 +351,25 @@ impl<'a, M: Module> Translator<'a, M> {
 			);
 		}
 		let lo = match start {
-			Some(e) => {
-				let v = self.int_value(e, "slice start")?;
-				self.intcast(v, self.int, true)
-			}
+			Some(e) => self.bound_from_end(e, "slice start", len)?,
 			None => self.b.ins().iconst(self.int, 0),
 		};
 		let hi = match end {
 			Some(e) => {
-				let v = self.int_value(e, "slice end")?;
-				let v = self.intcast(v, self.int, true);
+				let v = self.bound_from_end(e, "slice end", len)?;
 				self.b.ins().iadd_imm(v, inclusive as i64)
 			}
 			None => len,
 		};
 		Ok((lo, hi))
+	}
+
+	// Lower a slice bound, counting a negative one back from `len`.
+	fn bound_from_end(&mut self, bound: &Spanned<Expr>, what: &str, len: Value) -> Result<Value, Diagnostic> {
+		let v = self.int_value(bound, what)?;
+		let wrapped = self.b.ins().iadd(v, len);
+		let neg = self.b.ins().icmp_imm(IntCC::SignedLessThan, v, 0);
+		Ok(self.b.ins().select(neg, wrapped, v))
 	}
 
 	// Slice an already-evaluated array operand into a fresh copy.
@@ -438,7 +441,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		if !matches!(t, Typ::Int(_)) {
 			return fail(format!("{what} must be Int, got {t}"), e.1, "not an Int");
 		}
-		Ok(v)
+		Ok(self.intcast(v, self.int, true))
 	}
 
 	pub(super) fn bool_value(&mut self, e: &Spanned<Expr>, what: &str) -> Result<Value, Diagnostic> {

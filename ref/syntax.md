@@ -1278,6 +1278,9 @@ main :: fn() {
 	assert! even[1..3] == [2 4]
 	assert! even[..3] == [0 2 4]
 	assert! even[1..] == [2 4 6 8]
+	# a negative range bound counts from the end
+	assert! even[-2..] == [6 8]
+	# but negative indices like `even[-1]` are errors
 
 	# tuples
 
