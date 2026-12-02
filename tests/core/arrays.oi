@@ -49,14 +49,29 @@ test! "map, filter and friends" {
 	assert! xs.find({ $ > 4 }) == none
 }
 
+test! "folds" {
+	xs := [3 1 2]
+	assert! xs.fold(10, { $.0 + $.1 }) == 16 && xs.reduce({ $.0 * $.1 }) == 6
+	assert! xs.sum() == 6 && xs.product() == 6 && xs.min() == 1 && xs.max() == 3
+
+	assert! xs.count({ $ > 1 }) == 2 && xs.iter().map({ $ * 2 }).sum() == 12
+
+	empty : []int : []
+	assert! empty.max() == none
+}
+
 test! "lazy iterator adapters" {
 	xs := [1 2 3 4 5 6]
 	evens := xs.iter().filter({ $ % 2 == 0 }).map({ $ * 10 }).collect()
 	assert! evens == [20 40 60]
+
 	squares := loop v in (0..).map({ $ * $ }) { if v > 100 do break; v }
 	assert! squares.len() == 11 && squares.last() == 100
 	assert! (0..10).any({ $ == 3 }) && !(0..10).all({ $ < 5 })
 	assert! xs.iter().find({ $ > 4 }) == 5
+	assert! xs.iter().skip(4).enumerate().collect() == [(5, 0), (6, 1)]
+	assert! xs.iter().take(2).zip(["a"].iter()).collect() == [(1, "a")]
+	assert! xs.iter().take(2).flat_map({ [$, $ + 1].iter() }).collect() == [1 2 2 3]
 }
 
 Ring :: struct { items: []int, start: int }

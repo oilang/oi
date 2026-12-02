@@ -124,6 +124,31 @@ rune : Ordinal < {
 		.{ self, predicate }
 	}
 
+	## Lazily pairs each item with its position.
+	enumerate :: fn(move self) ZipIter[Self, Range, Item, int] {
+		self.zip(0..)
+	}
+
+	## Lazily pairs items with those of `other`, stopping at the shorter.
+	zip[O: Iterator[U], U] :: fn(move self; other: O) ZipIter[Self, O, Item, U] {
+		.{ self, other }
+	}
+
+	## Lazily keeps the first `n` items.
+	take :: fn(move self; n: int) TakeIter[Self, Item] {
+		.{ self, n }
+	}
+
+	## Lazily drops the first `n` items.
+	skip :: fn(move self; n: int) SkipIter[Self, Item] {
+		.{ self, n }
+	}
+
+	## Lazily yields the items of the iterator `f` returns for each item.
+	flat_map[O: Iterator[U], U] :: fn(move self; f: fn(Item) O) FlatMapIter[Self, Item, O, U] {
+		.{ self, f, none }
+	}
+
 	## Drains the remaining items into an array.
 	collect :: fn(self) []Item {
 		loop x in self do x
@@ -151,6 +176,51 @@ rune : Ordinal < {
 			if predicate(x) do break x
 		}
 	}
+
+	## Folds the items into `init`, applying `f` to the accumulator and each item.
+	fold[U] :: fn(self; init: U, f: fn(U, Item) U) U {
+		acc := init
+		loop x in self do acc = f(acc, x)
+		acc
+	}
+
+	## Folds the items with `f`, none when there are no items.
+	reduce :: fn(self; f: fn(Item, Item) Item) ?Item {
+		it := self
+		first :: it.next()?
+		it.fold(first, f)
+	}
+
+	## Adds up the items.
+	sum :: fn(self) out: Item {
+		loop x in self do out = out + x
+		out
+	}
+
+	## Multiplies the items together.
+	product :: fn(self) out: Item {
+		out = 1
+		loop x in self do out = out * x
+		out
+	}
+
+	## The smallest item.
+	min :: fn(self) ?Item {
+		self.reduce { if $.1 < $.0 do $.1 else do $.0 }
+	}
+
+	## The largest item.
+	max :: fn(self) ?Item {
+		self.reduce { if $.1 > $.0 do $.1 else do $.0 }
+	}
+
+	## Counts the items `predicate` holds for.
+	count :: fn(self; predicate: fn(Item) bool) hits: int {
+		loop x in self {
+			if predicate(x) do hits += 1
+		}
+		hits
+	}
 }
 
 pub MapIter[I, T, U] :: struct { inner: I, f: fn(T) U }
@@ -170,6 +240,49 @@ FilterIter[I, T] : Iterator[T] < {
 	}
 }
 
+pub ZipIter[I, O, T, U] :: struct { inner: I, other: O }
+
+ZipIter[I, O, T, U] : Iterator[(T, U)] < {
+	next :: fn(mut self) ?(T, U) do (self.inner.next()?, self.other.next()?)
+}
+
+pub TakeIter[I, T] :: struct { inner: I, left: int }
+
+TakeIter[I, T] : Iterator[T] < {
+	next :: fn(mut self) ?T {
+		if self.left <= 0 do return none
+		self.left -= 1
+		self.inner.next()
+	}
+}
+
+pub SkipIter[I, T] :: struct { inner: I, left: int }
+
+SkipIter[I, T] : Iterator[T] < {
+	next :: fn(mut self) ?T {
+		loop self.left > 0 {
+			self.left -= 1
+			self.inner.next()?
+		}
+		self.inner.next()
+	}
+}
+
+pub FlatMapIter[I, T, O, U] :: struct { inner: I, f: fn(T) O, current: ?O }
+
+FlatMapIter[I, T, O, U] : Iterator[U] < {
+	next :: fn(mut self) ?U {
+		loop {
+			if cur := self.current {
+				item :: cur.next()
+				self.current = cur
+				if item != none do return item
+			}
+			self.current = self.f(self.inner.next()?)
+		}
+	}
+}
+
 ## A collection walked by cursor, its key unless it claims otherwise.
 ## `pairs(none)` is the first entry, `pairs(c)` is the one after `c`.
 @lang pub Keyed[K, V] :: trait {
@@ -182,6 +295,18 @@ FilterIter[I, T] : Iterator[T] < {
 	## Lazy iterator over the items.
 	iter :: fn(self) KeyedIter[Self, V] {
 		.{ self, none }
+	}
+
+	fold[U] :: fn(self; init: U, f: fn(U, V) U) U {
+		self.iter().fold(init, f)
+	}
+	reduce :: fn(self; f: fn(V, V) V) ?V { self.iter().reduce(f) }
+	sum :: fn(self) V { self.iter().sum() }
+	product :: fn(self) V { self.iter().product() }
+	min :: fn(self) ?V { self.iter().min() }
+	max :: fn(self) ?V { self.iter().max() }
+	count :: fn(self; predicate: fn(V) bool) int {
+		self.iter().count(predicate)
 	}
 }
 

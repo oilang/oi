@@ -109,6 +109,28 @@ string :< {
 	runes :: fn(self) []rune {
 		loop r in self do r
 	}
+
+	## Lazy iterator over the lines, without their line endings.
+	lines :: fn(self) LineIter { .{ self, 0 } }
+}
+
+pub LineIter :: struct { text: string, at: int }
+
+LineIter : Iterator[string] < {
+	next :: fn(mut self) ?string {
+		if self.at >= self.text.len() do return none
+
+		start :: self.at
+		loop self.at < self.text.len() && self.text[self.at] != '\n' {
+			self.at += 1
+		}
+
+		stop :: if self.at > start && self.text[self.at - 1] == '\r' {
+			self.at - 1
+		} else do self.at
+		self.at += 1
+		self.text[start..stop]
+	}
 }
 
 ## A string is walked by byte offset, each rune keyed by where it starts.

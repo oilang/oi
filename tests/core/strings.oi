@@ -40,6 +40,11 @@ test! "split" {
 	assert! "abc".split("") == ["abc"]
 }
 
+test! "lines" {
+	assert! "a\r\n\nb\n".lines().collect() == ["a" "" "b"]
+	assert! "".lines().collect() == []
+}
+
 test! "parsing" {
 	assert! i8.try_from("-42") == -42
 	assert! u8.try_from("300") == ParseError.{ input = "300", want = "number" }
