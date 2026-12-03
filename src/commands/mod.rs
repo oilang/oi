@@ -17,7 +17,12 @@ pub fn dispatch(cmd: Command) -> Result<(), Reported> {
 		Command::Init => init::init(),
 		Command::New { name } => init::new(&name),
 		Command::Run { mut args, opts } => {
-			let file = (!args.is_empty()).then(|| args.remove(0).into());
+			// clap eats a leading `--`, so check argv just before the trailing args
+			let escaped = std::env::args().rev().nth(args.len()).is_some_and(|arg| arg == "--");
+			let file = (!args.is_empty() && !escaped).then(|| args.remove(0).into());
+			if file.is_some() && args.first().is_some_and(|arg| arg == "--") {
+				args.remove(0);
+			}
 			run::run(&run::entry(file), args, opts)
 		}
 		Command::Check { file } => run::run(

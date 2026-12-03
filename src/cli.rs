@@ -52,6 +52,7 @@ pub enum Command {
 	/// Compile and run an Oi file.
 	Run {
 		/// Path to the .oi source file, then arguments for the program, read back with `os.args()`.
+		/// `oi run -- ARGS` passes them to the default entry.
 		#[arg(value_name = "FILE", trailing_var_arg = true)]
 		args: Vec<String>,
 

@@ -123,3 +123,14 @@ fn defines_reach_importer_macros() {
 	let stderr = stderr(&dir.oi(&["run", "main.oi"]));
 	assert!(stderr.contains("pass -D lib=NAME"), "stderr was:\n{stderr}");
 }
+
+#[test]
+fn args_after_dashdash_reach_default_entry() {
+	let src = indoc! {"
+		use os
+		print(os.args()[1..])
+	"};
+	let dir = Project::new().file("main.oi", src);
+	assert_eq!(dir.ok(&["run", "--", "a", "-b"]), r#"["a", "-b"]"#);
+	assert_eq!(dir.ok(&["run", "main.oi", "--", "a"]), r#"["a"]"#);
+}
