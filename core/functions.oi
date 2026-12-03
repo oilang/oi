@@ -48,3 +48,12 @@ emit :: fn(sink: isize, s: string) { unsafe rt.oi_write_str(4, s, 0, 0, sink) }
 Sink : Write[string] < {
 	write :: fn(mut self; s: string) do emit(self.id, s)
 }
+
+## The value of a `-D name=value` passed to the compiler.
+pub config :: fn(name: string) ?string {
+	p :: unsafe getenv("OI_DEFINE_{name}".cstr())
+	if p.is_null() do return
+	unsafe cstr.(p).str()
+}
+
+getenv : fn(name: cstr) ptr : foreign

@@ -16,7 +16,10 @@ pub fn dispatch(cmd: Command) -> Result<(), Reported> {
 	match cmd {
 		Command::Init => init::init(),
 		Command::New { name } => init::new(&name),
-		Command::Run { file, args, opts } => run::run(&run::entry(file), args, opts),
+		Command::Run { mut args, opts } => {
+			let file = (!args.is_empty()).then(|| args.remove(0).into());
+			run::run(&run::entry(file), args, opts)
+		}
 		Command::Check { file } => run::run(
 			&run::entry(file),
 			vec![],

@@ -30,6 +30,10 @@ pub struct Cli {
 	#[arg(long, global = true)]
 	pub overlay: bool,
 
+	/// Define `name` as `value` (default `true`) at compile time, read back with `config(name)`.
+	#[arg(short = 'D', global = true, value_name = "NAME[=VALUE]")]
+	pub define: Vec<String>,
+
 	#[command(subcommand)]
 	pub command: Option<Command>,
 }
@@ -47,11 +51,8 @@ pub enum Command {
 
 	/// Compile and run an Oi file.
 	Run {
-		/// Path to the .oi source file.
-		file: Option<PathBuf>,
-
-		/// Arguments for the program, read back with `os.args()`.
-		#[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+		/// Path to the .oi source file, then arguments for the program, read back with `os.args()`.
+		#[arg(value_name = "FILE", trailing_var_arg = true)]
 		args: Vec<String>,
 
 		#[command(flatten)]

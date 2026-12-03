@@ -100,6 +100,26 @@ fn trailing_args_reach_os_args() {
 		print(os.args()[1..])
 	"};
 	let dir = Project::new().file("main.oi", src);
-	let out = dir.oi(&["run", "main.oi", "a", "-b"]);
-	assert_eq!(ok(out), r#"["a", "-b"]"#);
+	let out = dir.oi(&["run", "main.oi", "-D", "a", "-b"]);
+	assert_eq!(ok(out), r#"["-D", "a", "-b"]"#);
+}
+
+#[test]
+fn defines_reach_importer_macros() {
+	let src = indoc! {r#"
+		pick! :: fn() Ast {
+			name :: config("lib") or panic!("pass -D lib=NAME")
+			`use os
+			%{parse("lib :: use {name}")}`
+		}
+		pick!()
+		print(lib.hi(), comp config("flag") or "")
+	"#};
+	let dir = Project::new()
+		.file("main.oi", src)
+		.file("b.oi", r#"pub hi :: fn() string { "b" }"#);
+	assert_eq!(dir.ok(&["run", "-D", "lib=b", "-Dflag", "main.oi"]), "b true");
+
+	let stderr = stderr(&dir.oi(&["run", "main.oi"]));
+	assert!(stderr.contains("pass -D lib=NAME"), "stderr was:\n{stderr}");
 }

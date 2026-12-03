@@ -2634,6 +2634,10 @@ main :: fn() {
 	# including if and match expressions
 	PLATFORM_DEFAULT :: comp if BUILD_OS == :windows { "\\r\\n" } else { "\\n" }
 
+	# `-D foo=bar` defines, read back with config
+	# `-D name` alone is "true", unset is none
+	DAY :: comp config("day") or "01"
+
 	# embedded resources
 	image :: comp fs.read_bytes("assets/cats.png")?
 	shader :: comp fs.read("shaders/urmom.glsl")?

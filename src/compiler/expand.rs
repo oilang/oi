@@ -10,11 +10,11 @@ use crate::ast::{
 	Access, Capture, Child, Claim, EnumDef, EnumVariant, Expr, Func, MatchArm, Param, Span, Spanned, StructDef,
 	TraitDef, TypeExpr, int_word,
 };
-use crate::diagnostics::{Diagnostic, SourceMap, arity_err, fail};
+use crate::diagnostics::{Diagnostic, arity_err, fail};
 use crate::loader::{Landing, Module, Program, Publics, Scope, module_of, wrapped_def};
 use crate::runtime;
 
-use super::{Compiler, display_name};
+use super::{Compiler, comp::MAP, display_name};
 
 use Child::{List, One};
 
@@ -722,7 +722,6 @@ thread_local! {
 	static ERROR: RefCell<Option<String>> = const { RefCell::new(None) };
 	pub(crate) static DEFS: RefCell<(Scope, String, Vec<Def>, Publics)> = RefCell::default();
 	static CLAIMS: RefCell<Vec<(String, String)>> = const { RefCell::new(Vec::new()) };
-	static MAP: RefCell<SourceMap> = RefCell::default();
 }
 
 // name, def
