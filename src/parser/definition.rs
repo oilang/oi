@@ -329,7 +329,8 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 	let is_pat = just(Token::Is)
 		.ignore_then(is_typ.clone())
 		.map_with(|typ, ex| dollar_is(typ, ex.span()));
-	let match_pat = struct_pat.or(is_pat).or(p.expr.clone()).boxed();
+	let pat = struct_pat.or(is_pat).boxed();
+	let match_pat = pat.clone().or(p.expr.clone()).boxed();
 
 	let slice_type = just(Token::LBracket)
 		.then(none_of([Token::RBracket]).or_not())
@@ -419,11 +420,12 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 		.ignore_then(label.or_not())
 		.then(just(Token::With).or_not())
 		.then(
-			p.block_ast
-				.clone()
-				.map(Some)
-				.then(p.same_line.clone().ignore_then(p.block.clone()))
-				.or(p.block.clone().map(|body| (None, body)))
+			spanned(p.block.clone())
+				.then(p.same_line.clone().ignore_then(p.block.clone()).or_not())
+				.map(|((first, span), body)| match body {
+					Some(body) => (Some((Expr::Block(first), span)), body),
+					None => (None, first),
+				})
 				.or(header(generator.clone().or(header_cond.clone()).boxed())
 					.map(Some)
 					.then(p.block.clone()))
@@ -1009,7 +1011,7 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 		.ignore_then(level(None, Trails::Methods))
 		.boxed();
 	let with_lead = lead.clone().then(trailing.or_not()).map(|(l, t)| (Some(l), t)).boxed();
-	let (bind, test) = stmt::binds(p, level(None, Trails::Off), match_pat.clone());
+	let (bind, test) = stmt::binds(p, level(None, Trails::Off), pat.or(header_expr.clone()).boxed());
 	header_cond.define(bind.or(test).or(header_expr.clone()));
 
 	defer_body.define(level(
