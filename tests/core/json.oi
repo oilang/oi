@@ -79,3 +79,14 @@ test! "to_json" {
 	src :: r"""{"n":3,"x":1.5,"inner":{"name":"a","ok":true},"tag":null,"xs":[1,2]}"""
 	assert! decode[Outer](src)?.to_json().str() == src
 }
+
+test! "to_json encodes a tuple as an array" {
+	assert! (
+		1,
+		(x = "a", y = [true]),
+		?int.(none),
+		4,
+		5,
+		6,
+	).to_json().str() == r"""[1,["a",[true]],null,4,5,6]"""
+}

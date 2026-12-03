@@ -76,6 +76,7 @@ pub(crate) const DISPLAY: Role = Role("Display");
 pub(crate) const DEBUG: Role = Role("Debug");
 pub(crate) const NUMBER: Role = Role("Number");
 pub(crate) const INTEGER: Role = Role("Integer");
+pub(crate) const TUPLE: Role = Role("Tuple");
 pub(crate) const LENGTH: Role = Role("Length");
 pub(crate) const WRITE: Role = Role("Write");
 pub(crate) const ORDINAL: Role = Role("Ordinal");

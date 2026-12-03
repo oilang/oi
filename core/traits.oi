@@ -64,6 +64,9 @@ pub Ordering :: enum { less, equal, greater }
 ## Holds no `^T`, `any`, or fn env, so it can cross threads. Checked structurally.
 @lang pub Isolated :: trait {}
 
+## Any tuple with at least one slot.
+@lang pub Tuple :: trait {}
+
 ## A resource with no implicit drop.
 ## It must be moved into a consumer, and only its own methods can `discard` it.
 @lang pub Linear :: trait {}

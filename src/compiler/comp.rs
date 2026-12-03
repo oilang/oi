@@ -278,7 +278,7 @@ pub(crate) fn instantiate(
 			{
 				*e = (**lit).clone();
 			} else if let Expr::Ident(n) = e
-				&& let Some(t @ (TypeExpr::Resolved(_) | TypeExpr::ResolvedGeneric(..))) = types
+				&& let Some(t @ (TypeExpr::Resolved(_) | TypeExpr::ResolvedGeneric(..) | TypeExpr::Tuple(_))) = types
 					.type_params
 					.get(n)
 					.map(|t| spell(t, &types.generics.instance_args.borrow()))

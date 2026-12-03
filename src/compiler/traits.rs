@@ -33,6 +33,9 @@ pub(crate) fn builtin_claim(typ: &Typ, tn: &str) -> bool {
 	if tn == role::INTEGER {
 		return matches!(typ, Int(_) | UInt(_) | ISize | USize);
 	}
+	if tn == role::TUPLE {
+		return matches!(typ, Tuple(fs) if !fs.is_empty());
+	}
 	if tn == role::NUMBER {
 		return matches!(typ, Int(_) | UInt(_) | ISize | USize | Float(_));
 	}

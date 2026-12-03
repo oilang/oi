@@ -264,3 +264,13 @@ Option[T] : ToJson < {
 		if v := self do v.to_json() else do :null
 	}
 }
+
+[T: Tuple] T : ToJson < {
+	to_json :: fn(self) Json {
+		out: Arr = []
+		comp loop f in def(Self).items {
+			out << self.(f.name).to_json()
+		}
+		out
+	}
+}

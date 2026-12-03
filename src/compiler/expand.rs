@@ -1270,6 +1270,7 @@ pub(crate) extern "C" fn rt_ast_parse(s: *const runtime::StrHeader) -> *mut Span
 pub(crate) extern "C" fn rt_ast_def(a: *mut Spanned<Expr>) -> *mut Spanned<Expr> {
 	let def = DEFS.with_borrow(|(scope, _, defs, _)| {
 		let (name, args) = match unsafe { &(*a).0 } {
+			Expr::TypePat(TypeExpr::Tuple(_)) => return Some(unsafe { (*a).clone() }),
 			Expr::Resolved(q, _) => (q.clone(), &[][..]),
 			Expr::TypePat(TypeExpr::Generic(q, args) | TypeExpr::ResolvedGeneric(q, args)) => (q.clone(), &args[..]),
 			e => (scope.qualify_name(&written(e)), &[][..]),
@@ -1461,6 +1462,11 @@ pub(crate) extern "C" fn rt_ast_method(a: *mut Spanned<Expr>, m: *const runtime:
 		}
 		(b"items", Expr::StructDef(StructDef { fields, .. }) | Expr::Fn(Func { params: fields, .. })) => {
 			list(fields.iter().map(|f| at(field_ast(f), f.span)).collect())
+		}
+		(b"items", Expr::TypePat(TypeExpr::Tuple(slots))) => {
+			let field =
+				|(i, (_, typ)): (usize, &(_, TypeExpr))| field_ast(&Param::new(i.to_string(), typ.clone(), *span));
+			list((slots.iter().enumerate()).map(|slot| at(field(slot), *span)).collect())
 		}
 		(b"items", Expr::StructLit { fields, .. }) => {
 			let entries = (fields.iter().cloned()).map(|(name, value)| match (name, Box::new(value)) {
