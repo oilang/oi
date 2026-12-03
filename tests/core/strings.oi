@@ -86,3 +86,12 @@ test! "arbitrary bytes" {
 	seen[s[0..1]] = 2
 	assert! seen[s] == 1 && seen.len() == 2
 }
+
+lowest[T: Cmp] :: fn(a: T, b: T) T {
+	if b < a do b else do a
+}
+
+test! "ordering" {
+	assert! "B" < "a" && "ab" > "a" && "a" <= "a" && !("a" < "")
+	assert! lowest("b", "a") == "a"
+}

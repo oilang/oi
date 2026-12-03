@@ -310,6 +310,14 @@ pub unsafe extern "C" fn str_eq(a: *const StrHeader, b: *const StrHeader) -> i64
 	(a == b) as i64
 }
 
+/// Order two string handles by byte, as -1, 0 or 1.
+/// # Safety
+/// `a` and `b` must be valid string handles.
+#[unsafe(export_name = "oi_str_cmp")]
+pub unsafe extern "C" fn str_cmp(a: *const StrHeader, b: *const StrHeader) -> i64 {
+	unsafe { str_bytes(a).cmp(str_bytes(b)) as i64 }
+}
+
 /// Concatenate two string handles into a fresh one.
 /// # Safety
 /// `a` and `b` must be valid string handles.

@@ -48,7 +48,7 @@ pub(crate) fn builtin_claim(typ: &Typ, tn: &str) -> bool {
 		UInt(_) | ISize | USize => tn != role::NEG,
 		Float(_) => tn != role::MOD && !role::BITWISE.contains(&tn),
 		Bool | Atom => matches!(tn, role::EQ | role::CMP | role::PARTIAL_CMP),
-		Str => matches!(tn, role::EQ | role::ADD),
+		Str => matches!(tn, role::EQ | role::CMP | role::PARTIAL_CMP | role::ADD),
 		Ast => tn == role::EQ,
 		_ => false,
 	}

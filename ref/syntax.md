@@ -1154,6 +1154,9 @@ main :: fn() {
 	# concatenation
 	assert! "foo" + "bar" == "foobar"
 
+	# ordering is by byte
+	assert! "B" < "a" < "ab"
+
 	# string interpolation
 	who := "mom"
 	print("hi {who}!")

@@ -843,6 +843,10 @@ impl<'a, M: Module> Translator<'a, M> {
 				};
 				self.b.ins().icmp_imm(icc.complement(), eq, 0)
 			}
+			(Typ::Str, Typ::Str) => {
+				let order = self.rt_call("str_cmp", &[lv, rv]).unwrap();
+				self.b.ins().icmp_imm(icc, order, 0)
+			}
 			_ => {
 				return fail(format!("cannot compare {lt} and {rt}"), span, "not comparable");
 			}
