@@ -1282,6 +1282,11 @@ main :: fn() {
 	assert! even[-2..] == [6 8]
 	# but negative indices like `even[-1]` are errors
 
+	# `sort` is in place and stable, `sorted` returns a copy
+	assert! even.sorted(>) == [8 6 4 2 0]
+	users.sort_by(.name)
+	users.sort_by(.age, >)
+
 	# tuples
 
 	# tuples are very important in Oi

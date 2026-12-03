@@ -96,3 +96,14 @@ test! "keyed bounds and adapters" {
 	assert! second(ring) == 3
 	assert! ring.iter().map({ $ * 10 }).collect() == [20 30 10]
 }
+
+test! "sorting" {
+	xs := [3 1 2]
+	assert! xs.sorted(>) == [3 2 1] && xs == [3 1 2]
+
+	xs.sort()
+	assert! xs == [1 2 3]
+
+	# equal keys keep their order
+	assert! ["bb" "a" "cc" "d" "eee"].sorted_by(.len(), >) == ["eee" "bb" "cc" "a" "d"]
+}

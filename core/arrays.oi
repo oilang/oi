@@ -31,6 +31,42 @@ module core
 		loop i in 0..self.len() do self[self.len() - 1 - i]
 	}
 
+	## Sort in place, equal elements keep their order.
+	sort :: fn(mut self; order: fn(T, T) bool = <) {
+		self.sort_by({ $ }, order)
+	}
+
+	## Sort in place by the key `by`, with `order` over the keys.
+	sort_by[K] :: fn(mut self; by: fn(T) K, order: fn(K, K) bool = <) {
+		if self.len() < 2 do return
+		left := self[..self.len() / 2]
+		right := self[self.len() / 2..]
+		left.sort_by(by, order)
+		right.sort_by(by, order)
+
+		i, j := 0, 0
+		loop k in 0..self.len() {
+			from_left :: j == right.len() || i < left.len() && !order(by(right[j]), by(left[i]))
+			if from_left {
+				self[k] = left[i]; i += 1
+			} else {
+				self[k] = right[j]; j += 1
+			}
+		}
+	}
+
+	## Sorted copy.
+	sorted :: fn(self; order: fn(T, T) bool = <) []T {
+		self.sorted_by({ $ }, order)
+	}
+
+	## Sorted copy by the key `by`.
+	sorted_by[K] :: fn(self; by: fn(T) K, order: fn(K, K) bool = <) out: []T {
+		out = self
+		out.sort_by(by, order)
+		out
+	}
+
 	## New array with `f` applied to each element.
 	map[U] :: fn(self; f: fn(T) U) []U {
 		loop x in self do f(x)
