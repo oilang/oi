@@ -447,10 +447,13 @@ impl<'a, M: Module> Translator<'a, M> {
 				.map(|(_, t)| t.clone())
 				.or_else(|| target.cloned())
 				.unwrap_or(Typ::unit());
-			let v = if self.types.fallible(&t) {
-				self.zero(&t)
-			} else {
-				self.zero_or_err(&t, join.span)?
+			let v = match self.types.fallible(&t) {
+				true if self.types.option_inner(&t).is_some() => {
+					let unit = self.unit_value().0;
+					self.make_option(&t, Some(unit))
+				}
+				true => self.zero(&t),
+				false => self.zero_or_err(&t, join.span)?,
 			};
 			return Ok(Some((v, t)));
 		};
@@ -1232,11 +1235,10 @@ impl<'a, M: Module> Translator<'a, M> {
 		};
 		let (is_result, err_typ) = (err.is_some(), err.unwrap_or(Typ::Error));
 		let shape = if is_result { "!T" } else { "?T" };
-		let panic_in_main = self.ret.is_none() && self.is_main;
 		let mut target_err = err_typ.clone();
 		let mut from = None;
 		let declared = self.ret.as_ref().filter(|_| self.catch.is_none()).map(|(t, _)| t.clone());
-		let target = match &declared {
+		let carried = match &declared {
 			Some(d) if is_result && let Some((t, Some(e))) = self.fallible_split(d) => {
 				from = self.err_into(
 					&err_typ,
@@ -1245,15 +1247,17 @@ impl<'a, M: Module> Translator<'a, M> {
 					span,
 				)?;
 				target_err = e;
-				t
+				Some(t)
 			}
-			Some(d) if !is_result && let Some((t, None)) = self.fallible_split(d) => t,
-			Some(other) => {
+			Some(d) if !is_result && let Some((t, None)) = self.fallible_split(d) => Some(t),
+			Some(other) if !self.is_main => {
 				let msg = format!("`?` needs an enclosing fn returning `{shape}`, found {other}");
 				return fail(msg, span, format!("not a `{shape}` fn"));
 			}
-			None => inner.clone(),
+			_ => None,
 		};
+		let panic_in_main = self.is_main && carried.is_none();
+		let target = carried.unwrap_or_else(|| inner.clone());
 		let target_typ = match (is_result, declared) {
 			(_, Some(d)) if self.trailing(&d).is_some() => d,
 			(true, _) => self.types.core_enum(role::RESULT, &[target.clone(), target_err.clone()]),

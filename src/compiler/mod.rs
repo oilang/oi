@@ -823,9 +823,10 @@ impl Compiler<ObjectModule> {
 
 		let mut product = self.module.finish();
 		for id in self.out.unreached {
-			// unreached fns stay local, so the linker drops them
+			// unreached fns
 			if let Some((sym, false)) = product.functions[id] {
-				product.object.symbol_mut(sym).scope = SymbolScope::Compilation;
+				let sym = product.object.symbol_mut(sym);
+				(sym.scope, sym.weak) = (SymbolScope::Linkage, true);
 			}
 		}
 
@@ -1917,7 +1918,7 @@ impl<M: Module> Compiler<M> {
 			&& !types.fallible(typ)
 		{
 			let msg = format!("`main` cannot return `{typ}`");
-			return fail(msg, *span, "`main` returns nothing or `!`");
+			return fail(msg, *span, "`main` returns nothing, `!` or `?`");
 		}
 
 		let typ = self.translate(

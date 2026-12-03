@@ -872,9 +872,9 @@ impl TypeCtx<'_> {
 		self.option_inner(typ).or_else(|| Some(self.result_parts(typ)?.0))
 	}
 
-	// Whether a fn specifies a Result.
+	// Whether a fn returns a propagator.
 	pub fn fallible(&self, typ: &Typ) -> bool {
-		self.result_parts(typ).is_some_and(|(ok, _)| ok.is_unit())
+		self.happy(typ).is_some_and(|ok| ok.is_unit())
 	}
 
 	// Resolve a named type.

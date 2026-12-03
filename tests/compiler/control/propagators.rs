@@ -53,19 +53,26 @@ fn panics_in_main() {
 
 #[test]
 fn bang_main() {
-	check(["load :: fn() !int { 42 }", "main :: fn() ! { print(load()?) }"], "42");
+	check(["load :: fn() !int do 42", "main :: fn() ! { print(load()?) }"], "42");
+
 	let bad = indoc! {r#"
 		load :: fn() !int { return error("missing") }
 		main :: fn() ! { print(load()?) }
 	"#};
 	fail_rt(bad, "error: missing");
+
 	let pinned = indoc! {r#"
 		A :: struct { m: string }
 		A :< Error
 		main :: fn() A! { return A.{ m = "boom" } }
 	"#};
-	fail_rt(pinned, r#"error: A.{m = "boom"}"#);
+	fail_rt(pinned, r#"error: A.{ m = "boom" }"#);
 	fail("main :: fn() int { 5 }", "`main` cannot return `int`");
+	check("main :: fn() ? do if false {}", "");
+
+	let nope = "nope :: fn() ?int do none";
+	fail_rt([nope, "main :: fn() ? do nope()?"], "error: unwrapped `none`");
+	fail_rt([nope, "main :: fn() ! do nope()?"], "panic: unwrapped `none`");
 }
 
 #[test]

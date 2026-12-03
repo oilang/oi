@@ -87,8 +87,8 @@ pub(super) fn type_expr<'token, I: Tokens<'token>>(
 
 			// options
 			let option = just(Token::Question)
-				.ignore_then(base.clone())
-				.map(|t| TypeExpr::Generic("Option".into(), vec![t]));
+				.ignore_then(base.clone().or_not())
+				.map(|t| TypeExpr::Generic("Option".into(), vec![t.unwrap_or(TypeExpr::unit())]));
 
 			// varargs
 			let variadic = just(Token::DotDot)

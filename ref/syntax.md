@@ -2829,7 +2829,8 @@ main :: fn() {
 	}
 }
 
-# main may also specify any of these return types: (), !, E!
+# main may also specify any of these return types: (), !, E!, ?
+# a `?` its return type cannot carry panics
 # main :: fn() ! { serve(load_config("app.oi")?) }
 
 ## context
