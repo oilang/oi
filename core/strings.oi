@@ -61,7 +61,7 @@ string :< {
 	}
 
 	## Flip the case bit of bytes in `lo..=hi`.
-	map_ascii :: fn(self; lo: u8, hi: u8) string {
+	map_ascii :: fn(self; lo, hi: u8) string {
 		bytes :: loop i in 0..self.len() {
 			c :: self[i]
 			if c >= lo && c <= hi { c ~ 32 } else { c }
@@ -70,17 +70,19 @@ string :< {
 	}
 
 	## Replace `from` with `to`.
-	replace :: fn(self; from: string, to: string) string {
-		self.split(from).join(to)
+	replace :: fn(self; from, to: string) string {
+		if from == "" do self else {
+			self.split(from).join(to)
+		}
 	}
 
 	## Split on `sep`.
-	split :: fn(self; sep := "") []string {
-		if sep == "" { return [self] }
+	split :: fn(self; sep := "") out: []string {
+		if sep == "" {
+			return loop r in self do r.str()
+		}
 
-		out: []string = []
-		a := 0
-		i := 0
+		a, i: int
 		loop i < self.len() {
 			if self[i..].starts_with(sep) {
 				out << self[a..i]
@@ -92,7 +94,7 @@ string :< {
 		}
 		out << self[a..]
 
-		out
+		return
 	}
 
 	## Wrap with given characters.

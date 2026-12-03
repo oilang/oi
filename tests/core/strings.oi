@@ -36,8 +36,9 @@ test! "replace" {
 }
 
 test! "split" {
-	assert! "a,b,,c".split(",") == ["a", "b", "", "c"]
-	assert! "abc".split("") == ["abc"]
+	assert! "a,b,,c".split(",") == ["a" "b" "" "c"]
+	assert! "héy".split("") == ["h" "é" "y"]
+	assert! "".split("") == []
 }
 
 test! "lines" {
