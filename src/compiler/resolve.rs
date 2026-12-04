@@ -967,15 +967,14 @@ impl TypeCtx<'_> {
 		if self.enums.borrow().contains_key(name) {
 			return Ok(Typ::Enum(name.to_string()));
 		}
-		if self.generics.structs.contains_key(name) || self.generics.enums.contains_key(name) {
-			let msg = format!("`{name}` needs type arguments");
-			return fail(msg, span, format!("try `{name}[...]`"));
-		}
-		if let Some((_, def, _)) = self.traits.get(name) {
-			if def.type_params.is_empty() {
+		let params = (self.generics.structs.get(name).map(|def| &def.type_params))
+			.or_else(|| Some(&self.generics.enums.get(name)?.type_params))
+			.or_else(|| Some(&self.traits.get(name)?.1.type_params));
+		if let Some(params) = params {
+			if params.is_empty() {
 				return Ok(Typ::Trait(name.to_string()));
 			}
-			let Some(args) = def.type_params.iter().map(|p| Some(p.default.clone()?.0)).collect() else {
+			let Some(args) = params.iter().map(|p| Some(p.default.clone()?.0)).collect() else {
 				let name = display_name(name);
 				let msg = format!("`{name}` needs type arguments");
 				return fail(msg, span, format!("try `{name}[...]`"));

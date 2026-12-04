@@ -1,13 +1,15 @@
 use collections.Grid
 
+area :: fn(g: Grid) int { g.width * g.height }
+
 test! "grid" {
 	g := Grid.parse("#.\n..\n.#\n")
 	g[(1 0)] = '#'
-	walls :: loop cell, at in g {
+	walls :: loop cell, (x, y) in g {
 		if cell != '#' do continue
-		at
+		(x y)
 	}
-	assert! walls == [(0 0) (1 0) (1 2)] && (2 0) !in g
+	assert! walls == [(0 0) (1 0) (1 2)] && (2 0) !in g && area(g) == 6
 	assert! g.neighbors4((0 0)) == [(1 0) (0 1)] && g.neighbors8((0 1)).len() == 5 && Grid.dirs8.len() == 8
 
 	counts := Grid.new(2, 2, 0)

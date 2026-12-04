@@ -349,8 +349,9 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 	let modded = (p.access.clone().then(name.clone()))
 		.map_with(|(a, e), ex| (Expr::ArgMod(a, Box::new(e)), ex.span()))
 		.or(name);
-	let loop_names = (p.pat.clone().or(modded.clone()).map(Box::new))
-		.then(just(Token::Comma).ignore_then(modded.map(Box::new)).or_not())
+	let slot = p.pat.clone().or(modded).map(Box::new);
+	let loop_names = (slot.clone())
+		.then(just(Token::Comma).ignore_then(slot).or_not())
 		.map(|(pat, key)| {
 			let hidden = matches!(pat.0, Expr::ArgMod(Access::Mut, _)).then(|| (Expr::Ident("$key".into()), pat.1));
 			(pat, key.or(hidden.map(Box::new)))
