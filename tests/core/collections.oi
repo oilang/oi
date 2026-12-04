@@ -1,0 +1,16 @@
+use collections.Grid
+
+test! "grid" {
+	g := Grid.parse("#.\n..\n.#\n")
+	g[(1 0)] = '#'
+	walls :: loop cell, at in g {
+		if cell != '#' do continue
+		at
+	}
+	assert! walls == [(0 0) (1 0) (1 2)] && (2 0) !in g
+	assert! g.neighbors4((0 0)) == [(1 0) (0 1)] && g.neighbors8((0 1)).len() == 5 && Grid.dirs8.len() == 8
+
+	counts := Grid.new(2, 2, 0)
+	counts[(1 1)] += 3
+	assert! counts.sum() == 3
+}

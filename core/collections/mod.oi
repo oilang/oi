@@ -1,0 +1,60 @@
+module collections
+
+## A width by height grid, stored row by row.
+pub Grid[T :: rune] :: struct { pub cells: []T, pub width: int, pub height: int }
+
+Grid[T :: rune] :< {
+	pub dirs4 :: [(0, -1) (1, 0) (0, 1) (-1, 0)]
+	pub dirs8 :: [(0, -1) (1, -1) (1, 0) (1, 1) (0, 1) (-1, 1) (-1, 0) (-1, -1)]
+
+	pub new :: fn(width: int, height: int, fill: T) Self {
+		.{
+			loop ..(width * height) do fill,
+			width,
+			height,
+		}
+	}
+
+	## One cell per rune, one row per line.
+	pub parse :: fn(text: string) out: Grid[rune] {
+		loop line in text.lines() {
+			out.width = line.runes().len()
+			out.height += 1
+			loop c in line do out.cells << c
+		}
+		out
+	}
+
+	pub neighbors4 :: fn(self; at: (int, int)) [](int, int) { Grid.dirs4.map { (at.0 + $.0, at.1 + $.1) }.filter { $ in self } }
+	pub neighbors8 :: fn(self; at: (int, int)) [](int, int) { Grid.dirs8.map { (at.0 + $.0, at.1 + $.1) }.filter { $ in self } }
+}
+
+Grid[T] : Contains[(int, int)] < {
+	contains :: fn(self; (x, y): (int, int)) bool {
+		x >= 0 && x < self.width && y >= 0 && y < self.height
+	}
+}
+
+Grid[T] : Index[(int, int), T] < {
+	index :: fn(self; at: (int, int)) T {
+		if at !in self do panic!("grid: {at} out of bounds")
+		self.cells[at.1 * self.width + at.0]
+	}
+}
+
+Grid[T] : IndexAssign[(int, int), T] < {
+	index_assign :: fn(mut self; at: (int, int), v: T) {
+		if at !in self do panic!("grid: {at} out of bounds")
+		self.cells[at.1 * self.width + at.0] = v
+	}
+}
+
+Grid[T] : Keyed[(int, int), T] < {
+	Cursor :: int
+	pairs :: fn(self; after: ?int) ?(T, int) {
+		at :: (after or -1) + 1
+		if at >= self.cells.len() do return none
+		(self.cells[at], at)
+	}
+	key :: fn(self; at: int) (int, int) { (at % self.width, at / self.width) }
+}

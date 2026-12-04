@@ -713,6 +713,16 @@ impl<'a, M: Module> Translator<'a, M> {
 					return Err(crate::loader::shadow_note(d, &module, &self.world.publics));
 				}
 
+				// a generic type's consts
+				if let Expr::Ident(name) = &tuple.0
+					&& !self.vars.contains_key(name)
+					&& let qualified = self.types.scope.lookup(name).map_or(name.as_str(), |q| q)
+					&& self.types.generics.structs.contains_key(qualified)
+					&& let Some(c) = self.types.consts.map.get(&format!("{qualified}::{field}")).cloned()
+				{
+					return self.expr(&c);
+				}
+
 				// associated consts
 				if let Expr::Ident(name) = &tuple.0
 					&& !self.vars.contains_key(name)

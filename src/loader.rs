@@ -376,9 +376,8 @@ fn split_group(mut item: Spanned<Expr>) -> Vec<Spanned<Expr>> {
 // Unit and struct literals also count as const values.
 fn is_const_value(e: &Expr) -> bool {
 	match e {
-		Expr::Tuple(fields) => fields.is_empty(),
-		Expr::Array(items) => items.iter().all(|(v, _)| is_literal(v)),
-		Expr::StructLit { fields, .. } => fields.iter().all(|(_, v)| is_const_value(&v.0)),
+		Expr::Array(items) => items.iter().all(|(v, _)| is_const_value(v)),
+		Expr::Tuple(fields) | Expr::StructLit { fields, .. } => fields.iter().all(|(_, v)| is_const_value(&v.0)),
 		Expr::Field { tuple, .. } => {
 			matches!(&tuple.0, Expr::Ident(n) if n.rsplit("::").next().is_some_and(|t| t.starts_with(char::is_uppercase)))
 		}
