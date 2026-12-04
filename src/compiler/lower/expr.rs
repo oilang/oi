@@ -32,10 +32,13 @@ impl<'a, M: Module> Translator<'a, M> {
 		}
 	}
 
-	// `recv[index]` through its `Index` claim.
-	fn index_call(&mut self, (ptr, typ): TypedVal, index: &Spanned<Expr>, span: Span) -> Result<TypedVal, Diagnostic> {
-		let call = self.call_on((ptr, typ), "index", vec![index.clone()], span);
-		self.expr(&call)
+	// Boxes packs back into the `?T` or `!T` it stands for.
+	fn rebox(&mut self, val: Value, typ: Typ) -> TypedVal {
+		let (Some(res), Typ::Tuple(fields)) = (self.types.pack_ret(&typ), &typ) else {
+			return (val, typ);
+		};
+		let slots = Vec::from_iter((0..).zip(fields).map(|(at, field)| self.ld_typ(val, at * 8, &field.1)));
+		(self.pack_box(&slots, &res), res)
 	}
 
 	// Lowers a flow operand, keeping the `?V` an index or cast drops in value position.
@@ -47,10 +50,7 @@ impl<'a, M: Module> Translator<'a, M> {
 				if let Expr::Bind { name, mutable, .. } = &value.0
 					&& self.is_affine(&typ)
 				{
-					if let Some(res) = self.types.pack_ret(&typ) {
-						let slots = [self.ld_word(val, 0), self.ld_word(val, 8)];
-						(val, typ) = (self.pack_box(&slots, &res), res);
-					}
+					(val, typ) = self.rebox(val, typ);
 					self.bind_local(name, val, typ.clone(), *mutable);
 				}
 				Ok((val, typ))
@@ -1031,11 +1031,13 @@ impl<'a, M: Module> Translator<'a, M> {
 						Ok((self.load_index((ptr, &typ), idx, collection.1), elem))
 					}
 					t if self.claims(t, role::INDEX.path()) => {
-						let (val, typ) = self.index_call((ptr, typ), index, expr.1)?;
-						let Some(inner) = self.types.option_inner(&typ).filter(|_| !keep) else {
-							return Ok((val, typ));
+						let call = self.call_on((ptr, typ), "index", vec![(**index).clone()], expr.1);
+						let (val, typ) = self.pack_operand(&call)?;
+						let Some((inner, None)) = self.fallible_split(&typ).filter(|_| !keep) else {
+							return Ok(self.rebox(val, typ));
 						};
-						let (ok, payload) = (self.enum_tag(&typ, val), self.opt_payload(val, &typ, &inner, 8));
+
+						let (ok, payload) = (self.enum_tag(&typ, val), self.flow_payload(val, &typ, &inner));
 						self.or_zero(ok, payload, &inner, expr.1)
 					}
 					_ => fail(
@@ -1053,7 +1055,8 @@ impl<'a, M: Module> Translator<'a, M> {
 				if let Some(r) = range
 					&& self.claims(&typ, role::INDEX.path())
 				{
-					return self.index_call((ptr, typ), r, expr.1);
+					let call = self.call_on((ptr, typ), "index", vec![r.clone()], expr.1);
+					return self.expr(&call);
 				}
 				if typ == Typ::Str {
 					let len = self.array_len(ptr);

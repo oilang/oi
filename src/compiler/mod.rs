@@ -1,5 +1,5 @@
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::env::consts::{DLL_PREFIX, DLL_SUFFIX};
 use std::ffi::CString;
 use std::path::{MAIN_SEPARATOR, Path};
@@ -25,6 +25,7 @@ use crate::runtime;
 pub(crate) mod cache;
 mod comp;
 mod expand;
+mod inline;
 mod lower;
 mod resolve;
 pub(crate) mod role;
@@ -696,6 +697,8 @@ pub struct Compiler<M: Module = JITModule> {
 	link_libs: Vec<String>,
 	exports: HashMap<String, String>,
 	cache: Option<cache::Store>,
+	inlinable: HashMap<FuncId, codegen::ir::Function>,
+	queued: BTreeMap<FuncId, codegen::ir::Function>,
 	pub timings: Vec<(&'static str, Duration)>,
 }
 
@@ -777,6 +780,7 @@ fn isa(pic: bool, target: Option<Triple>) -> Result<Arc<dyn TargetIsa>, String> 
 	flag_builder.set("is_pic", if pic { "true" } else { "false" }).unwrap();
 	flag_builder.set("enable_llvm_abi_extensions", "true").unwrap();
 	flag_builder.set("enable_multi_ret_implicit_sret", "true").unwrap();
+	flag_builder.set("opt_level", "speed").unwrap();
 	let builder = match target {
 		Some(triple) => codegen::isa::lookup(triple).map_err(|e| e.to_string())?,
 		None => cranelift_native::builder()?,
@@ -874,7 +878,6 @@ impl Compiler<ObjectModule> {
 		};
 		let id = self.module.declare_function(name, linkage, &self.ctx.func.signature).unwrap();
 		self.define_function(id);
-		self.module.clear_context(&mut self.ctx);
 		if self.lib {
 			// seed statics because libs don't have a `main` fn entrypoint
 			let (seg, sec, flags) = match self.module.isa().triple().binary_format {
@@ -915,6 +918,8 @@ impl<M: Module> Compiler<M> {
 			link_libs: Vec::new(),
 			exports: HashMap::new(),
 			cache: None,
+			inlinable: HashMap::new(),
+			queued: BTreeMap::new(),
 			timings: Vec::new(),
 		}
 	}
@@ -2127,6 +2132,10 @@ impl<M: Module> Compiler<M> {
 			self.lower_fn(&sym, &sig, (&def.params, &def.ret), fn_def, &funcs, types)?;
 		}
 
+		while let Some((&id, _)) = self.queued.first_key_value() {
+			self.define_queued(id);
+		}
+
 		self.out.unreached = unlowered.into_keys().collect();
 		self.hoisted = funcs;
 		self.out.instances = generics.instance_args.take();
@@ -2332,8 +2341,17 @@ impl<M: Module> Compiler<M> {
 		panic!("define function: {err:?}");
 	}
 
-	// Commit a fn's body from `self.ctx`, via the incremental cache if enabled.
+	// Define a queued fn.
+	fn define_queued(&mut self, id: FuncId) {
+		let Some(func) = self.queued.remove(&id) else { return };
+		inline::callees(&func).for_each(|callee| self.define_queued(callee));
+		self.ctx.func = func;
+		self.define_function(id);
+	}
+
+	// Commit a fn's body from `self.ctx` and clear it.
 	fn define_function(&mut self, id: FuncId) {
+		inline::inline(&mut self.ctx, &mut self.inlinable, id);
 		if self.emit_clif {
 			eprintln!("{}", self.ctx.func.display());
 		}
@@ -2363,6 +2381,7 @@ impl<M: Module> Compiler<M> {
 				}
 			}
 		}
+		self.module.clear_context(&mut self.ctx);
 	}
 
 	// Load the receiver out of its cell, then call `target`.
@@ -2413,7 +2432,8 @@ impl<M: Module> Compiler<M> {
 			.declare_function(name, Linkage::Local, &self.ctx.func.signature)
 			.expect("declare function");
 		if self.defined.insert(id) {
-			self.define_function(id);
+			let func = std::mem::replace(&mut self.ctx.func, codegen::ir::Function::new());
+			self.queued.insert(id, func);
 		}
 		self.module.clear_context(&mut self.ctx);
 		id

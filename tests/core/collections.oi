@@ -10,6 +10,7 @@ test! "grid" {
 		(x y)
 	}
 	assert! walls == [(0 0) (1 0) (1 2)] && (2 0) !in g && area(g) == 6
+	assert! g[(-1 0)] == 0 && (g[(2 0)] or '.') == '.'
 	assert! g.neighbors4((0 0)) == [(1 0) (0 1)] && g.neighbors8((0 1)).len() == 5 && Grid.dirs8.len() == 8
 
 	counts := Grid.new(2, 2, 0)

@@ -36,7 +36,7 @@ fn two_names_destructure_option_and_result() {
 
 #[test]
 fn index_reads_zero_and_flow_sees_option() {
-	let src = indoc! {r#"
+	let src = oi! {
 		Sparse :: struct { at: int }
 		Sparse : Index[int, ?int] < {
 			index :: fn(self; i: int) ?int { if i == self.at do i * 10 else do none }
@@ -45,11 +45,19 @@ fn index_reads_zero_and_flow_sees_option() {
 		stats["mp"] += 2
 		hp, found := stats["xp"]
 		if mp := stats["mp"] do print(mp)
+
+		Strict :: struct { at: int }
+		Strict : Index[int, string!int] < {
+			index :: fn(self; i: int) string!int {
+				if i == self.at do i else do "off"
+			}
+		}
 		s := Sparse.{ at = 3 }
 		stored: ?int = s[4]
-		print(stats["xp"], stats["xp"] or 100, hp, found, s[3], s[4], stored)
-	"#};
-	check(src, ["2", "0 100 0 false 30 0 none"]);
+
+		print(stats["xp"], stats["xp"] or 100, hp, found, s[3], s[4], stored, Strict.{ at = 3 }[4])
+	};
+	check(src, ["2", r#"0 100 0 false 30 0 none err.("off")"#]);
 }
 
 #[test]

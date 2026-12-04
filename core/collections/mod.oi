@@ -35,10 +35,11 @@ Grid[T] : Contains[(int, int)] < {
 	}
 }
 
-Grid[T] : Index[(int, int), T] < {
-	index :: fn(self; at: (int, int)) T {
-		if at !in self do panic!("grid: {at} out of bounds")
-		self.cells[at.1 * self.width + at.0]
+Grid[T] : Index[(int, int), ?T] < {
+	index :: fn(self; at: (int, int)) ?T {
+		if at in self {
+			self.cells[at.1 * self.width + at.0]
+		} else do none
 	}
 }
 
