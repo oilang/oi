@@ -455,7 +455,7 @@ impl<'a, M: Module> Translator<'a, M> {
 
 		let cell = self.data_addr(&sym);
 		let ready = self.ld_word(cell, 0);
-		let unset = self.b.ins().icmp_imm(IntCC::Equal, ready, 0);
+		let unset = self.b.ins().icmp_imm_s(IntCC::Equal, ready, 0);
 		let reader = self.types;
 		self.types = self.types_at(span);
 

@@ -405,7 +405,7 @@ impl<'a, M: Module> Translator<'a, M> {
 				}
 				let payload = match object && t.slots().is_none() {
 					true => self.ld_word(boxp, 8),
-					false => self.b.ins().iadd_imm(boxp, 8),
+					false => self.b.ins().iadd_imm_s(boxp, 8),
 				};
 				let view = Local {
 					boxed: true,
@@ -804,7 +804,7 @@ impl<'a, M: Module> Translator<'a, M> {
 			_ if st.is_enumish() => {
 				let (disc, binds) = self.enum_pattern(pat, st)?;
 				let tag = self.enum_tag(st, sv);
-				(self.b.ins().icmp_imm(IntCC::Equal, tag, disc), subject(binds))
+				(self.b.ins().icmp_imm_s(IntCC::Equal, tag, disc), subject(binds))
 			}
 			Expr::Is { .. } => {
 				let outer = self.dollar.replace((sv, st.clone()));
@@ -817,7 +817,7 @@ impl<'a, M: Module> Translator<'a, M> {
 				let hit = match &pat.0 {
 					Expr::Array(elems) => {
 						let (_, len) = self.array_parts(sv, st);
-						self.b.ins().icmp_imm(IntCC::Equal, len, elems.len() as i64)
+						self.b.ins().icmp_imm_s(IntCC::Equal, len, elems.len() as i64)
 					}
 					_ => yes(self),
 				};
@@ -843,7 +843,7 @@ impl<'a, M: Module> Translator<'a, M> {
 				let outs = self.stack_slot((names.len().max(1) * 8) as u32);
 				let tplv = self.b.ins().iconst(self.int, tpl as i64);
 				let matched = self.extern_call(expand::RT_QUOTE_MATCH, &[tplv, sv, outs], Some(self.int));
-				let hit = self.b.ins().icmp_imm(IntCC::NotEqual, matched.unwrap(), 0);
+				let hit = self.b.ins().icmp_imm_s(IntCC::NotEqual, matched.unwrap(), 0);
 				let binds = names.into_iter().enumerate().map(|(i, (name, typ))| (name, typ, i as i32 * 8));
 				(hit, Some(((outs, Typ::Ast), binds.collect())))
 			}
@@ -945,7 +945,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		let (payload, inner) = match self.fallible_split(&typ) {
 			Some((inner, err)) => {
 				let tag = self.enum_tag(&typ, val);
-				let is_happy = self.b.ins().icmp_imm(IntCC::Equal, tag, err.is_none() as i64);
+				let is_happy = self.b.ins().icmp_imm_s(IntCC::Equal, tag, err.is_none() as i64);
 				let (happy_block, sad_block) = self.fork(is_happy);
 				self.b.switch_to_block(sad_block);
 				let err = match err {
@@ -1050,7 +1050,7 @@ impl<'a, M: Module> Translator<'a, M> {
 	pub(super) fn payload_or_zero(&mut self, val: Value, typ: &Typ, span: Span) -> Result<Value, Diagnostic> {
 		let (inner, err) = self.fallible_split(typ).expect("a `?T` or `!T`");
 		let tag = self.enum_tag(typ, val);
-		let happy = self.b.ins().icmp_imm(IntCC::Equal, tag, err.is_none() as i64);
+		let happy = self.b.ins().icmp_imm_s(IntCC::Equal, tag, err.is_none() as i64);
 
 		// a shared payload, copied in by the caller
 		if !self.is_affine(&inner) {
@@ -1180,7 +1180,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		};
 
 		let tag = self.enum_tag(&typ, val);
-		let is_happy = self.b.ins().icmp_imm(IntCC::Equal, tag, err.is_none() as i64);
+		let is_happy = self.b.ins().icmp_imm_s(IntCC::Equal, tag, err.is_none() as i64);
 		let (happy_block, sad_block) = self.fork(is_happy);
 		let merge = self.b.create_block();
 		let mut join = Join::new("and", span, None);
@@ -1265,7 +1265,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		};
 
 		let tag = self.enum_tag(&typ, val);
-		let is_happy = self.b.ins().icmp_imm(IntCC::Equal, tag, !is_result as i64);
+		let is_happy = self.b.ins().icmp_imm_s(IntCC::Equal, tag, !is_result as i64);
 
 		let (happy_block, sad_block) = self.fork(is_happy);
 
@@ -1302,7 +1302,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		};
 
 		let tag = self.enum_tag(typ, val);
-		let is_sad = self.b.ins().icmp_imm(IntCC::Equal, tag, err.is_some() as i64);
+		let is_sad = self.b.ins().icmp_imm_s(IntCC::Equal, tag, err.is_some() as i64);
 		let (sad, done) = self.fork(is_sad);
 		self.b.switch_to_block(sad);
 
@@ -2016,7 +2016,7 @@ impl<'a, M: Module> Translator<'a, M> {
 			s.leave()?;
 
 			s.b.switch_to_block(body_block);
-			let next = s.b.ins().iadd_imm(iv, 1);
+			let next = s.b.ins().iadd_imm_s(iv, 1);
 			s.b.def_var(counter, next);
 			let (data, elem) = &src;
 			let n = s.scopes.last().map_or(0, Vec::len);
@@ -2202,7 +2202,7 @@ impl<'a, M: Module> Translator<'a, M> {
 				let words = [self.ld_word(subject, off), self.ld_word(subject, off + 8)];
 				self.heap_slots(&words)
 			}
-			_ if self.types.inline_opt(typ, field) => self.b.ins().iadd_imm(subject, off as i64),
+			_ if self.types.inline_opt(typ, field) => self.b.ins().iadd_imm_s(subject, off as i64),
 			_ => self.opt_payload(subject, typ, field, off),
 		}
 	}

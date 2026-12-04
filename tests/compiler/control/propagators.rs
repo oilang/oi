@@ -66,7 +66,7 @@ fn bang_main() {
 		A :< Error
 		main :: fn() A! { return A.{ m = "boom" } }
 	"#};
-	fail_rt(pinned, r#"error: A.{ m = "boom" }"#);
+	fail_rt(pinned, r#"error: A.{m = "boom"}"#);
 	fail("main :: fn() int { 5 }", "`main` cannot return `int`");
 	check("main :: fn() ? do if false {}", "");
 

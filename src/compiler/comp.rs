@@ -111,7 +111,7 @@ pub(crate) extern "C" fn rt_comp_lift() -> *mut Spanned<Expr> {
 }
 
 // Record the types a stage-0 run can yield.
-pub(crate) fn seen<M: cranelift_module::Module>(compiler: &Compiler<M>) {
+pub(crate) fn seen<M: cranelift::module::Module>(compiler: &Compiler<M>) {
 	TYPES.set(compiler.out.any_types.clone());
 	INSTANCES.set(compiler.out.instances.clone());
 }

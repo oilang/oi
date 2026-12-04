@@ -3,8 +3,8 @@
 use std::ops::Range;
 
 use cranelift::codegen::ir::ArgumentPurpose;
+use cranelift::module::Module;
 use cranelift::prelude::*;
-use cranelift_module::Module;
 
 use super::call::arg_inner;
 use super::{FieldDef, FnParam, Translator, Typ, TypedVal, c_layout, check_c_sig, cl_type, is_c_struct, rc};
@@ -110,7 +110,7 @@ impl<M: Module> Translator<'_, M> {
 			let c = self.stack_slot(c_layout(fields, &self.types).expect("validated").size.next_multiple_of(8));
 			self.copy_fields(v, c, 0, fields, true);
 			for (at, p) in regs {
-				out.push(at.map_or(c, |at| self.b.ins().load(p.value_type, MemFlags::trusted(), c, at)));
+				out.push(at.map_or(c, |at| self.b.ins().load(p.value_type, MemFlagsData::trusted(), c, at)));
 			}
 		}
 		out
@@ -137,7 +137,7 @@ impl<M: Module> Translator<'_, M> {
 		});
 		self.copy_fields(val, buf, 0, fields, true);
 		let regs = regs.into_iter().filter_map(|(at, p)| Some((at?, p.value_type)));
-		let loads = regs.map(|(at, cl)| self.b.ins().load(cl, MemFlags::trusted(), buf, at));
+		let loads = regs.map(|(at, cl)| self.b.ins().load(cl, MemFlagsData::trusted(), buf, at));
 		Some(loads.collect())
 	}
 
@@ -166,7 +166,7 @@ impl<M: Module> Translator<'_, M> {
 			_ => self.stack_slot(c_layout(fields, &self.types).expect("validated").size.next_multiple_of(8)),
 		};
 		for (&v, at) in vals.iter().zip(regs.iter().filter_map(|r| r.0)) {
-			self.b.ins().store(MemFlags::trusted(), v, c, at);
+			self.b.ins().store(MemFlagsData::trusted(), v, c, at);
 		}
 		let oi = self.zero(typ);
 		self.copy_fields(oi, c, 0, fields, false);

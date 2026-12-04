@@ -61,7 +61,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		self.b.def_var(eq, tags_eq);
 		let merge = self.b.create_block();
 		for v in variants.iter().filter(|v| !v.payload.is_empty()) {
-			let same = self.b.ins().icmp_imm(IntCC::Equal, ta, v.disc);
+			let same = self.b.ins().icmp_imm_s(IntCC::Equal, ta, v.disc);
 			let hit = self.b.ins().band(tags_eq, same);
 			let (body, next) = self.fork(hit);
 			self.b.switch_to_block(body);
@@ -103,7 +103,7 @@ impl<'a, M: Module> Translator<'a, M> {
 
 			typ if let Some(inner) = self.types.nullable(typ) => {
 				let set = self.b.ins().umin(lhs, rhs);
-				let set = self.b.ins().icmp_imm(IntCC::NotEqual, set, 0);
+				let set = self.b.ins().icmp_imm_s(IntCC::NotEqual, set, 0);
 				let same = self.b.ins().icmp(IntCC::Equal, lhs, rhs);
 				let (seed, n) = (self.b.ins().bor(same, set), self.b.ins().uextend(self.int, set));
 				self.emit_scan(n, true, seed, |s, _| s.emit_val_eq(lhs, rhs, &inner, owner, span))
@@ -231,7 +231,7 @@ impl<'a, M: Module> Translator<'a, M> {
 			field.off += base;
 			let (fa, fb) = (self.ld_field(lhs, &field), self.ld_field(rhs, &field));
 			let eq = self.emit_val_eq(fa, fb, &field.typ, owner, span)?;
-			let eq = self.b.ins().icmp_imm(IntCC::NotEqual, eq, 0);
+			let eq = self.b.ins().icmp_imm_s(IntCC::NotEqual, eq, 0);
 			acc = self.b.ins().band(acc, eq);
 		}
 		Ok(acc)
@@ -256,7 +256,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		self.b.switch_to_block(head);
 		let (iv, av) = (self.b.use_var(i), self.b.use_var(acc));
 		let more = self.b.ins().icmp(IntCC::SignedLessThan, iv, len);
-		let open = self.b.ins().icmp_imm(IntCC::Equal, av, all as i64);
+		let open = self.b.ins().icmp_imm_s(IntCC::Equal, av, all as i64);
 		let go = self.b.ins().band(more, open);
 		self.b.ins().brif(go, work, &[], exit, &[]);
 		self.b.seal_block(work);
@@ -264,9 +264,9 @@ impl<'a, M: Module> Translator<'a, M> {
 		self.b.switch_to_block(work);
 		let iv = self.b.use_var(i);
 		let v = body(self, iv)?;
-		let v = self.b.ins().icmp_imm(IntCC::NotEqual, v, 0);
+		let v = self.b.ins().icmp_imm_s(IntCC::NotEqual, v, 0);
 		self.b.def_var(acc, v);
-		let next = self.b.ins().iadd_imm(iv, 1);
+		let next = self.b.ins().iadd_imm_s(iv, 1);
 		self.b.def_var(i, next);
 		self.b.ins().jump(head, &[]);
 		self.b.seal_block(head);
@@ -315,8 +315,8 @@ impl<'a, M: Module> Translator<'a, M> {
 			let gb = s.ld_word(slot, 0);
 			let (va, vb) = (s.unmap_bits(ga, v), s.unmap_bits(gb, v));
 			let same = s.emit_val_eq(va, vb, v, &owner, span)?;
-			let same = s.b.ins().icmp_imm(IntCC::NotEqual, same, 0);
-			let hit = s.b.ins().icmp_imm(IntCC::NotEqual, hit, 0);
+			let same = s.b.ins().icmp_imm_s(IntCC::NotEqual, same, 0);
+			let hit = s.b.ins().icmp_imm_s(IntCC::NotEqual, hit, 0);
 			Ok(s.b.ins().band(same, hit))
 		})?;
 		self.release_value(keys, &kt);
@@ -345,10 +345,10 @@ impl<'a, M: Module> Translator<'a, M> {
 		match typ {
 			_ if shift == 0 => val,
 			Typ::Int(_) => {
-				let up = self.b.ins().ishl_imm(val, shift);
-				self.b.ins().sshr_imm(up, shift)
+				let up = self.b.ins().ishl_imm_s(val, shift);
+				self.b.ins().sshr_imm_s(up, shift)
 			}
-			_ => self.b.ins().band_imm(val, ((1u64 << w) - 1) as i64),
+			_ => self.b.ins().band_imm_s(val, ((1u64 << w) - 1) as i64),
 		}
 	}
 
@@ -382,14 +382,14 @@ impl<'a, M: Module> Translator<'a, M> {
 		match (from, to) {
 			// no f16 ops on x64, so it computes as f32
 			(Typ::Float(16), _) => {
-				let bits = self.b.ins().bitcast(types::I16, MemFlags::new(), val);
+				let bits = self.b.ins().bitcast(types::I16, MemFlagsData::new(), val);
 				let wide = self.rt_call("f16_to_f32", &[bits]).unwrap();
 				self.numcast(wide, &Typ::Float(32), to)
 			}
 			(_, Typ::Float(16)) => {
 				let wide = self.numcast(val, from, &Typ::Float(32));
 				let bits = self.rt_call("f32_to_f16", &[wide]).unwrap();
-				self.b.ins().bitcast(types::F16, MemFlags::new(), bits)
+				self.b.ins().bitcast(types::F16, MemFlagsData::new(), bits)
 			}
 			(Typ::Float(a), Typ::Float(b)) if a > b => self.b.ins().fdemote(cl, val),
 			(Typ::Float(_), _) => self.b.ins().fpromote(cl, val),
@@ -785,7 +785,7 @@ impl<'a, M: Module> Translator<'a, M> {
 					&& self.types.option_inner(opt).is_some() =>
 			{
 				let tag = self.enum_tag(opt, lv);
-				self.b.ins().icmp_imm(icc, tag, 0)
+				self.b.ins().icmp_imm_s(icc, tag, 0)
 			}
 
 			// compare structurally
@@ -804,7 +804,7 @@ impl<'a, M: Module> Translator<'a, M> {
 				let cc = if negated { IntCC::Equal } else { IntCC::NotEqual };
 				if let IntCC::Equal | IntCC::NotEqual = icc {
 					let eq = self.emit_val_eq(lv, rv, l, &lt.to_string(), span)?;
-					self.b.ins().icmp_imm(cc, eq, 0)
+					self.b.ins().icmp_imm_s(cc, eq, 0)
 				} else if (l.nominal().is_some() || matches!(l, Typ::Map(..)))
 					&& let Some(sig) = self.fill(l, role::PARTIAL_CMP.path(), "partial_cmp", 2)
 				{
@@ -812,9 +812,9 @@ impl<'a, M: Module> Translator<'a, M> {
 					let (order, opt) = self.emit_call(&sig, &[a, b]);
 					let inner = self.types.option_inner(&opt).expect("partial_cmp returns ?Ordering");
 					let some = self.enum_tag(&opt, order);
-					let some = self.b.ins().icmp_imm(IntCC::NotEqual, some, 0);
+					let some = self.b.ins().icmp_imm_s(IntCC::NotEqual, some, 0);
 					let rank = self.opt_payload(order, &opt, &inner, 8);
-					let hit = self.b.ins().icmp_imm(IntCC::SignedLessThan, rank, 1 + negated as i64);
+					let hit = self.b.ins().icmp_imm_s(IntCC::SignedLessThan, rank, 1 + negated as i64);
 					self.b.ins().band(some, hit)
 				} else if l.is_enumish() && (!enum_boxed(&self.variants_of(l)) || self.types.opt_niche(l) == Some(0)) {
 					self.b.ins().icmp(icc, lv, rv)
@@ -841,11 +841,11 @@ impl<'a, M: Module> Translator<'a, M> {
 					(Typ::Str, Typ::Ast) => self.ast_method(rv, "==", Some(lv)),
 					_ => self.emit_eq(lv, rv, &lt),
 				};
-				self.b.ins().icmp_imm(icc.complement(), eq, 0)
+				self.b.ins().icmp_imm_s(icc.complement(), eq, 0)
 			}
 			(Typ::Str, Typ::Str) => {
 				let order = self.rt_call("str_cmp", &[lv, rv]).unwrap();
-				self.b.ins().icmp_imm(icc, order, 0)
+				self.b.ins().icmp_imm_s(icc, order, 0)
 			}
 			_ => {
 				return fail(format!("cannot compare {lt} and {rt}"), span, "not comparable");
@@ -942,7 +942,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		let go = if and {
 			lv
 		} else {
-			self.b.ins().icmp_imm(IntCC::Equal, lv, 0)
+			self.b.ins().icmp_imm_s(IntCC::Equal, lv, 0)
 		};
 		self.when(go, |s| {
 			// scoped, so a temp allocated by the rhs gets released here

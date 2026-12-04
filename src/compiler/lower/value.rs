@@ -120,7 +120,7 @@ impl<'a, M: Module> Translator<'a, M> {
 
 		let gv = self.module.declare_data_in_func(data, self.b.func);
 		let base = self.b.ins().symbol_value(self.int, gv);
-		self.b.ins().iadd_imm(base, 16)
+		self.b.ins().iadd_imm_s(base, 16)
 	}
 
 	// The address of the type/trait vtable, queued on first use.
@@ -527,7 +527,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		let index = self.check_typed(&args[0], &Typ::Int(64), "not an int")?;
 		let opt = self.types.core_enum(role::OPTION, std::slice::from_ref(&typ));
 		let n = self.variants_of(&typ).len() as i64;
-		let in_range = self.b.ins().icmp_imm(IntCC::UnsignedLessThan, index, n);
+		let in_range = self.b.ins().icmp_imm_s(IntCC::UnsignedLessThan, index, n);
 		let disc = self.enum_disc(&typ, index);
 		let (some, none) = (self.make_option(&opt, Some(disc)), self.make_option(&opt, None));
 		Ok((self.b.ins().select(in_range, some, none), opt))
@@ -552,13 +552,13 @@ impl<'a, M: Module> Translator<'a, M> {
 			return if offset == 0 {
 				val
 			} else {
-				self.b.ins().iadd_imm(val, offset)
+				self.b.ins().iadd_imm_s(val, offset)
 			};
 		}
 		let mut out = self.b.ins().iconst(self.int, 0);
 		for (from, to) in pairs {
 			let (hit, to) = (
-				self.b.ins().icmp_imm(IntCC::Equal, val, from),
+				self.b.ins().icmp_imm_s(IntCC::Equal, val, from),
 				self.b.ins().iconst(self.int, to),
 			);
 			out = self.b.ins().select(hit, to, out);
@@ -583,7 +583,7 @@ impl<'a, M: Module> Translator<'a, M> {
 			let slot = self.ld_typ(val, lead as i32 * 8, opt);
 			self.enum_tag(opt, slot)
 		} else if let Some(none) = self.types.opt_niche(typ) {
-			let nz = self.b.ins().icmp_imm(IntCC::NotEqual, val, none);
+			let nz = self.b.ins().icmp_imm_s(IntCC::NotEqual, val, none);
 			self.b.ins().uextend(self.int, nz)
 		} else if enum_boxed(&self.variants_of(typ)) {
 			self.ld_word(val, 0)
@@ -716,7 +716,7 @@ impl<'a, M: Module> Translator<'a, M> {
 			}
 			(Typ::Tuple(fields), Some((1, _))) if fields[0].1.by_pointer() && self.types.pack_ret(&typ).is_some() => {
 				let payload = self.ld_word(val, 0);
-				let unset = self.b.ins().icmp_imm(IntCC::Equal, payload, 0);
+				let unset = self.b.ins().icmp_imm_s(IntCC::Equal, payload, 0);
 				self.when(unset, |s| {
 					let zero = s.zero_or_err(&fields[0].1, span)?;
 					s.st(val, 0, zero);
@@ -882,11 +882,11 @@ impl<'a, M: Module> Translator<'a, M> {
 	// (start, end, step, open)
 	pub(super) fn range_parts(&mut self, range: Value) -> (Value, Value, Value, Value) {
 		let start = self.ld_typ(range, 0, &Typ::Int(64));
-		let opt = self.b.ins().iadd_imm(range, 8);
+		let opt = self.b.ins().iadd_imm_s(range, 8);
 		let step = self.ld_typ(range, 24, &Typ::Int(64));
 		let opt_typ = self.types.core_enum(role::OPTION, &[Typ::Int(64)]);
 		let tag = self.enum_tag(&opt_typ, opt);
-		let open = self.b.ins().icmp_imm(IntCC::Equal, tag, 0);
+		let open = self.b.ins().icmp_imm_s(IntCC::Equal, tag, 0);
 		let end = self.opt_payload(opt, &opt_typ, &Typ::Int(64), 8);
 		(start, end, step, open)
 	}
@@ -967,13 +967,13 @@ impl<'a, M: Module> Translator<'a, M> {
 		let (range, rt) = self.range_value(start.unwrap_or(&zero), end, inclusive, span)?;
 		let sv = self.intcast(sv, types::I64, matches!(st, Typ::Int(_) | Typ::ISize));
 		let (hit, _) = self.emit_contains(range, &rt, (sv, Typ::Int(64)), span)?;
-		let hit = self.b.ins().icmp_imm(IntCC::NotEqual, hit, 0);
+		let hit = self.b.ins().icmp_imm_s(IntCC::NotEqual, hit, 0);
 		if !matches!(st, Typ::UInt(64) | Typ::USize) {
 			return Ok(hit);
 		}
 
 		// bounds are i64, so anything past i64::MAX only works in an open-ended range
-		let past_max = self.b.ins().icmp_imm(IntCC::SignedLessThan, sv, 0);
+		let past_max = self.b.ins().icmp_imm_s(IntCC::SignedLessThan, sv, 0);
 		let open_end = self.b.ins().iconst(types::I8, end.is_none() as i64);
 		Ok(self.b.ins().select(past_max, open_end, hit))
 	}
@@ -1288,7 +1288,7 @@ impl<'a, M: Module> Translator<'a, M> {
 			let old = self.enum_tag(from, val);
 			let mut tag = self.b.ins().iconst(self.int, map[0].1);
 			for &(s, d) in &map[1..] {
-				let hit = self.b.ins().icmp_imm(IntCC::Equal, old, s);
+				let hit = self.b.ins().icmp_imm_s(IntCC::Equal, old, s);
 				let dv = self.b.ins().iconst(self.int, d);
 				tag = self.b.ins().select(hit, dv, tag);
 			}
@@ -1352,7 +1352,7 @@ impl<'a, M: Module> Translator<'a, M> {
 
 		let (happy, payload, failure) = if from == res {
 			let tag = self.enum_tag(res, val);
-			let happy = self.b.ins().icmp_imm(IntCC::Equal, tag, err.is_none() as i64);
+			let happy = self.b.ins().icmp_imm_s(IntCC::Equal, tag, err.is_none() as i64);
 			// own a moved binding's box so its payload can move out
 			if self.is_affine(&ok) && !self.temps.contains_key(&val) {
 				self.temp(val, res);

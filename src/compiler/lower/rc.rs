@@ -77,7 +77,7 @@ impl<'a, M: Module> Translator<'a, M> {
 				if self.slot_owns(elem) {
 					let (data, len, stride) = (self.array_data(val), self.array_len(val), self.elem_stride(elem));
 					self.repeat(len, |s, i| {
-						let off = s.b.ins().imul_imm(i, stride);
+						let off = s.b.ins().imul_imm_s(i, stride);
 						let addr = s.b.ins().iadd(data, off);
 						let ev = s.load_elem(addr, 0, elem);
 						let ev = s.unshare(ev, elem);
@@ -313,10 +313,10 @@ impl<'a, M: Module> Translator<'a, M> {
 			return;
 		}
 		let stride = self.elem_stride(elem);
-		let (data, off) = (self.array_data(header), self.b.ins().imul_imm(lo, stride));
+		let (data, off) = (self.array_data(header), self.b.ins().imul_imm_s(lo, stride));
 		let base = self.b.ins().iadd(data, off);
 		self.repeat(n, |s, i| {
-			let off = s.b.ins().imul_imm(i, stride);
+			let off = s.b.ins().imul_imm_s(i, stride);
 			let addr = s.b.ins().iadd(base, off);
 			let ev = s.load_elem(addr, 0, elem);
 			if retain {
@@ -533,7 +533,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		let words = head.len() as i64 + 1;
 		let rc = self.b.ins().iconst(self.int, runtime::IMMORTAL);
 		let base = self.frame_slots(&[head, &[rc], vals].concat());
-		self.b.ins().iadd_imm(base, words * 8)
+		self.b.ins().iadd_imm_s(base, words * 8)
 	}
 
 	// A fresh rc'd block of `bytes`.
@@ -542,7 +542,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		let base = self.call_alloc_bytes(bytes + words * 8);
 		let one = self.b.ins().iconst(self.int, 1);
 		self.store_slots(base, &[head, &[one]].concat());
-		self.b.ins().iadd_imm(base, words * 8)
+		self.b.ins().iadd_imm_s(base, words * 8)
 	}
 
 	// Declare a named binding that owns its value.
@@ -659,7 +659,7 @@ impl<'a, M: Module> Translator<'a, M> {
 				return fail(msg, d.body.1, "this fn cannot fail");
 			};
 			let tag = self.enum_tag(typ, *val);
-			let is_happy = self.b.ins().icmp_imm(IntCC::Equal, tag, err.is_none() as i64);
+			let is_happy = self.b.ins().icmp_imm_s(IntCC::Equal, tag, err.is_none() as i64);
 			let (run, after) = (self.b.create_block(), self.b.create_block());
 			match d.when {
 				When::Ok => self.b.ins().brif(is_happy, run, &[], after, &[]),

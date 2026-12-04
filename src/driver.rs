@@ -38,7 +38,7 @@ pub struct DebugOpts {
 	pub test: bool,
 }
 
-fn load<M: cranelift_module::Module>(
+fn load<M: cranelift::module::Module>(
 	compiler: &mut Compiler<M>,
 	entry: Entry,
 	root: &Path,

@@ -205,7 +205,7 @@ impl<'a, M: Module> Translator<'a, M> {
 						return fail(format!("`{st}` is checked by its variants"), expr.1, "ex: `.some`");
 					}
 					let tag = self.enum_tag(&st, sv);
-					let hit = self.b.ins().icmp_imm(cc, tag, disc);
+					let hit = self.b.ins().icmp_imm_s(cc, tag, disc);
 					return Ok((self.b.ins().uextend(self.int, hit), Typ::Bool));
 				}
 				let tn = match &vt {
@@ -284,7 +284,7 @@ impl<'a, M: Module> Translator<'a, M> {
 			Expr::Not(e) => {
 				let (v, typ) = self.expr(e)?;
 				let out = match self.own_field(&typ, role::NOT.path()) {
-					t if *t == Typ::Bool => self.b.ins().bxor_imm(v, 1),
+					t if *t == Typ::Bool => self.b.ins().bxor_imm_s(v, 1),
 					t @ (Typ::Int(_) | Typ::UInt(_) | Typ::ISize | Typ::USize) => {
 						let v = self.b.ins().bnot(v);
 						self.narrow(v, t)

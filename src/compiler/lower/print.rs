@@ -54,7 +54,7 @@ impl<'a, M: Module> Translator<'a, M> {
 	pub(super) fn select_by_disc(&mut self, tag: Value, mut out: Value, strs: &[(i64, String)]) -> Value {
 		for (disc, s) in strs {
 			let s = self.str_const(s);
-			let hit = self.b.ins().icmp_imm(IntCC::Equal, tag, *disc);
+			let hit = self.b.ins().icmp_imm_s(IntCC::Equal, tag, *disc);
 			out = self.b.ins().select(hit, s, out);
 		}
 		out
@@ -257,19 +257,8 @@ impl<'a, M: Module> Translator<'a, M> {
 				};
 				// floats print at their own width, so f16/f32 travel unpromoted
 				let (bits, float_width) = match typ {
-					Typ::Float(16) => {
-						let i16v = self.b.ins().bitcast(types::I16, MemFlags::new(), val);
-						(self.b.ins().uextend(self.int, i16v), 16)
-					}
-					Typ::Float(32) => {
-						let i32v = self.b.ins().bitcast(types::I32, MemFlags::new(), val);
-						(self.b.ins().uextend(self.int, i32v), 32)
-					}
-					Typ::Float(64) => (self.scalar_bits(val, typ), 64),
-					Typ::Float(128) => {
-						panic!("f128 printing not yet supported by the JIT backend")
-					}
-					Typ::Float(w) => panic!("unsupported float width f{w}"),
+					Typ::Float(128) => panic!("f128 printing not yet supported by the JIT backend"),
+					Typ::Float(width) => (self.map_bits(val), *width),
 					_ => (self.scalar_bits(val, typ), 0),
 				};
 				self.emit_frag(tag, bits, float_width, quote, sink);

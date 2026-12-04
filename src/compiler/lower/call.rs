@@ -931,7 +931,7 @@ impl<'a, M: Module> Translator<'a, M> {
 			return Ok(root);
 		};
 		let slot = self.ld_word(root, layout.fields[first].off);
-		let unset = self.b.ins().icmp_imm(IntCC::Equal, slot, 0);
+		let unset = self.b.ins().icmp_imm_s(IntCC::Equal, slot, 0);
 		self.when(unset, |s| {
 			// defaults live as long as the thread
 			let sys = s.ld_word(root, 0);
@@ -1086,7 +1086,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		let (payload, flag, none) = (self.frame_slots(&rets[..words]), rets[words], self.pack_none(&pack));
 		let happy = match self.trailing(&pack) {
 			Some((_, Typ::Bool)) => flag,
-			_ => self.b.ins().icmp_imm(IntCC::Equal, flag, none),
+			_ => self.b.ins().icmp_imm_s(IntCC::Equal, flag, none),
 		};
 		let null = self.b.ins().iconst(self.int, 0);
 		vec![self.b.ins().select(happy, payload, null), flag]
@@ -1115,13 +1115,13 @@ impl<'a, M: Module> Translator<'a, M> {
 			many => self.heap_slots(many),
 		};
 		// a set flag is tag 1, `some` or `err`
-		let set = self.b.ins().icmp_imm(IntCC::NotEqual, flag, none);
+		let set = self.b.ins().icmp_imm_s(IntCC::NotEqual, flag, none);
 		let tag = self.b.ins().uextend(self.int, set);
 		self.st(out, 0, tag);
 		self.st(out, 8, payload);
 		let failed = match err {
 			Some(_) => set,
-			None => self.b.ins().icmp_imm(IntCC::Equal, flag, 0),
+			None => self.b.ins().icmp_imm_s(IntCC::Equal, flag, 0),
 		};
 		self.when(failed, |s| {
 			// an unset struct payload is null
@@ -1159,7 +1159,7 @@ impl<'a, M: Module> Translator<'a, M> {
 	pub(super) fn map_bits(&mut self, val: Value) -> Value {
 		let cl = self.b.func.dfg.value_type(val);
 		let iv = if cl.is_float() {
-			self.b.ins().bitcast(cl_int_for_width(cl.bits() as u16), MemFlags::new(), val)
+			self.b.ins().bitcast(cl.as_int(), MemFlagsData::new(), val)
 		} else {
 			val
 		};
@@ -1174,12 +1174,12 @@ impl<'a, M: Module> Translator<'a, M> {
 	pub(super) fn unmap_bits(&mut self, val: Value, typ: &Typ) -> Value {
 		let cl = cl_type(typ, self.int);
 		let iv = if cl.bits() < 64 {
-			self.b.ins().ireduce(cl_int_for_width(cl.bits() as u16), val)
+			self.b.ins().ireduce(cl.as_int(), val)
 		} else {
 			val
 		};
 		if cl.is_float() {
-			self.b.ins().bitcast(cl, MemFlags::new(), iv)
+			self.b.ins().bitcast(cl, MemFlagsData::new(), iv)
 		} else {
 			iv
 		}

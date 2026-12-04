@@ -162,12 +162,12 @@ pub(super) fn ctx_mark(anns: &[String]) -> Option<&str> {
 impl<M: Module> Translator<'_, M> {
 	// A pointer-sized slot at a byte offset.
 	pub(super) fn ld_word(&mut self, base: Value, off: i32) -> Value {
-		self.b.ins().load(self.int, MemFlags::new(), base, off)
+		self.b.ins().load(self.int, MemFlagsData::new(), base, off)
 	}
 
 	// A slot holding a given type.
 	pub(super) fn ld_typ(&mut self, base: Value, off: i32, typ: &Typ) -> Value {
-		self.b.ins().load(cl_type(typ, self.int), MemFlags::new(), base, off)
+		self.b.ins().load(cl_type(typ, self.int), MemFlagsData::new(), base, off)
 	}
 
 	// cranelift has no 128-bit immediates
@@ -181,14 +181,14 @@ impl<M: Module> Translator<'_, M> {
 	}
 
 	pub(super) fn st(&mut self, base: Value, off: i32, val: Value) {
-		self.b.ins().store(MemFlags::new(), val, base, off);
+		self.b.ins().store(MemFlagsData::new(), val, base, off);
 	}
 
 	// A field, an inline Option as a pointer into its owner.
 	pub(super) fn ld_field(&mut self, base: Value, field: &Field) -> Value {
 		match field.words {
 			1 => self.ld_typ(base, field.off, &field.typ),
-			_ => self.b.ins().iadd_imm(base, field.off as i64),
+			_ => self.b.ins().iadd_imm_s(base, field.off as i64),
 		}
 	}
 
@@ -260,7 +260,7 @@ impl<M: Module> Translator<'_, M> {
 
 	// Run `body` when `tag` is `disc`, then jump to `done`.
 	pub(super) fn on_variant(&mut self, tag: Value, disc: i64, done: Block, body: impl FnOnce(&mut Self)) {
-		let is = self.b.ins().icmp_imm(IntCC::Equal, tag, disc);
+		let is = self.b.ins().icmp_imm_s(IntCC::Equal, tag, disc);
 		let (hit, next) = self.fork(is);
 		self.b.switch_to_block(hit);
 		body(self);
@@ -276,9 +276,9 @@ impl<M: Module> Translator<'_, M> {
 			Typ::UInt(_) | Typ::USize => self.intcast(val, self.int, false),
 			Typ::Float(16 | 32) => {
 				let f64v = self.numcast(val, typ, &Typ::Float(64));
-				self.b.ins().bitcast(self.int, MemFlags::new(), f64v)
+				self.b.ins().bitcast(self.int, MemFlagsData::new(), f64v)
 			}
-			Typ::Float(_) => self.b.ins().bitcast(self.int, MemFlags::new(), val),
+			Typ::Float(_) => self.b.ins().bitcast(self.int, MemFlagsData::new(), val),
 			_ => val,
 		}
 	}

@@ -8,10 +8,10 @@ use std::time::{Duration, Instant};
 
 use cranelift::codegen;
 use cranelift::codegen::isa::TargetIsa;
+use cranelift::jit::{JITBuilder, JITModule};
+use cranelift::module::{DataDescription, DataId, FuncId, FuncOrDataId, Linkage, Module, ModuleReloc};
+use cranelift::object::{ObjectBuilder, ObjectModule, object::SymbolScope};
 use cranelift::prelude::*;
-use cranelift_jit::{JITBuilder, JITModule};
-use cranelift_module::{DataDescription, DataId, FuncId, FuncOrDataId, Linkage, Module, ModuleReloc};
-use cranelift_object::{ObjectBuilder, ObjectModule, object::SymbolScope};
 use target_lexicon::{BinaryFormat, Triple};
 
 use crate::ast::{
@@ -783,7 +783,7 @@ fn isa(pic: bool, target: Option<Triple>) -> Result<Arc<dyn TargetIsa>, String> 
 	flag_builder.set("opt_level", "speed").unwrap();
 	let builder = match target {
 		Some(triple) => codegen::isa::lookup(triple).map_err(|e| e.to_string())?,
-		None => cranelift_native::builder()?,
+		None => cranelift::native::builder()?,
 	};
 	builder.finish(settings::Flags::new(flag_builder)).map_err(|e| e.to_string())
 }
@@ -791,7 +791,7 @@ fn isa(pic: bool, target: Option<Triple>) -> Result<Arc<dyn TargetIsa>, String> 
 impl Default for Compiler<JITModule> {
 	fn default() -> Self {
 		let isa = isa(false, None).unwrap_or_else(|e| panic!("unsupported host: {e}"));
-		let mut builder = JITBuilder::with_isa(isa, cranelift_module::default_libcall_names());
+		let mut builder = JITBuilder::with_isa(isa, cranelift::module::default_libcall_names());
 		builder.symbol(expand::RT_QUOTE, expand::rt_quote as *const u8);
 		builder.symbol(expand::RT_AST_LIT, expand::rt_ast_lit as *const u8);
 		builder.symbol(expand::RT_AST_METHOD, expand::rt_ast_method as *const u8);
@@ -808,7 +808,7 @@ impl Default for Compiler<JITModule> {
 
 impl Compiler<ObjectModule> {
 	pub fn object(name: &str, lib: bool, target: Option<Triple>) -> Result<Self, String> {
-		let builder = ObjectBuilder::new(isa(true, target)?, name, cranelift_module::default_libcall_names()).unwrap();
+		let builder = ObjectBuilder::new(isa(true, target)?, name, cranelift::module::default_libcall_names()).unwrap();
 		let mut compiler = Self::new(ObjectModule::new(builder));
 		compiler.lib = lib;
 		compiler.aot = true;
@@ -871,7 +871,7 @@ impl Compiler<ObjectModule> {
 			vec![b.ins().iconst(types::I32, 0)]
 		};
 		b.ins().return_(&ret);
-		b.finalize();
+		b.finalize(self.module.target_config());
 		let (name, linkage) = match self.lib {
 			true => ("oi_init", Linkage::Local),
 			false => ("main", Linkage::Export),
@@ -880,14 +880,13 @@ impl Compiler<ObjectModule> {
 		self.define_function(id);
 		if self.lib {
 			// seed statics because libs don't have a `main` fn entrypoint
-			let (seg, sec, flags) = match self.module.isa().triple().binary_format {
-				BinaryFormat::Macho => ("__DATA", "__mod_init_func", 0x9),
-				BinaryFormat::Coff => ("", ".CRT$XCU", 0),
-				_ => ("", ".init_array", 0),
-			};
 			let mut desc = DataDescription::new();
 			desc.set_align(8);
-			desc.set_segment_section(seg, sec, flags);
+			desc.set_custom_section(match self.module.isa().triple().binary_format {
+				BinaryFormat::Macho => "__DATA,__mod_init_func,mod_init_funcs",
+				BinaryFormat::Coff => ".CRT$XCU",
+				_ => ".init_array",
+			});
 			desc.define(vec![0; 8].into_boxed_slice());
 			let f = self.module.declare_func_in_data(id, &mut desc);
 			desc.write_function_addr(0, f);
@@ -1964,12 +1963,12 @@ impl<M: Module> Compiler<M> {
 				let (mut trans, block) = self.translator(&def, &funcs, base);
 				let mut val = trans.b.block_params(block)[0];
 				if cell {
-					val = trans.b.ins().load(cl_type(&styp, trans.int), MemFlags::new(), val, 0);
+					val = trans.b.ins().load(cl_type(&styp, trans.int), MemFlagsData::new(), val, 0);
 				}
 
 				let s = trans.derived_str(val, &styp, false);
 				trans.emit_return(s, Typ::Str, Span::default())?;
-				trans.b.finalize();
+				trans.b.finalize(trans.module.target_config());
 				render.insert(name.clone(), self.finish_fn(&oi_symbol(&format!("{name}#str"))));
 			}
 
@@ -2182,7 +2181,7 @@ impl<M: Module> Compiler<M> {
 			trans.emit_fail(val, &typ);
 		}
 		trans.b.ins().return_(&[]);
-		trans.b.finalize();
+		trans.b.finalize(trans.module.target_config());
 	}
 
 	// Queued printer bodies, and whatever they queued in turn.
@@ -2200,7 +2199,7 @@ impl<M: Module> Compiler<M> {
 			}
 
 			trans.b.ins().return_(&[]);
-			trans.b.finalize();
+			trans.b.finalize(trans.module.target_config());
 			self.finish_fn(&sym);
 		}
 
@@ -2223,7 +2222,7 @@ impl<M: Module> Compiler<M> {
 			let val = trans.b.block_params(block)[0];
 			trans.emit_variant(&typ, val, quote, sink);
 			trans.b.ins().return_(&[]);
-			trans.b.finalize();
+			trans.b.finalize(trans.module.target_config());
 
 			if self.dispatch(&sym, &typ) {
 				self.out.anys.push((sym, typ, quote, sink));
@@ -2248,7 +2247,7 @@ impl<M: Module> Compiler<M> {
 			let [a, b]: [Value; 2] = trans.b.block_params(block).try_into().unwrap();
 			let eq = trans.emit_eq_body(a, b, &typ);
 			trans.b.ins().return_(&[eq]);
-			trans.b.finalize();
+			trans.b.finalize(trans.module.target_config());
 
 			self.dispatch(&sym, &typ);
 		}
@@ -2282,12 +2281,12 @@ impl<M: Module> Compiler<M> {
 
 		let args = b.block_params(block).to_vec();
 		let addr = b.ins().iconst(ptr, cell);
-		let callee = b.ins().load(ptr, MemFlags::trusted(), addr, 0);
+		let callee = b.ins().load(ptr, MemFlagsData::trusted(), addr, 0);
 		let sig = b.import_signature(sig);
 		let call = b.ins().call_indirect(sig, callee, &args);
 		let rets = b.inst_results(call).to_vec();
 		b.ins().return_(&rets);
-		b.finalize();
+		b.finalize(self.module.target_config());
 		self.finish_fn(sym);
 
 		true
@@ -2355,31 +2354,21 @@ impl<M: Module> Compiler<M> {
 		if self.emit_clif {
 			eprintln!("{}", self.ctx.func.display());
 		}
-		match &mut self.cache {
-			None => {
-				if let Err(e) = self.module.define_function(id, &mut self.ctx) {
-					self.die(e);
+		let defined = match &mut self.cache {
+			None => self.module.define_function(id, &mut self.ctx),
+			Some(store) => match self.ctx.compile_with_cache(self.module.isa(), store, &mut Default::default()) {
+				Err(e) => Err(e.into()),
+				Ok(_) => {
+					let code = self.ctx.compiled_code().expect("just compiled");
+					let relocs = code.buffer.relocs().iter();
+					let relocs: Vec<_> = relocs.map(|r| ModuleReloc::from_mach_reloc(r, &self.ctx.func, id)).collect();
+					let (align, bytes) = (code.buffer.min_alignment as u64, code.code_buffer());
+					self.module.define_function_bytes(id, align, bytes, &relocs)
 				}
-			}
-			Some(store) => {
-				if let Err(e) = self.ctx.compile_with_cache(self.module.isa(), store, &mut Default::default()) {
-					let msg = format!("{e:?}");
-					self.die(msg);
-				}
-				let code = self.ctx.compiled_code().expect("just compiled");
-				let relocs: Vec<_> = code
-					.buffer
-					.relocs()
-					.iter()
-					.map(|r| ModuleReloc::from_mach_reloc(r, &self.ctx.func, id))
-					.collect();
-				let defined =
-					self.module
-						.define_function_bytes(id, code.buffer.alignment as u64, code.code_buffer(), &relocs);
-				if let Err(e) = defined {
-					self.die(e);
-				}
-			}
+			},
+		};
+		if let Err(e) = defined {
+			self.die(e);
 		}
 		self.module.clear_context(&mut self.ctx);
 	}
@@ -2395,12 +2384,12 @@ impl<M: Module> Compiler<M> {
 		b.switch_to_block(block);
 		b.seal_block(block);
 		let mut args = b.block_params(block).to_vec();
-		args[0] = b.ins().load(recv, MemFlags::new(), args[0], 0);
+		args[0] = b.ins().load(recv, MemFlagsData::new(), args[0], 0);
 		let callee = self.module.declare_func_in_func(target, b.func);
 		let call = b.ins().call(callee, &args);
 		let rets = b.inst_results(call).to_vec();
 		b.ins().return_(&rets);
-		b.finalize();
+		b.finalize(self.module.target_config());
 		self.finish_fn(&oi_symbol(&format!("{name}#cell")))
 	}
 
@@ -2422,7 +2411,7 @@ impl<M: Module> Compiler<M> {
 		};
 		trans.b.func.signature.returns = rets.iter().map(|&v| AbiParam::new(trans.b.func.dfg.value_type(v))).collect();
 		trans.b.ins().return_(&rets);
-		trans.b.finalize();
+		trans.b.finalize(trans.module.target_config());
 		self.finish_fn(&oi_symbol(&format!("{name}#rebox")))
 	}
 
@@ -2585,7 +2574,7 @@ impl<M: Module> Compiler<M> {
 			let (env, mut off) = (param_vals[def.params.len() + def.ctx.is_some() as usize], 8);
 			for (name, typ, boxed) in def.captures {
 				let cl = if *boxed { trans.int } else { cl_type(typ, trans.int) };
-				let val = trans.b.ins().load(cl, MemFlags::new(), env, off);
+				let val = trans.b.ins().load(cl, MemFlagsData::new(), env, off);
 				off += cl.bytes().max(8) as i32;
 
 				let var = trans.b.declare_var(cl);
@@ -2623,7 +2612,7 @@ impl<M: Module> Compiler<M> {
 			let msg = "a `@ctx(none)` fn has no `ctx`";
 			return fail(msg, span, "but its body allocates or calls a fn that takes one");
 		}
-		trans.b.finalize();
+		trans.b.finalize(trans.module.target_config());
 
 		Ok(trans.ret.map_or(Typ::unit(), |(t, _)| trans.types.pack_ret(&t).unwrap_or(t)))
 	}

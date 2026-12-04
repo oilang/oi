@@ -156,7 +156,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		let elem = self.types.resolve(te, *te_span)?;
 		let n = self.int_value(count, "length")?;
 		let stride = self.elem_stride(&elem);
-		let bytes = self.b.ins().imul_imm(n, stride);
+		let bytes = self.b.ins().imul_imm_s(n, stride);
 		let data = self.rt_call("ptr_buffer", &[ptr, bytes]).unwrap();
 		let typ = Typ::Array(Box::new(elem));
 		Ok((self.make_array(data, n, &typ), typ))
@@ -306,13 +306,13 @@ impl<'a, M: Module> Translator<'a, M> {
 		let (len, cap, stride) = (self.array_len(header), self.ld_word(header, 16), self.elem_stride(elem));
 		let full = self.b.ins().icmp(IntCC::Equal, len, cap);
 		self.when(full, |s| {
-			let (min_cap, size) = (s.b.ins().iadd_imm(len, 1), s.b.ins().iconst(s.int, stride));
+			let (min_cap, size) = (s.b.ins().iadd_imm_s(len, 1), s.b.ins().iconst(s.int, stride));
 			s.rt_call("array_reserve", &[header, min_cap, size]);
 		});
 		let (data, len) = (self.array_data(header), self.array_len(header));
 		let addr = self.nth_addr(data, len, elem);
 		self.store_elem(addr, 0, elem, val);
-		let new_len = self.b.ins().iadd_imm(len, 1);
+		let new_len = self.b.ins().iadd_imm_s(len, 1);
 		self.st(header, 8, new_len);
 	}
 
@@ -357,7 +357,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		let hi = match end {
 			Some(e) => {
 				let v = self.bound_from_end(e, "slice end", len)?;
-				self.b.ins().iadd_imm(v, inclusive as i64)
+				self.b.ins().iadd_imm_s(v, inclusive as i64)
 			}
 			None => len,
 		};
@@ -368,7 +368,7 @@ impl<'a, M: Module> Translator<'a, M> {
 	fn bound_from_end(&mut self, bound: &Spanned<Expr>, what: &str, len: Value) -> Result<Value, Diagnostic> {
 		let v = self.int_value(bound, what)?;
 		let wrapped = self.b.ins().iadd(v, len);
-		let neg = self.b.ins().icmp_imm(IntCC::SignedLessThan, v, 0);
+		let neg = self.b.ins().icmp_imm_s(IntCC::SignedLessThan, v, 0);
 		Ok(self.b.ins().select(neg, wrapped, v))
 	}
 
@@ -410,7 +410,7 @@ impl<'a, M: Module> Translator<'a, M> {
 			return fail(format!("cannot slice {typ}"), span, "not an array");
 		}
 		let (lo, end, step, open) = self.range_parts(range);
-		let strided = self.b.ins().icmp_imm(IntCC::NotEqual, step, 1);
+		let strided = self.b.ins().icmp_imm_s(IntCC::NotEqual, step, 1);
 		self.trap_if(strided, "strided views aren't supported yet", span)?;
 		let lo = self.intcast(lo, self.int, true);
 		let end = self.intcast(end, self.int, true);
@@ -467,7 +467,7 @@ impl<'a, M: Module> Translator<'a, M> {
 
 		self.b.switch_to_block(ok_block);
 		let stride = self.elem_stride(array_elem(typ));
-		let off = self.b.ins().imul_imm(idx, stride);
+		let off = self.b.ins().imul_imm_s(idx, stride);
 		self.b.ins().iadd(data, off)
 	}
 
@@ -543,7 +543,7 @@ impl<'a, M: Module> Translator<'a, M> {
 
 		self.b.switch_to_block(body);
 		f(self, iv);
-		let next = self.b.ins().iadd_imm(iv, 1);
+		let next = self.b.ins().iadd_imm_s(iv, 1);
 		self.b.def_var(i, next);
 		self.b.ins().jump(head, &[]);
 		self.b.seal_block(head);
@@ -554,7 +554,7 @@ impl<'a, M: Module> Translator<'a, M> {
 	// Address of the nth element of a raw data pointer.
 	pub(super) fn nth_addr(&mut self, data: Value, idx: Value, elem: &Typ) -> Value {
 		let stride = self.elem_stride(elem);
-		let off = self.b.ins().imul_imm(idx, stride);
+		let off = self.b.ins().imul_imm_s(idx, stride);
 		self.b.ins().iadd(data, off)
 	}
 
