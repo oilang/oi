@@ -158,6 +158,16 @@ impl Scope {
 		}
 	}
 
+	// Land a main bind as a const.
+	pub(crate) fn land_const(&self, bind: &Expr, consts: &mut HashMap<String, Spanned<Expr>>) {
+		if let Expr::Bind { mutable: false, typ: None, name, value } = bind
+			&& let Some(v) = value.as_deref()
+			&& let Some(c) = Loader::const_value(v, consts, self).or(matches!(v.0, Expr::Comp(_)).then(|| v.clone()))
+		{
+			consts.insert(name.clone(), c);
+		}
+	}
+
 	// Resolve a bare trait name, leaving qualified names and the built-in hooks alone.
 	pub(crate) fn qualify_trait(&self, name: &str) -> String {
 		if name.contains("::") || is_hook_trait(name) {
@@ -620,9 +630,8 @@ impl Loader {
 	}
 
 	// Fold a const initializer to a literal, qualifying any type name it carries.
-	fn const_value(&self, v: &Spanned<Expr>, scope: &Scope) -> Option<Spanned<Expr>> {
-		let mut e =
-			fold_const(&v.0, &self.program.consts, scope).or_else(|| is_const_value(&v.0).then(|| v.0.clone()))?;
+	fn const_value(v: &Spanned<Expr>, consts: &HashMap<String, Spanned<Expr>>, scope: &Scope) -> Option<Spanned<Expr>> {
+		let mut e = fold_const(&v.0, consts, scope).or_else(|| is_const_value(&v.0).then(|| v.0.clone()))?;
 		match &mut e {
 			Expr::StructLit { name, .. } if !name.is_empty() && name != "Self" => *name = scope.qualify_name(name),
 			Expr::Field { tuple, .. } => {
@@ -645,7 +654,7 @@ impl Loader {
 		let mut aliases = vec![];
 		for (n, t, v) in fills.iter().filter_map(|f| const_fill(&f.0)) {
 			let key = format!("{typ}::{n}");
-			if let Some(mut lit) = self.const_value(v, scope) {
+			if let Some(mut lit) = Self::const_value(v, &self.program.consts, scope) {
 				if let Expr::StructLit { name, .. } = &mut lit.0
 					&& name == "Self"
 				{
@@ -887,7 +896,7 @@ impl Loader {
 						Expr::TraitDef(TraitDef { fields, .. }) => {
 							for f in fields {
 								if let TypeExpr::Infer(v) = &f.typ
-									&& self.const_value(v, &m.scope).is_none()
+									&& Self::const_value(v, &self.program.consts, &m.scope).is_none()
 									&& TypeExpr::from_expr(&v.0).is_some()
 								{
 									f.typ = TypeExpr::Name("type".into());
@@ -903,7 +912,7 @@ impl Loader {
 				}
 				Expr::Bind { mutable, name, typ, value } if !main || matches!(value, Some((Expr::Foreign, _))) => {
 					if let Some(v) = value.as_deref_mut()
-						&& let Some(c) = self.const_value(v, &m.scope)
+						&& let Some(c) = Self::const_value(v, &self.program.consts, &m.scope)
 					{
 						*v = c;
 					}
@@ -944,18 +953,7 @@ impl Loader {
 						return Err(err(msg, span, label));
 					}
 				}
-				Expr::Bind {
-					mutable: false,
-					name,
-					typ: None,
-					value: Some(v),
-				} => {
-					if let Some(c) = self.const_value(v, &m.scope) {
-						self.program.consts.insert(name.clone(), c);
-					} else if let Expr::Comp(_) = v.0 {
-						self.program.consts.insert(name.clone(), (**v).clone());
-					}
-				}
+				bind @ Expr::Bind { .. } => m.scope.land_const(bind, &mut self.program.consts),
 				Expr::Claim(Claim { typ, type_params, fills, .. }) => {
 					// `u64` is keyed as `uint`
 					if let Some(Ok(sized)) = sized(typ, span) {

@@ -1085,7 +1085,6 @@ impl<M: Module> Compiler<M> {
 		}
 		self.world.core_origin = program.core_origin.clone();
 		self.world.reexports = program.reexports.clone();
-		self.consts = program.consts.clone();
 		self.world.map = program.map.clone();
 		let scopes: HashMap<&str, &Scope> = program.modules.iter().map(|m| (m.name.as_str(), &m.scope)).collect();
 		let defs: HashMap<&str, &Scope> = program.items().filter_map(|(s, i)| Some((i.0.def_name()?, s))).collect();
@@ -1103,6 +1102,7 @@ impl<M: Module> Compiler<M> {
 		// expand user macros to AST
 		let t = Instant::now();
 		let (mut program, mut stage0) = expand(program)?;
+		self.consts = program.consts.clone();
 		self.timings.push(("expand", t.elapsed()));
 		for m in &mut program.modules {
 			for item in &mut m.items {

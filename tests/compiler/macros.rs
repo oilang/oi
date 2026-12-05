@@ -1246,3 +1246,9 @@ fn use_lands_from_a_top_level_call() {
 	let imports = "imports! :: fn() Ast { `use math\nup :: fn() float { math.ceil(0.5) }` }";
 	check([imports, "imports!()", "print(up() + math.floor(1.5))"], "2.0");
 }
+
+#[test]
+fn const_lands_from_a_top_level_call() {
+	let consts = "consts! :: fn(v: Ast) Ast { `n :: 5\nm :: %v\ntwice :: fn() int { n * 2 }` }";
+	check([consts, "consts!(7)", "main :: fn() { print(m + twice()) }"], "17");
+}

@@ -674,6 +674,7 @@ pub fn expand(mut out: Program) -> Result<(Program, Option<Compiler>), Diagnosti
 				}
 
 				let call = m.name != "main" && matches!(item.0, Expr::MacroCall { .. });
+				let main_call = m.name == "main" && matches!(item.0, Expr::MacroCall { .. });
 				let mut expanded = vec![item];
 				ex.expand(List(&mut expanded), &m.scope, 0)?;
 
@@ -689,6 +690,23 @@ pub fn expand(mut out: Program) -> Result<(Program, Option<Compiler>), Diagnosti
 				// the loader keyed claims before expansion
 				for it in expanded.iter_mut().filter(|_| call) {
 					m.scope.key_claim(it);
+				}
+
+				// shed hygiene from top-level binds
+				let shed: HashSet<_> = (expanded.iter().filter(|_| main_call))
+					.filter_map(|(e, _)| match e {
+						Expr::Bind { mutable: false, name, .. } if name.contains('#') => Some(name.clone()),
+						_ => None,
+					})
+					.collect();
+				for (e, _) in expanded.iter_mut().filter(|_| main_call) {
+					e.walk(&mut |x| match x {
+						Expr::Ident(n) | Expr::Bind { name: n, .. } if shed.contains(n) => {
+							n.truncate(n.find('#').unwrap())
+						}
+						_ => {}
+					});
+					m.scope.land_const(e, &mut out.consts);
 				}
 
 				m.items.append(&mut expanded);
