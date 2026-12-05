@@ -81,6 +81,19 @@ fn runes() {
 }
 
 #[test]
+fn rune_ops() {
+	let src = oi! {
+		n := 2
+		d: int = '7' - '0'
+		s := "ab"
+		s += 'c'
+		print('a' + 2 == 'c', 'c' - n, d, 'A' | 0x20, s + 'd', 'x' + s, 'o' + 'i', "ab" * 3, '-' * n)
+	};
+	check(src, "true a 7 a abcd xabc oi ababab --");
+	fail("'a' / 2", "cannot apply `/` to rune");
+}
+
+#[test]
 fn string_iterates_by_rune() {
 	check(
 		indoc! {r#"

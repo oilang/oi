@@ -96,3 +96,12 @@ test! "ordering" {
 	assert! "B" < "a" && "ab" > "a" && "a" <= "a" && !("a" < "")
 	assert! lowest("b", "a") == "a"
 }
+
+test! "rune predicates" {
+	assert! '7'.is_digit() && !'x'.is_digit()
+	assert! 'q'.is_alpha() && 'Q'.is_alpha() && !'7'.is_alpha()
+	assert! 'Q'.is_upper() && !'q'.is_upper()
+	assert! '\t'.is_space() && !'x'.is_space() && !'\u{120}'.is_space()
+	assert! '7'.digit() == 7
+	assert! 'x'.digit() == none
+}

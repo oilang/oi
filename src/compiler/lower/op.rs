@@ -498,8 +498,11 @@ impl<'a, M: Module> Translator<'a, M> {
 			let int = [l, r]
 				.iter()
 				.any(|e| matches!(&e.0, Expr::Int(_) | Expr::Negative((Expr::Int(_), _))));
-			if int && let Some(t) = s.int_operand(lt, method) {
+			if int && let Some(t) = (*lt == Typ::Rune).then_some(Typ::Int(64)).or_else(|| s.int_operand(lt, method)) {
 				return t;
+			}
+			if let Expr::Rune(_) = l.0 {
+				return Typ::Rune;
 			}
 
 			let sig = (lt.nominal())
@@ -572,10 +575,18 @@ impl<'a, M: Module> Translator<'a, M> {
 		}
 
 		// string concatenation
-		if let (BinOp::Add, Typ::Str, Typ::Str) = (op, &lt, &rt) {
+		if let (BinOp::Add, Typ::Str | Typ::Rune, Typ::Str | Typ::Rune) = (op, &lt, &rt) {
+			let [lv, rv] = [(lv, &lt), (rv, &rt)].map(|(val, typ)| match typ {
+				Typ::Rune => self.emit_call(&self.funcs["rune.str"], &[val]).0,
+				_ => val,
+			});
 			let concat = if appending { "str_append" } else { "str_concat" };
 			return Ok((self.rt_call(concat, &[lv, rv]).unwrap(), own.unwrap_or(Typ::Str)));
 		}
+		if let (BinOp::Mul, Typ::Str | Typ::Rune, Typ::Int(64)) = (op, &lt, &rt) {
+			return Ok(self.emit_call(&self.funcs[&format!("{}.repeat", lt.key())], &[lv, rv]));
+		}
+
 		self.arith(op, (lv, lt), (rv, rt), r, span).map(|(v, t)| (v, own.unwrap_or(t)))
 	}
 
@@ -612,9 +623,15 @@ impl<'a, M: Module> Translator<'a, M> {
 			return Ok((ptr, typ));
 		}
 
-		// shift counts take the shifted operand's width
+		// shifts and offsets take the left operand's width
 		let int = |t: &Typ| matches!(t, Typ::Int(_) | Typ::UInt(_) | Typ::ISize | Typ::USize);
-		let (rv, rt) = match matches!(op, BinOp::Shl | BinOp::Shr) && int(&lt) && int(&rt) {
+		let rune = lt == Typ::Rune
+			&& matches!(
+				op,
+				BinOp::Add | BinOp::Sub | BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor
+			);
+		let diff = op == BinOp::Sub && rt == Typ::Rune;
+		let (rv, rt) = match (matches!(op, BinOp::Shl | BinOp::Shr) && int(&lt) || rune) && int(&rt) {
 			true => (self.numcast(rv, &rt, &lt), lt.clone()),
 			false => (rv, rt),
 		};
@@ -628,7 +645,8 @@ impl<'a, M: Module> Translator<'a, M> {
 		}
 		let kind = match (&lt, &rt) {
 			(Typ::Int(lw), Typ::Int(rw)) if lw == rw => NumKind::Int,
-			(Typ::ISize, Typ::ISize) | (Typ::Rune, Typ::Rune) => NumKind::Int,
+			(Typ::ISize, Typ::ISize) => NumKind::Int,
+			(Typ::Rune, Typ::Rune) if rune => NumKind::Int,
 			(Typ::UInt(lw), Typ::UInt(rw)) if lw == rw => NumKind::UInt,
 			(Typ::USize, Typ::USize) => NumKind::UInt,
 			(Typ::Float(lw), Typ::Float(rw)) if lw == rw => NumKind::Float,
@@ -725,7 +743,8 @@ impl<'a, M: Module> Translator<'a, M> {
 			_ => unreachable!("non-arithmetic op in binop"),
 		};
 		let out = self.narrow(out, &lt);
-		Ok((out, lt))
+		let typ = if diff { Typ::Int(64) } else { lt.clone() };
+		Ok((self.numcast(out, &lt, &typ), typ))
 	}
 
 	// Compare lowered operands.

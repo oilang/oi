@@ -396,6 +396,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		if !matches!(target, Int(_) | UInt(_) | ISize | USize | Float(_) | Rune | Str) {
 			return Ok(None);
 		}
+
 		if let Float(w) = target
 			&& !matches!(w, 16 | 32 | 64)
 		{
@@ -405,23 +406,29 @@ impl<'a, M: Module> Translator<'a, M> {
 				"not yet implemented",
 			);
 		}
+
 		let (val, typ) = self.expr(value)?;
 		if matches!(typ, Typ::Any | Typ::Sum(..))
 			&& let Some(out) = self.assert_cast(val, &typ, target, span)?
 		{
 			return Ok(Some(out));
 		}
+
 		let (val, typ) = self.enum_as_backing(val, typ, value.1)?;
-		if *target == Str && !matches!(typ, Str | Array(_)) {
-			return fail(
-				format!("cannot cast {typ} to {target}"),
-				value.1,
-				"`.str()` formats a value",
-			);
+		if *target == Str && typ != Str && !matches!(&typ, Array(e) if **e == UInt(8)) {
+			let Some(sig) = self.pick_from(target, |param| *param == typ, value.1)? else {
+				return fail(
+					format!("cannot cast {typ} to {target}"),
+					value.1,
+					"`.str()` formats a value",
+				);
+			};
+			return Ok(Some((self.emit_call(&sig, &[val]).0, Str)));
 		}
 		if typ == *target {
 			return Ok(Some((val, typ)));
 		}
+
 		let signed = matches!(typ, Int(_) | ISize);
 		let out = match (target, &typ) {
 			(Str, Array(e)) if **e == UInt(8) => self.rt_call("str_from_bytes", &[val]).unwrap(),

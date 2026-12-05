@@ -114,6 +114,12 @@ string :< {
 
 	## Lazy iterator over the lines, without their line endings.
 	lines :: fn(self) LineIter { .{ self, 0 } }
+
+	## Repeat this string n times.
+	repeat :: fn(self; n: int) out: string {
+		loop _ in 0..n do out += self
+		out
+	}
 }
 
 pub LineIter :: struct { text: string, at: int }
@@ -183,6 +189,36 @@ rune :< {
 	str :: fn(self) string {
 		string.(self.bytes())
 	}
+
+	## Repeat this rune n times as a string.
+	repeat :: fn(self; n: int) string { self.str().repeat(n) }
+
+	## Whether this is an ASCII digit.
+	is_digit :: fn(self) bool { self >= '0' && self <= '9' }
+
+	## Whether this is an ASCII letter.
+	is_alpha :: fn(self) bool {
+		self.is_upper() || (self >= 'a' && self <= 'z')
+	}
+
+	## Whether this is an ASCII uppercase letter.
+	is_upper :: fn(self) bool { self >= 'A' && self <= 'Z' }
+
+	## Whether this is ASCII whitespace.
+	is_space :: fn(self) bool { self <= '\u{7f}' && is_space(u8.(self)) }
+
+	## The value of an ASCII digit.
+	digit :: fn(self) ?int {
+		if self.is_digit() do self - '0'
+	}
+}
+
+string : From[rune] < {
+	from :: fn(r: rune) Self do r.str()
+}
+
+string : From[[]rune] < {
+	from :: fn(runes: []rune) Self do runes.join("")
 }
 
 cstr :< {
@@ -241,7 +277,7 @@ string16 :< {
 	}
 
 	pub str :: fn(self) out: string {
-		loop r in self do out += r.str()
+		loop r in self do out += r
 		out
 	}
 }

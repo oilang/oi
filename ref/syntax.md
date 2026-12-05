@@ -1188,7 +1188,16 @@ main :: fn() {
 	assert!(snowman.str() == "\u{2603}")
 	assert!(snowman.bytes() == [u8.(0xe2), u8.(0x98), u8.(0x83)])
 	assert!("h\u{2603}i".runes().len() == 3)
-	assert!("h\u{2603}i".runes().join("") == "h\u{2603}i")
+	assert!(string.("h\u{2603}i".runes()) == "h\u{2603}i")
+
+	# offsetting a rune gives a rune, the distance between two is an int
+	assert!('a' + 2 == 'c')
+	assert!('7' - '0' == 7)
+
+	# `+` with a string or another rune concatenates, `*` repeats
+	assert!("h" + snowman + 'i' == "h\u{2603}i")
+	assert!('o' + 'i' == "oi")
+	assert!('-' * 3 == "---")
 
 	# iterating a string walks its codepoints. index it to walk the bytes.
 	value :: "h\u{2603}i"

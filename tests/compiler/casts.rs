@@ -131,3 +131,9 @@ fn strings_do_not_parse() {
 fn string_literal_drops_cast_parens() {
 	check(r#"print([]u8."ab".len(), []u8.r"ab\".len())"#, r"2 3");
 }
+
+#[test]
+fn rune_to_string() {
+	check(oi! { print(string.('é'), string.(['a', '\u{2603}'])) }, ["é a\u{2603}"]);
+	fail("string.(65)", "cannot cast int to string");
+}
