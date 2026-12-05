@@ -70,6 +70,30 @@ fn comp_if_is_conditional_compilation() {
 }
 
 #[test]
+fn file_scope_comp_lands_items() {
+	let main = indoc! {r#"
+		comp if BUILD_OS == :plan9 {
+			use nope
+			greet :: fn() string do nope.name()
+		} else if !DEBUG {
+			use posix
+			pub greet :: fn() string do "hi {posix.name()}"
+		}
+		comp loop (en, es) in [(`one` `uno`), (`two` `dos`)] {
+			%{en} :: fn() int do 1
+			%{es} :: fn() int do 2
+		}
+		with os :: comp if DEBUG { use nope } else { use posix }
+		DEBUG :: false
+		main :: fn() { print(greet(), one(), dos(), os.name(), name()) }
+	"#};
+	Project::new()
+		.main(main)
+		.lib("posix", [r#"pub name :: fn() string do "posix""#])
+		.check("hi posix 1 2 posix posix");
+}
+
+#[test]
 fn comp_match() {
 	// comp match on a type param
 	let src = indoc! {r#"

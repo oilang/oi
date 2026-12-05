@@ -440,6 +440,24 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 		})
 		.boxed();
 
+	// comp control
+	let items = brace(super::semi(p.item.clone().or(p.stmt.clone())).repeated().collect::<Vec<_>>()).boxed();
+	let comp_if = recursive(|chain| {
+		just(Token::If)
+			.ignore_then(header(header_cond.clone().boxed()).map(Box::new))
+			.then(items.clone())
+			.then(just(Token::Else).ignore_then(chain.map(|e| vec![e]).or(items.clone())).or_not())
+			.map_with(|((cond, then), els), ex| (Expr::If { cond, then, els, chain: false }, ex.span()))
+	});
+	let comp_loop = |body: P<'token, I, Vec<Spanned<Expr>>>| {
+		let head = just(Token::Comp).ignore_then(just(Token::Loop));
+		(head.ignore_then(generator.clone().map(Box::new)).then(body))
+			.map_with(|(cond, body), ex| (Expr::Loop { label: None, cond: Some(cond), body }, ex.span()))
+			.map_with(|site, ex| (Expr::Comp(Box::new(site)), ex.span()))
+	};
+	let comp_if = spanned(just(Token::Comp).ignore_then(comp_if).map(|e| Expr::Comp(Box::new(e))));
+	p.top_comp.clone().define(comp_if.or(comp_loop(items)));
+
 	let break_expr = just(Token::Break)
 		.ignore_then(p.same_line.clone().ignore_then(label).or_not())
 		.then(p.same_line.clone().ignore_then(p.expr.clone().map(Box::new)).or_not())
@@ -508,24 +526,8 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 		.boxed();
 	let arm_spread = p.unquote.clone().map(|e| MatchArm { body: vec![e], ..Default::default() });
 
-	let arm_loop = just(Token::Comp)
-		.ignore_then(just(Token::Loop))
-		.ignore_then(generator)
-		.then(brace(spanned(match_arm.clone().map(Expr::Arm)).repeated().collect()))
-		.map_with(|(cond, body), ex| {
-			let comp = (
-				Expr::Loop {
-					label: None,
-					cond: Some(Box::new(cond)),
-					body,
-				},
-				ex.span(),
-			);
-			MatchArm {
-				body: vec![(Expr::Comp(Box::new(comp)), ex.span())],
-				..Default::default()
-			}
-		});
+	let arm_loop = comp_loop(brace(spanned(match_arm.clone().map(Expr::Arm)).repeated().collect()).boxed())
+		.map(|comp| MatchArm { body: vec![comp], ..Default::default() });
 	let arm = arm_loop.or(match_arm.clone()).or(arm_spread);
 
 	// arms in macro bodies

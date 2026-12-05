@@ -14,6 +14,7 @@ use crate::diagnostics::{Diagnostic, arity_err, fail};
 use crate::loader::{Landing, Module, Program, Publics, Scope, module_of, wrapped_def};
 use crate::runtime;
 
+use super::comp::{flat, fold, is_def};
 use super::{Compiler, comp::MAP, display_name, lower::place_key};
 
 use Child::{List, One};
@@ -558,26 +559,40 @@ pub fn imports(program: &mut Program, depth: usize) -> Result<Vec<Landing>, Diag
 		importers.extend(writes.then(|| func.name.clone()));
 		ex.define(func.clone(), *span)?;
 	}
-	for (module, m) in program.modules.iter().enumerate() {
-		for (item, (e, span)) in m.items.iter().enumerate() {
-			let Expr::MacroCall { name, .. } = e else { continue };
 
-			let key = ex.resolve(name, m.scope.at(*span), *span).unwrap_or_default();
-			landings.extend(importers.contains(&key).then_some(Landing { module, item, body: vec![] }));
+	for (module, m) in program.modules.iter_mut().enumerate() {
+		for (item, (e, span)) in m.items.iter_mut().enumerate() {
+			let mut lands = false;
+			if let Expr::MacroCall { name, .. } = e {
+				lands = importers.contains(&ex.resolve(name, m.scope.at(*span), *span).unwrap_or_default());
+			} else if let Expr::Comp(_) = e {
+				// comp imports
+				e.walk(&mut |x| lands |= matches!(x, Expr::Use { .. } | Expr::MacroCall { .. }) || is_def(x));
+			}
+			landings.extend(lands.then_some(Landing { module, item, body: vec![] }));
 		}
 	}
+
 	if landings.is_empty() {
 		return Ok(landings);
 	}
 
 	MAP.set(program.map.clone());
 	DEFS.take();
-	ex.compile_stage0(program, importers)?;
+	if !importers.is_empty() {
+		ex.compile_stage0(program, importers)?;
+	}
 
 	for landing in &mut landings {
 		let m = &program.modules[landing.module];
 		let call = &m.items[landing.item];
-		landing.body = ex.call(call, m.scope.at(call.1), depth)?.unwrap_or_default();
+		landing.body = match &call.0 {
+			Expr::Comp(site) => {
+				let landed = fold(*site.clone(), &m.name, &program.consts, program, &mut ex.stage0)?;
+				flat((landed, call.1))
+			}
+			_ => ex.call(call, m.scope.at(call.1), depth)?.unwrap_or_default(),
+		};
 		landing.body.iter_mut().for_each(|s| s.1 = call.1);
 	}
 

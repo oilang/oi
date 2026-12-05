@@ -822,12 +822,17 @@ pub(crate) fn eval(
 	Ok(())
 }
 
+// Flatten nested blocks into their statements.
+pub(super) fn flat(e: Spanned<Expr>) -> Vec<Spanned<Expr>> {
+	match e.0 {
+		Expr::Block(body) => body.into_iter().flat_map(flat).collect(),
+		_ => vec![e],
+	}
+}
+
 // Flatten yielded blocks in a type body, moving typed binds into `fields`.
 pub(super) fn splice_fields(fills: &mut Vec<Spanned<Expr>>, mut fields: Option<&mut Vec<Param>>) {
-	for (e, span) in std::mem::take(fills)
-		.into_iter()
-		.flat_map(|f| if let Expr::Block(v) = f.0 { v } else { vec![f] })
-	{
+	for (e, span) in std::mem::take(fills).into_iter().flat_map(flat) {
 		match (e, &mut fields) {
 			(Expr::Bind { name, typ: Some(t), value: None, .. }, Some(fields)) => {
 				fields.push(Param::new(name, t.0, t.1))

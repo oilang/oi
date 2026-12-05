@@ -415,6 +415,7 @@ pub(super) fn item<'token, I: Tokens<'token>>(
 	let module_decl = just(Token::Module)
 		.ignore_then(ident())
 		.map_with(|name, ex| (Expr::Module(name), ex.span()));
+
 	// imports
 	let use_name = p.unquote.clone().or(spanned(ident().map(Expr::Ident)));
 	let use_item = (use_name.clone().then_ignore(p.adjacent.clone().then(just(Token::Not)).or_not()))
@@ -431,6 +432,29 @@ pub(super) fn item<'token, I: Tokens<'token>>(
 		.then(just(Token::Dot).ignore_then(brace(loose_list(use_item))).or_not())
 		.map_with(|(((w, name), path), group), ex| (Expr::Use { name, path, group, with: w.is_some() }, ex.span()))
 		.boxed();
+	// comp imports
+	let bound_comp = (vis.clone().or_not().then(just(Token::With).or_not()))
+		.then(spanned(ident()).then_ignore(just(Token::DoubleColon)))
+		.then(p.top_comp.clone())
+		.try_map(|(((public, with), name), mut comp), span| {
+			let mut lone = true;
+			comp.0.walk(&mut |e| {
+				let Expr::If { then, els, .. } = e else { return };
+				for arm in [Some(then), els.as_mut()].into_iter().flatten() {
+					match &mut arm[..] {
+						[(Expr::If { .. }, _)] => {}
+						[(Expr::Use { name: bound @ None, with: open, .. }, _)] => {
+							(*bound, *open) = (Some(name.clone()), with.is_some());
+							if let Some(v) = public {
+								arm[0] = (Expr::Pub(v, Box::new(arm[0].clone())), arm[0].1);
+							}
+						}
+						_ => lone = false,
+					}
+				}
+			});
+			lone.then_some(comp).ok_or(I::fault(span, "not a lone `use`"))
+		});
 	let public = vis
 		.clone()
 		.then(def.clone().or(use_decl.clone()).or(p.bind.clone()).or(p.macro_def.clone()))
@@ -439,6 +463,7 @@ pub(super) fn item<'token, I: Tokens<'token>>(
 			d => (Expr::Pub(v, Box::new(d)), ex.span()),
 		})
 		.boxed();
+
 	// annotations
 	let annotated = p
 		.annotations
@@ -484,6 +509,8 @@ pub(super) fn item<'token, I: Tokens<'token>>(
 		.or(public)
 		.or(module_decl)
 		.or(use_decl)
+		.or(bound_comp)
+		.or(p.top_comp.clone())
 		.or(p.stmt.clone())
 		.boxed()
 }
