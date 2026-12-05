@@ -388,7 +388,12 @@ where
 		.boxed();
 
 	// annotations
-	let annotation = annotation::annotation(expr.clone().boxed(), dotted_name.boxed(), adjacent.boxed());
+	let annotation = annotation::annotation(
+		expr.clone().boxed(),
+		dotted_name.boxed(),
+		adjacent.boxed(),
+		unquote.clone(),
+	);
 	let annotations = annotation.clone().repeated().at_least(1).collect::<Vec<_>>().boxed();
 
 	// type annotations

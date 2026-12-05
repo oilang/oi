@@ -296,8 +296,8 @@ pub enum Expr {
 	// `use path`, `name :: use path.{ local :: remote }`
 	Use {
 		name: Option<Spanned<String>>,
-		path: Vec<Spanned<String>>,
-		group: Option<Vec<UseItem>>,
+		path: Vec<Spanned<Expr>>,
+		group: Option<Vec<Spanned<Expr>>>,
 		with: bool,
 	},
 	// `pub expr`, `pub(scope) expr`
@@ -478,6 +478,10 @@ impl Expr {
 				f(One(v));
 			}
 			Expr::Cast { args, .. } => f(List(args)),
+			Expr::Use { path, group, .. } => {
+				f(List(path));
+				group.iter_mut().for_each(|items| f(List(items)));
+			}
 			Expr::Index { collection: a, index: b }
 			| Expr::IndexAssign { index: a, value: b, .. }
 			| Expr::Assign { key: a, value: b }
@@ -562,7 +566,6 @@ impl Expr {
 			| Expr::TypeAlias { .. }
 			| Expr::TypePat(_)
 			| Expr::Module(_)
-			| Expr::Use { .. }
 			| Expr::Doc(_) => {}
 		}
 	}
@@ -799,13 +802,7 @@ pub struct MatchArm {
 #[derive(Debug, Clone)]
 pub struct UseItem {
 	pub local: Spanned<String>,
-	pub rename_of: Option<Spanned<String>>,
-}
-
-impl UseItem {
-	pub fn remote(&self) -> &Spanned<String> {
-		self.rename_of.as_ref().unwrap_or(&self.local)
-	}
+	pub remote: Spanned<String>,
 }
 
 // An int literal as a 64-bit word.

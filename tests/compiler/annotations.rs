@@ -179,6 +179,20 @@ fn notes_reach_the_def_a_macro_call_expands_to() {
 }
 
 #[test]
+fn quoted_notes_unquote() {
+	let src = indoc! {"
+		mark :: ()
+		noted! :: fn(note: Ast) Ast {
+			tags := [`:slow`, `:live`]
+			`@%note @%{..tags} foo :: fn() int { 1 }`
+		}
+		noted!(mark)
+		comp loop d in defs(mark) { print(d.notes.len()) }
+	"};
+	check(src, "3");
+}
+
+#[test]
 fn core_test_note_reads_back() {
 	let src = oi! {
 		@test.{ skip = true } foo :: fn() {}

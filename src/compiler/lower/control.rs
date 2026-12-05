@@ -2229,7 +2229,7 @@ type ArmBinds = (TypedVal, Vec<Bind>);
 type Unwrapping = (String, Local, Typ);
 
 // Field chain key.
-pub(super) fn place_key(e: &Expr) -> Option<String> {
+pub(crate) fn place_key(e: &Expr) -> Option<String> {
 	match e {
 		Expr::Ident(name) => Some(name.clone()),
 		Expr::Field { tuple, field } => Some(format!("{}.{field}", place_key(&tuple.0)?)),

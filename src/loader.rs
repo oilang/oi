@@ -19,7 +19,7 @@ use crate::ast::{
 	Annotation, BinOp, Child, Claim, EnumDef, Expr, Func, Span, Spanned, StructDef, TraitDef, TypeExpr, TypeSlot,
 	UseItem, Vis, int_word,
 };
-use crate::compiler::{builtin, cache, role, sized};
+use crate::compiler::{builtin, cache, place_key, role, sized};
 use crate::diagnostics::{Diagnostic, SourceMap};
 use crate::driver::fail;
 use crate::lexer::{Token, lex_at, prescan, splice_raw};
@@ -232,6 +232,16 @@ impl Program {
 			.iter()
 			.flat_map(|m| m.items.iter().map(move |i| (m.scope.at(i.1), i)))
 	}
+}
+
+// Spell `use` names.
+fn spell<'a>(list: impl IntoIterator<Item = &'a Spanned<Expr>>) -> Result<Vec<Spanned<String>>, Diagnostic> {
+	let mut out = vec![];
+	for (e, span) in list {
+		let key = place_key(e).ok_or_else(|| err("a `use` hole needs a name", *span, "not a name"))?;
+		out.extend(key.split('.').map(|s| (s.to_string(), *span)));
+	}
+	Ok(out)
 }
 
 fn err(msg: impl Into<String>, span: Span, label: &str) -> Diagnostic {
@@ -733,6 +743,7 @@ impl Loader {
 				));
 			}
 			if let Expr::Use { name, path, group, with } = &item.0 {
+				let path = spell(path)?;
 				let (head, at) = &path[0];
 				let package = self.package(&m.name);
 				if let Some(root) = self.clashes.get(head).filter(|_| self.main_package(&m.name)) {
@@ -756,15 +767,24 @@ impl Loader {
 				let items: Vec<UseItem> = match (path.get(depth), group) {
 					(Some(it), _) => vec![UseItem {
 						local: name.clone().unwrap_or_else(|| it.clone()),
-						rename_of: Some(it.clone()),
+						remote: it.clone(),
 					}],
-					(None, Some(items)) => items.clone(),
+					(None, Some(items)) => {
+						let side = |remote: bool| {
+							spell(items.iter().map(|it| match &it.0 {
+								Expr::Assign { key, value } => &**if remote { value } else { key },
+								_ => it,
+							}))
+						};
+						let pairs = side(false)?.into_iter().zip(side(true)?);
+						pairs.map(|(local, remote)| UseItem { local, remote }).collect()
+					}
 					(None, None) => vec![],
 				};
 
 				// ensure every imported item is public in its module
 				for it in &items {
-					let (remote, span) = it.remote();
+					let (remote, span) = &it.remote;
 					self.program
 						.selected
 						.push((module.clone(), remote.clone(), m.scope.module.clone(), *span));
@@ -786,7 +806,7 @@ impl Loader {
 						withs.push(local.clone());
 					}
 
-					let pair = |it: &UseItem| (it.local.0.clone(), it.remote().0.clone());
+					let pair = |it: &UseItem| (it.local.0.clone(), it.remote.0.clone());
 					let bang = |(local, remote)| (format!("{local}!"), format!("{remote}!"));
 					let only = narrows.then(|| items.iter().flat_map(|it| [pair(it), bang(pair(it))]).collect());
 					let vis = Visible { module: module.clone(), only };
@@ -824,7 +844,7 @@ impl Loader {
 					for it in &items {
 						let (local, span) = &it.local;
 						locals.push(local.clone());
-						let target = format!("{module}::{}", it.remote().0);
+						let target = format!("{module}::{}", it.remote.0);
 						if public.is_some() {
 							self.program.reexports.insert(format!("{}::{local}", m.name), target.clone());
 						}

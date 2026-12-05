@@ -1252,3 +1252,9 @@ fn const_lands_from_a_top_level_call() {
 	let consts = "consts! :: fn(v: Ast) Ast { `n :: 5\nm :: %v\ntwice :: fn() int { n * 2 }` }";
 	check([consts, "consts!(7)", "main :: fn() { print(m + twice()) }"], "17");
 }
+
+#[test]
+fn use_takes_unquoted_names() {
+	let uses = "uses! :: fn(alias: Ast, m: Ast) Ast { fs := [`ceil`]; `%alias :: use %m\nuse math.{ %{..fs} }` }";
+	check([uses, "uses!(mm, core.math)", "print(mm.floor(ceil(1.5)))"], "2.0");
+}

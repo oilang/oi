@@ -14,6 +14,7 @@ pub(super) fn annotation<'token, I: Tokens<'token>>(
 	expr: P<'token, I, Spanned<Expr>>,
 	dotted_name: P<'token, I, String>,
 	adjacent: P<'token, I, ()>,
+	unquote: P<'token, I, Spanned<Expr>>,
 ) -> P<'token, I, Spanned<Expr>> {
 	let ann_entry = ident().then_ignore(just(Token::Assign)).or_not().then(expr.clone());
 	let ann_tag = spanned(select! { Token::Atom(name) => Expr::Atom(name.to_string()) });
@@ -39,6 +40,6 @@ pub(super) fn annotation<'token, I: Tokens<'token>>(
 	let ann_unsafe = spanned(just(Token::Unsafe).to(Expr::Ident("unsafe".into())));
 	just(Token::At)
 		.then_ignore(adjacent)
-		.ignore_then(ann_tag.or(ann_unsafe).or(ann_value))
+		.ignore_then(ann_tag.or(ann_unsafe).or(ann_value).or(unquote))
 		.boxed()
 }

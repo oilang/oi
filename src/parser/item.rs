@@ -3,7 +3,7 @@ use super::{
 	named_ret, paren, spanned, split_members, trailing_list, trailing_list1,
 };
 use crate::ast::{
-	Claim, EnumDef, EnumVariant, Expr, Func, Param, Spanned, StructDef, TraitDef, TypeExpr, TypeParam, UseItem, Vis,
+	Claim, EnumDef, EnumVariant, Expr, Func, Param, Spanned, StructDef, TraitDef, TypeExpr, TypeParam, Vis,
 };
 use crate::lexer::Token;
 
@@ -416,14 +416,18 @@ pub(super) fn item<'token, I: Tokens<'token>>(
 		.ignore_then(ident())
 		.map_with(|name, ex| (Expr::Module(name), ex.span()));
 	// imports
-	let use_item = spanned(ident().then_ignore(p.adjacent.clone().then(just(Token::Not)).or_not()))
-		.then(just(Token::DoubleColon).ignore_then(spanned(ident())).or_not())
-		.map(|(local, rename_of)| UseItem { local, rename_of });
+	let use_name = p.unquote.clone().or(spanned(ident().map(Expr::Ident)));
+	let use_item = (use_name.clone().then_ignore(p.adjacent.clone().then(just(Token::Not)).or_not()))
+		.then(just(Token::DoubleColon).ignore_then(use_name.clone().map(Box::new)).or_not())
+		.map_with(|(local, remote), ex| match remote {
+			Some(value) => (Expr::Assign { key: Box::new(local), value }, ex.span()),
+			None => local,
+		});
 	let use_decl = just(Token::With)
 		.or_not()
-		.then(spanned(ident()).then_ignore(just(Token::DoubleColon)).or_not())
+		.then(spanned(p.def_name.clone()).then_ignore(just(Token::DoubleColon)).or_not())
 		.then_ignore(just(Token::Use))
-		.then(spanned(ident()).separated_by(just(Token::Dot)).at_least(1).collect())
+		.then(use_name.separated_by(just(Token::Dot)).at_least(1).collect())
 		.then(just(Token::Dot).ignore_then(brace(loose_list(use_item))).or_not())
 		.map_with(|(((w, name), path), group), ex| (Expr::Use { name, path, group, with: w.is_some() }, ex.span()))
 		.boxed();

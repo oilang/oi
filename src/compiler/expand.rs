@@ -14,7 +14,7 @@ use crate::diagnostics::{Diagnostic, arity_err, fail};
 use crate::loader::{Landing, Module, Program, Publics, Scope, module_of, wrapped_def};
 use crate::runtime;
 
-use super::{Compiler, comp::MAP, display_name};
+use super::{Compiler, comp::MAP, display_name, lower::place_key};
 
 use Child::{List, One};
 
@@ -230,6 +230,7 @@ fn name_slot(e: &mut Expr) -> Option<&mut String> {
 		| Expr::EnumDef(EnumDef { name, .. })
 		| Expr::TypeAlias { name, .. }
 		| Expr::StructLit { name, .. }
+		| Expr::Use { name: Some((name, _)), .. }
 		| Expr::Claim(Claim { typ: name, .. }) => Some(name),
 		Expr::Gen { pat, .. } => match &mut pat.0 {
 			Expr::Ident(name) => Some(name),
@@ -1291,7 +1292,7 @@ pub(crate) extern "C" fn rt_ast_def(a: *mut Spanned<Expr>) -> *mut Spanned<Expr>
 			Expr::TypePat(TypeExpr::Tuple(_)) => return Some(unsafe { (*a).clone() }),
 			Expr::Resolved(q, _) => (q.clone(), &[][..]),
 			Expr::TypePat(TypeExpr::Generic(q, args) | TypeExpr::ResolvedGeneric(q, args)) => (q.clone(), &args[..]),
-			e => (scope.qualify_name(&written(e)), &[][..]),
+			e => (scope.qualify_name(&place_key(e).unwrap_or_default()), &[][..]),
 		};
 		let mut def = defs.iter().find(|d| d.0 == name)?.1.clone();
 		def.0.walk(&mut |e| {
@@ -1312,7 +1313,7 @@ pub(crate) extern "C" fn rt_ast_defs(note: *mut Spanned<Expr>) -> *const runtime
 	let defs = DEFS.with_borrow(|(scope, module, defs, publics)| {
 		let note = match unsafe { &(*note).0 } {
 			Expr::Resolved(q, _) => Some(q.clone()),
-			e => Some(written(e))
+			e => place_key(e)
 				.filter(|n| !n.is_empty())
 				.map(|n| super::ann_names(scope, &[(Expr::Ident(n), Span::default())]).concat()),
 		};
@@ -1335,15 +1336,6 @@ fn note_keys(def: &Spanned<Expr>) -> impl Iterator<Item = &String> {
 		Expr::Resolved(q, _) => Some(q),
 		_ => None,
 	})
-}
-
-// The name an Ast holding a plain or module-dotted name spells.
-fn written(e: &Expr) -> String {
-	match e {
-		Expr::Ident(n) => n.clone(),
-		Expr::Field { tuple: (Expr::Ident(m), _), field } => format!("{m}.{field}"),
-		_ => String::new(),
-	}
 }
 
 #[unsafe(export_name = "oi_ast_int")]
