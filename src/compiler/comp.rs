@@ -784,6 +784,7 @@ pub(crate) fn eval(
 			{
 				let local = name.rsplit_once("::").map_or(name.as_str(), |(_, bare)| bare);
 				(m.scope.files.iter_mut()).for_each(|(_, f)| _ = f.visible.insert(local.into(), vis.clone()));
+				(m.scope.files.iter_mut()).for_each(|(_, f)| f.widen());
 				consts.remove(name.as_str());
 				return false;
 			}

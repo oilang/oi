@@ -61,6 +61,22 @@ mysha256 :: use hash.sha256
 with use math
 with m :: use math
 
+# use has block scope
+area :: fn(r: float) float {
+	use math.{ pi }
+	pi * r * r
+}
+
+# a file-scope `comp if` lands only the taken branch
+comp if BUILD_OS == :windows {
+	use win32
+	exe :: ".exe"
+} else {
+	use posix
+	exe :: ""
+}
+os :: comp if BUILD_OS == :windows { use win32 } else { use posix }
+
 # visibility
 
 # expressions can be made public with a `pub` modifier
@@ -2761,6 +2777,11 @@ main :: fn() {
 	args := [`1`, `2`, `3`]
 	ast := `sum(%{..args})`
 
+	# names in `use` and notes take unquotes too
+	algo := `hash.sha256`
+	imp := `use %algo`
+	noted := `@%note %name :: fn() {}`
+
 	# quotes are bidirectional
 	match expr {
 		`foo(%x, %y)` => swap_args(x, y),
@@ -2813,6 +2834,10 @@ main :: fn() {
 	Axis :: enum {
 		comp loop f in def(Point).items do %{f.name}
 	} # .x, .y
+	# at file scope, `comp loop` and `comp if` emit items
+	comp loop name, i in [`one`, `two`] {
+		%{name} :: fn() int { %i + 1 }
+	}
 
 	# reflection in comp
 	# `comp` on a control form runs the header at comptime and leaves the body to runtime

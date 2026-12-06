@@ -474,12 +474,12 @@ impl<'a, M: Module> Translator<'a, M> {
 		f: impl FnOnce(&mut Self) -> Result<Option<TypedVal>, Diagnostic>,
 	) -> Result<Option<TypedVal>, Diagnostic> {
 		self.vars.mark();
-		let (withs, type_params, dollar) = (self.withs.len(), self.types.type_params, self.dollar.clone());
+		let (withs, types, dollar) = (self.withs.len(), self.types, self.dollar.clone());
 		self.scopes.push(vec![]);
 		self.defers.push(vec![]);
 		let flow = f(self);
 		self.vars.undo();
-		self.types.type_params = type_params;
+		self.types = types;
 		self.withs.truncate(withs);
 		self.dollar = dollar;
 		let out = match flow? {

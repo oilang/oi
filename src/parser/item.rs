@@ -27,6 +27,7 @@ pub(super) fn item<'token, I: Tokens<'token>>(
 	mut item: Rec<'token, I, Spanned<Expr>>,
 	mut attr_macro: Rec<'token, I, Spanned<Expr>>,
 	mut anon_fields: Rec<'token, I, Vec<Param>>,
+	mut use_stmt: Rec<'token, I, Spanned<Expr>>,
 ) -> P<'token, I, Spanned<Expr>> {
 	let name_head = p.def_name.clone().then(p.type_params.clone());
 	let item_head = name_head.clone().then_ignore(just(Token::DoubleColon));
@@ -432,6 +433,7 @@ pub(super) fn item<'token, I: Tokens<'token>>(
 		.then(just(Token::Dot).ignore_then(brace(loose_list(use_item))).or_not())
 		.map_with(|(((w, name), path), group), ex| (Expr::Use { name, path, group, with: w.is_some() }, ex.span()))
 		.boxed();
+	use_stmt.define(use_decl.clone());
 	// comp imports
 	let bound_comp = (vis.clone().or_not().then(just(Token::With).or_not()))
 		.then(spanned(ident()).then_ignore(just(Token::DoubleColon)))

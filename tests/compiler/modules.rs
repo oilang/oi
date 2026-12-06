@@ -465,6 +465,29 @@ fn comp_selects_a_module() {
 }
 
 #[test]
+fn use_scopes_to_its_block() {
+	let posix = [r#"pub name :: fn() string do "posix""#];
+	Project::new()
+		.main(indoc! {r#"
+			label :: fn() string do "mine"
+			main :: fn() {
+				use posix
+				if true { os :: use posix.{ name }; print(os.name()) }
+				{ with use posix; print(name()) }
+				comp if true { use posix.{ label :: name }; print(label()) }
+				show := fn() string do posix.name()
+				print(show(), label())
+			}
+		"#})
+		.lib("posix", posix)
+		.check(["posix", "posix", "posix", "posix mine"]);
+	Project::new()
+		.main("main :: fn() { if true { use posix }; print(posix.name()) }")
+		.lib("posix", posix)
+		.fail_with("undefined variable `posix`");
+}
+
+#[test]
 fn orphan_claims_scope_to_the_package() {
 	let main = [
 		"use shapes",

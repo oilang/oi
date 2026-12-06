@@ -1290,9 +1290,7 @@ impl<'a, M: Module> Translator<'a, M> {
 				Ok(self.unit_value())
 			}
 
-			Expr::Doc(_) | Expr::Module(_) | Expr::Use { .. } | Expr::Pub(..) => {
-				unreachable!("not an expression")
-			}
+			Expr::Doc(_) | Expr::Module(_) | Expr::Pub(..) => unreachable!("not an expression"),
 
 			Expr::MacroDef(_) => unreachable!("removed by macro expansion"),
 			Expr::Quote(stmts) => self.quote(stmts, expr.1),
@@ -1319,6 +1317,12 @@ impl<'a, M: Module> Translator<'a, M> {
 			}
 
 			Expr::With(subjects) => self.open_with(subjects),
+			Expr::Use { .. } => {
+				let scope = self.types.scope.at(expr.1);
+				self.withs.extend(scope.withs.iter().map(|name| (name.clone(), None)));
+				self.types.scope = scope;
+				Ok(self.unit_value())
+			}
 
 			Expr::Unsafe(inner) => {
 				self.unsafely += 1;

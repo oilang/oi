@@ -352,6 +352,7 @@ where
 	let do_stmt = Recursive::declare();
 	let place = Recursive::declare();
 	let bind = Recursive::declare();
+	let use_decl = Recursive::declare();
 
 	// param access modifiers
 	let access = choice((just(Token::Mut).to(Access::Mut), just(Token::Move).to(Access::Move))).boxed();
@@ -576,7 +577,7 @@ where
 
 	// blocks
 	let do_body = just(Token::Do).ignore_then(do_stmt.clone()).map(|s| vec![s]);
-	block.define(brace(lines(stmt.clone(), src, origin)).or(do_body));
+	block.define(brace(lines(use_decl.clone().or(stmt.clone()), src, origin)).or(do_body));
 
 	let p = Parsers {
 		access,
@@ -610,5 +611,5 @@ where
 	};
 	expr.define(definition::definition(&p, header_expr, header_cond, juxt_expr));
 	stmt::stmt(&p, stmt, do_stmt, place, bind);
-	lines(item::item(&p, item, attr_macro, anon_fields), src, origin).then_ignore(end())
+	lines(item::item(&p, item, attr_macro, anon_fields, use_decl), src, origin).then_ignore(end())
 }

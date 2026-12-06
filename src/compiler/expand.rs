@@ -535,6 +535,7 @@ impl Expander {
 					Expr::Fn(f) if f.name.contains('!') => Ok(()),
 					Expr::Quote(_) => Ok(()),
 					Expr::MacroDef(_) => fail("macros can only be defined at the top level", e.1, "nested macro def"),
+					Expr::Use { .. } if depth == 0 => Ok(()),
 					Expr::Use { .. } => fail("a macro can only import from a top-level call", e.1, "`use` lands here"),
 					_ => {
 						e.0.try_children(|c| self.expand(c, scope, depth))

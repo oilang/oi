@@ -106,12 +106,12 @@ pub(crate) fn hook_method(name: &str) -> &'static str {
 }
 
 impl Scope {
-	// The scope of the file holding `span`.
+	// The scope of the file or block holding `span`.
 	pub(crate) fn at(&self, span: Span) -> &Scope {
 		self.files
 			.iter()
 			.find(|(r, _)| r.contains(&span.start))
-			.map_or(self, |(_, s)| s)
+			.map_or(self, |(_, s)| s.at(span))
 	}
 
 	// Look up a bare name in this file's imports, then its module's names.
@@ -122,6 +122,19 @@ impl Scope {
 	// Fail on a name two `with use` globs supply.
 	pub(crate) fn clash(&self, name: &str, span: Span) -> Result<(), Diagnostic> {
 		(self.clashes.get(name)).map_or(Ok(()), |both| Err(err(format!("`{name}` is ambiguous"), span, both)))
+	}
+
+	// Layer each block's imports over the enclosing scope.
+	pub(crate) fn widen(&mut self) {
+		let mut blocks = std::mem::take(&mut self.files);
+		for (_, block) in &mut blocks {
+			let own = std::mem::replace(block, self.clone());
+			block.env.extend(own.env);
+			block.visible.extend(own.visible);
+			(block.withs, block.files) = (own.withs, own.files);
+			block.widen();
+		}
+		self.files = blocks;
 	}
 
 	// Resolve a bare name through this module's env, qualifying a miss into its own module.
@@ -703,6 +716,7 @@ impl Loader {
 		let file_start = m.items.len();
 		let mut locals = vec![];
 		let mut withs = vec![];
+		let mut blocks = vec![];
 		if let Some((Expr::Module(name), span)) = file.first() {
 			if m.scope.header.get_or_insert_with(|| name.clone()) != name {
 				return Err(err(
@@ -715,7 +729,7 @@ impl Loader {
 		}
 
 		for mut item in file {
-			// peel off annotations
+			// annotations
 			let mut anns = Vec::new();
 			while let (Expr::Annotated(more, inner), _) = item {
 				anns.extend(more);
@@ -725,7 +739,7 @@ impl Loader {
 				return Err(err("`module` must come first", item.1, "move it to the top"));
 			}
 
-			// peel off `pub` wrapper
+			// pub wrapper
 			let (public, mut item) = match item {
 				(Expr::Pub(v, inner), _) => (Some(v), *inner),
 				item => (None, item),
@@ -742,6 +756,13 @@ impl Loader {
 					"not a definition",
 				));
 			}
+
+			// file-scoped comp
+			if !matches!(item.0, Expr::Comp(_)) {
+				self.block_uses(&m.name, imports, Child::One(&mut item), &mut blocks)?;
+			}
+
+			// modules
 			if let Expr::Use { name, path, group, with } = &item.0 {
 				let path = spell(path)?;
 				let (head, at) = &path[0];
@@ -1013,8 +1034,36 @@ impl Loader {
 			visible: std::mem::take(&mut m.scope.visible),
 			module: m.scope.module.clone(),
 			withs,
+			files: blocks,
 			..Scope::default()
 		})
+	}
+
+	// Scope use blocks.
+	fn block_uses(
+		&mut self,
+		module: &str,
+		imports: &mut Vec<(String, Span)>,
+		child: Child,
+		out: &mut Vec<(Range<usize>, Scope)>,
+	) -> Result<(), Diagnostic> {
+		match child {
+			Child::One((Expr::Quote(_), _)) => Ok(()),
+			Child::One(expr) => expr.0.try_children(|child| self.block_uses(module, imports, child, out)),
+			Child::List(stmts) => {
+				let (end, mut blocks) = (stmts.last().map_or(0, |stmt| stmt.1.end), vec![]);
+				for stmt in stmts.iter_mut().rev() {
+					self.block_uses(module, imports, Child::One(stmt), &mut blocks)?;
+
+					if let Expr::Use { .. } = stmt.0 {
+						let scope = self.add_file(&mut Module::new(module), imports, vec![stmt.clone()])?;
+						blocks = vec![(stmt.1.start..end, Scope { files: blocks, ..scope })];
+					}
+				}
+				out.append(&mut blocks);
+				Ok(())
+			}
+		}
 	}
 
 	// Seal a module into its slot, then load its imports.
@@ -1390,6 +1439,7 @@ impl Loader {
 		own.env.extend(scope.env);
 		own.visible = scope.visible;
 		own.withs.extend(scope.withs);
+		own.files.extend(scope.files);
 
 		self.seal(at, m, imports)
 	}
@@ -1483,6 +1533,7 @@ impl Loader {
 
 			let globs = globs.into_iter().filter(|(bare, _)| !f.clashes.contains_key(*bare));
 			f.env.extend(globs.map(|(bare, (target, _))| (bare.into(), target.clone())));
+			f.widen();
 		}
 	}
 
