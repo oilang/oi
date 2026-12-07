@@ -1173,6 +1173,11 @@ main :: fn() {
 	# ordering is by byte
 	assert! "B" < "a" < "ab"
 
+	# searching and cutting around a match
+	assert! "k=v=w".find("=") == 1
+	assert! "k=v=w".cut("=") == ("k", "v=w")
+	assert! "v1.2".cut_prefix("v") == "1.2" && "a.oi".cut_suffix(".oi") == "a"
+
 	# string interpolation
 	who := "mom"
 	print("hi {who}!")

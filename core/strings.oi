@@ -30,11 +30,31 @@ string :< {
 
 	## Whether the string contains substring `sub`.
 	contains :: fn(self; sub: string) bool {
-		upper :: self.len() - sub.len() + 1
-		loop i in 0..upper {
-			if self[i..(i + sub.len())] == sub { return true }
+		self.find(sub) != none
+	}
+
+	## Index of the first substring.
+	find :: fn(self; sub: string) ?int {
+		loop i in ..(self.len() - sub.len() + 1) {
+			if self[i..(i + sub.len())] == sub do return i
 		}
-		false
+		none
+	}
+
+	## Text before and after the first separator.
+	cut :: fn(self; sep: string) ?(string, string) {
+		at :: self.find(sep)?
+		(self[..at], self[(at + sep.len())..])
+	}
+
+	## Rest after `prefix`, if the string starts with it.
+	cut_prefix :: fn(self; prefix: string) ?string {
+		if self.starts_with(prefix) do self[prefix.len()..]
+	}
+
+	## Rest before `suffix`, if the string ends with it.
+	cut_suffix :: fn(self; suffix: string) ?string {
+		if self.ends_with(suffix) do self[..(self.len() - suffix.len())]
 	}
 
 	## Trim whitespace from either side.
@@ -81,20 +101,12 @@ string :< {
 		if sep == "" {
 			return loop r in self do r.str()
 		}
-
-		a, i: int
-		loop i < self.len() {
-			if self[i..].starts_with(sep) {
-				out << self[a..i]
-				i += sep.len()
-				a = i
-			} else {
-				i += 1
-			}
+		rest := self
+		loop at := rest.find(sep) {
+			out << rest[..at]
+			rest = rest[(at + sep.len())..]
 		}
-		out << self[a..]
-
-		return
+		out << rest
 	}
 
 	## Wrap with given characters.

@@ -19,6 +19,16 @@ test! "searching" {
 	assert! !"hello".ends_with("he")
 }
 
+test! "cutting" {
+	assert! "k=v=w".find("=") == 1 && "kv".find("=") == none
+	assert! "k=v=w".cut("=") == ("k", "v=w")
+	assert! "=v".cut("=") == ("", "v") && "k=".cut("=") == ("k", "")
+	assert! "kv".cut("=") == none
+	assert! "v1.2".cut_prefix("v") == "1.2" && "v1".cut_prefix("") == "v1"
+	assert! "1.2".cut_prefix("v") == none
+	assert! "a.oi".cut_suffix(".oi") == "a" && "a.rs".cut_suffix(".oi") == none
+}
+
 test! "casing" {
 	assert! "Hi There!".upper() == "HI THERE!"
 	assert! "Hi There!".lower() == "hi there!"
