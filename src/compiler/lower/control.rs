@@ -99,7 +99,7 @@ fn has_gen(group: &Expr) -> bool {
 // Swaps each refutable generator pattern for a hidden item, collecting the pattern's bind to it.
 fn refute(cond: &mut Spanned<Expr>, binds: &mut Vec<Spanned<Expr>>) {
 	match &mut cond.0 {
-		Expr::Gen { pat, .. } if matches!(pat.0, Expr::EnumShorthand { .. } | Expr::Quote(_)) => {
+		Expr::Gen { pat, .. } if crate::ast::refutable(pat) => {
 			let item = (Expr::Ident(format!("$item{}", binds.len())), pat.1);
 			let (pat, value) = (Box::new(std::mem::replace(&mut **pat, item.clone())), Box::new(item));
 			binds.push((Expr::PatBind { pat, value, mutable: Some(false) }, cond.1));
@@ -602,7 +602,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		let merge = self.b.create_block();
 		let mut join = Join::new("match", span, None);
 		let (outer, mut live) = (self.slots.clone(), vec![]);
-		let (owned, mut tails) = (self.scopes.clone(), vec![]);
+		let (mut owned, mut tails) = (self.scopes.clone(), vec![]);
 
 		// pre-create each arm's entry block so each arm knows where to fall through to on failure
 		let arm_entries: Vec<Block> = arms.iter().map(|_| self.b.create_block()).collect();
@@ -630,6 +630,12 @@ impl<'a, M: Module> Translator<'a, M> {
 					self.b.switch_to_block(next);
 				}
 			}
+
+			// drop temps with the match
+			let (held, now) = (owned.last_mut().unwrap(), self.scopes.last().unwrap());
+			let late: Vec<_> = now.iter().filter(|local| !held.contains(local)).cloned().collect();
+			self.flagged.extend(late.iter().map(|(var, _)| *var));
+			held.extend(late);
 
 			self.b.seal_block(arm_body);
 			self.b.switch_to_block(arm_body);
@@ -794,6 +800,19 @@ impl<'a, M: Module> Translator<'a, M> {
 		alone: bool,
 		miss: Block,
 	) -> Result<(Value, Vec<ArmBinds>), Diagnostic> {
+		// cut up string patterns and match holes
+		if let Some((seps, holes)) = crate::ast::string_pattern(pat) {
+			if seps[1..seps.len() - 1].iter().any(String::is_empty) {
+				return fail("adjacent holes in a string pattern", pat.1, "no text between them");
+			}
+
+			let seps = seps.into_iter().map(|sep| (Expr::String(sep), pat.1)).collect();
+			let cut = self.call_on((sv, st.clone()), "cut_holes", vec![(Expr::Array(seps), pat.1)], pat.1);
+			let ((parts, typ), args) = (self.expr(&cut)?, vec![(Expr::Array(holes), pat.1)]);
+			let some = (Expr::EnumShorthand { variant: "some".into(), args }, pat.1);
+			return self.pat_test(&some, (parts, &typ), alone, miss);
+		}
+
 		let yes = |s: &mut Self| s.b.ins().iconst(types::I8, 1);
 		let subject = |binds| Some(((sv, st.clone()), binds));
 

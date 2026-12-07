@@ -1052,6 +1052,35 @@ pub fn pattern_slots(pat: &mut Expr) -> Vec<&mut Spanned<Expr>> {
 	}
 }
 
+// Splits a string with binds into the literals and pattern in each hole.
+pub fn string_pattern(pat: &Spanned<Expr>) -> Option<(Vec<String>, Vec<Spanned<Expr>>)> {
+	let (mut terms, mut seps, mut holes) = (vec![pat], vec![String::new()], vec![]);
+	while let Expr::Binary(BinOp::Add, lhs, rhs) = &terms[0].0 {
+		terms.splice(0..1, [&**lhs, &**rhs]);
+	}
+
+	for term in terms {
+		match &term.0 {
+			Expr::String(text) => seps.last_mut()?.push_str(text),
+			Expr::MethodCall { recv, method, args, .. } if method == "str" && args.is_empty() => {
+				let bare =
+					matches!(recv.0, Expr::Ident(_)) && recv.1.into_range() == (term.1.start + 1..term.1.end - 1);
+				holes.push(if bare { (**recv).clone() } else { term.clone() });
+				seps.push(String::new());
+			}
+			_ => return None,
+		}
+	}
+
+	let binds = holes.iter().any(|hole| matches!(hole.0, Expr::Ident(_)));
+	binds.then_some((seps, holes))
+}
+
+// Whether a generator's pattern can miss an item.
+pub fn refutable(pat: &Spanned<Expr>) -> bool {
+	matches!(pat.0, Expr::EnumShorthand { .. } | Expr::Quote(_)) || string_pattern(pat).is_some()
+}
+
 // Desugars `x is P` into a one-arm match.
 pub fn is_match(subject: Spanned<Expr>, negated: bool, pat: Spanned<Expr>, span: Span) -> Spanned<Expr> {
 	let hit = move |holds: bool| vec![(Expr::Bool(holds != negated), pat.1)];

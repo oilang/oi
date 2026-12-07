@@ -254,7 +254,7 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 	let bad = select! { Token::Error(text) => text }.try_map(|text, span| {
 		let mut hint = "";
 		if text.starts_with('"') && text.contains(['{', '}']) {
-			hint = ", write `{{` or `}}` for a literal brace";
+			hint = ", write `{{` or `}}` for a literal brace, or `{_}` to ignore text in a pattern";
 		}
 		Err(I::fault(span, format!("unexpected character `{text}`{hint}")))
 	});
@@ -369,7 +369,7 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 		)
 		.map_with(|((pat, key), iter), ex| (Expr::Gen { pat, key, iter }, ex.span()))
 		.or(header_expr.clone().try_map(|(e, span), at| match e {
-			Expr::Binary(BinOp::In, pat, iter) if matches!(pat.0, Expr::EnumShorthand { .. } | Expr::Quote(_)) => {
+			Expr::Binary(BinOp::In, pat, iter) if ast::refutable(&pat) => {
 				Ok((Expr::Gen { pat, key: None, iter }, span))
 			}
 			_ => Err(I::fault(at, "not a generator")),

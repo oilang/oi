@@ -1681,6 +1681,17 @@ main :: fn() {
 	assert! c is .red | .green && k is :x | :y && id is int | string
 	assert! opt is .some.(1 | 2) && n is 1..3 | 4..6
 
+	# interpolated strings are patterns
+	if "p={x},{y}" := line do print(x, y)
+	loop "{name}: {score}" in lines do print(name, score)
+	match line {
+		"noop" => tick(),
+		"move {n} to {(home)}" => print("home by", n),
+		"move {n} to {at}" => shift(n, at),
+		_ => (),
+	}
+	assert! "v1.2" is "v{_}" && "1.2" !is "v{_}"
+
 	## loops
 
 	# `loop {}`: infinite

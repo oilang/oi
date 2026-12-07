@@ -521,11 +521,11 @@ fn raw_lex(src: &str, base: usize) -> Vec<(Token, SimpleSpan)> {
 // Expands vars in strings.
 fn expand_string(s: &str, span: SimpleSpan, text: &str) -> Vec<(Token, SimpleSpan)> {
 	let bad = || vec![(Token::Error(text.into()), span)];
-	let part = |toks: &mut Vec<(Token, SimpleSpan)>, t: Token| {
+	let part = |toks: &mut Vec<(Token, SimpleSpan)>, t: Token, at: SimpleSpan| {
 		if toks.len() > 1 {
 			toks.push((Token::Plus, span));
 		}
-		toks.push((t, span));
+		toks.push((t, at));
 	};
 	// width of the open delimiter
 	let open = text.bytes().take_while(|&b| b == b'"').count();
@@ -551,11 +551,15 @@ fn expand_string(s: &str, span: SimpleSpan, text: &str) -> Vec<(Token, SimpleSpa
 				let Some(end) = end.filter(|&end| end > i + 1) else {
 					return bad();
 				};
+
 				if !lit.is_empty() {
-					part(&mut toks, Token::String(std::mem::take(&mut lit).as_str().into()));
+					part(&mut toks, Token::String(std::mem::take(&mut lit).as_str().into()), span);
 				}
-				part(&mut toks, Token::LParen);
+
+				let hole = SimpleSpan::from(span.start + open + i..span.start + open + end + 1);
+				part(&mut toks, Token::LParen, hole);
 				toks.extend(raw_lex(&s[i + 1..end], span.start + open + i + 1));
+
 				let tail = [
 					Token::RParen,
 					Token::Dot,
@@ -563,7 +567,7 @@ fn expand_string(s: &str, span: SimpleSpan, text: &str) -> Vec<(Token, SimpleSpa
 					Token::LParen,
 					Token::RParen,
 				];
-				toks.extend(tail.map(|t| (t, span)));
+				toks.extend(tail.map(|t| (t, hole)));
 			}
 			_ => lit.push(c),
 		}
@@ -572,7 +576,7 @@ fn expand_string(s: &str, span: SimpleSpan, text: &str) -> Vec<(Token, SimpleSpa
 		return vec![(Token::String(lit.as_str().into()), span)];
 	}
 	if !lit.is_empty() {
-		part(&mut toks, Token::String(lit.as_str().into()));
+		part(&mut toks, Token::String(lit.as_str().into()), span);
 	}
 	toks.push((Token::RParen, span));
 	toks

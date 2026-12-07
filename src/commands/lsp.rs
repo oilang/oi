@@ -187,6 +187,7 @@ fn highlight(src: &str) -> Vec<u32> {
 		let (tok, mut from) = (tok.ok(), span.start);
 		if let Some(Token::String(_)) = tok {
 			let code = lex_at(&src[span.clone()], from).into_iter();
+			let code = code.filter(|(_, at)| src.as_bytes()[at.start] != b'{');
 			for (inner, at) in code.filter(|(_, at)| at.into_range().len() < span.len()) {
 				toks.extend([(tok, from..at.start), (Some(inner), at.into_range())]);
 				from = at.end;

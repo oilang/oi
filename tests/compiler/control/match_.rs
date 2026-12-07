@@ -399,3 +399,26 @@ fn covered_match_needs_no_zero() {
 	"#};
 	check(src, "ok.(some.(P.{a = 2})) ok.(none)");
 }
+
+#[test]
+fn string_patterns() {
+	let src = oi! {
+		if "{noun} is {adj}" := "dog is fast" do print(adj, noun)
+	};
+	check(src, "fast dog");
+
+	let src = oi! {
+		n :: 2
+		lines: []?string = ["p=2,3", none, "p=1,3", "p=1"]
+		loop line in lines {
+			match line {
+				.some.("p={(n)},{y}") => print("two then", y),
+				.some.("p={x},{_}") => print("p", x),
+				_ => print("miss"),
+			}
+		}
+		loop "{k}={v}" in ["a=1", "b", "c=3"] do print(k + v)
+	};
+	check(src, ["two then 3", "miss", "p 1", "miss", "a1", "c3"]);
+	fail(r#"match "ab" { "{x}{y}" => 1, _ => 2 }"#, "adjacent holes");
+}

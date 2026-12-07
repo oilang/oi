@@ -57,6 +57,18 @@ string :< {
 		if self.ends_with(suffix) do self[..(self.len() - suffix.len())]
 	}
 
+	## Text of each hole between the given separators.
+	cut_holes :: fn(self; seps: []string) ?[]string {
+		rest := self.cut_prefix(seps[0])?.cut_suffix(seps.last()?)?
+		holes: []string
+		loop sep in seps[1..(seps.len() - 1)] {
+			hole, after := rest.cut(sep)?
+			holes << hole
+			rest = after
+		}
+		holes << rest
+	}
+
 	## Trim whitespace from either side.
 	trim :: fn(self) string {
 		a := 0

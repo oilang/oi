@@ -578,6 +578,7 @@ impl<'a, M: Module> Translator<'a, M> {
 				let d = self.defers[s][i].clone();
 				self.run_defer(d, ret.as_ref())?;
 			}
+
 			for i in (0..self.scopes[s].len()).rev() {
 				let (var, t) = self.scopes[s][i].clone();
 				if self.is_linear(&t) {
@@ -591,13 +592,19 @@ impl<'a, M: Module> Translator<'a, M> {
 						"move it into a fn that consumes it",
 					);
 				}
+
 				let v = self.b.use_var(var);
 				match self.flagged.contains(&var) {
-					true => self.when(v, |s| s.release_value(v, &t)),
+					true => {
+						self.when(v, |s| s.release_value(v, &t));
+						let null = self.b.ins().iconst(self.int, 0);
+						self.b.def_var(var, null);
+					}
 					false => self.release_value(v, &t),
 				}
 			}
 		}
+
 		self.scopes = owned;
 		Ok(())
 	}
