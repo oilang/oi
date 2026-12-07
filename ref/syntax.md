@@ -1688,8 +1688,10 @@ main :: fn() {
 	# interpolated strings are patterns
 	if "p={x},{y}" := line do print(x, y)
 	loop "{name}: {score}" in lines do print(name, score)
+	# a typed hole converts through `TryFrom[string]`
 	match line {
 		"noop" => tick(),
+		"addx {n: int}" => add(n),
 		"move {n} to {(home)}" => print("home by", n),
 		"move {n} to {at}" => shift(n, at),
 		_ => (),

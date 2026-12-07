@@ -422,3 +422,26 @@ fn string_patterns() {
 	check(src, ["two then 3", "miss", "p 1", "miss", "a1", "c3"]);
 	fail(r#"match "ab" { "{x}{y}" => 1, _ => 2 }"#, "adjacent holes");
 }
+
+#[test]
+fn typed_holes() {
+	let src = oi! {
+		P :: struct { x: int, y: int }
+		P : TryFrom[string] < {
+			try_from :: fn(s: string) !Self {
+				"{x: int},{y: int}" := s else do return error("not a point")
+				P.{ x, y }
+			}
+		}
+		say :: fn(line: string) string {
+			match line {
+				"add {n: int}" => (n * 2).str(),
+				"at {p: P}" => (p.x + p.y).str(),
+				"at {s: string}" => s,
+				_ => "miss",
+			}
+		}
+		print(say("add 21"), say("add x"), say("at 3,4"), say("at 3,x"))
+	};
+	check(src, ["42 miss 7 3,x"]);
+}

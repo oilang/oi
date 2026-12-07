@@ -813,6 +813,22 @@ impl<'a, M: Module> Translator<'a, M> {
 			return self.pat_test(&some, (parts, &typ), alone, miss);
 		}
 
+		if let Expr::Bind { name, typ: Some(target), value: None, .. } = &pat.0
+			&& let TypeExpr::Name(target) = &target.0
+		{
+			// convert typed holes through `TryFrom[string]`
+			let recv = Box::new((Expr::Ident(target.clone()), pat.1));
+			let (method, type_args, args) = ("try_from".into(), vec![], vec![(Expr::Dollar, pat.1)]);
+			let outer = self.dollar.replace((sv, st.clone()));
+			let converted = self.expr(&(Expr::MethodCall { recv, method, type_args, args }, pat.1));
+			self.dollar = outer;
+
+			let (value, typ) = converted?;
+			let args = vec![(Expr::Ident(name.clone()), pat.1)];
+			let ok = (Expr::EnumShorthand { variant: "ok".into(), args }, pat.1);
+			return self.pat_test(&ok, (value, &typ), alone, miss);
+		}
+
 		let yes = |s: &mut Self| s.b.ins().iconst(types::I8, 1);
 		let subject = |binds| Some(((sv, st.clone()), binds));
 

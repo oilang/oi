@@ -1063,8 +1063,8 @@ pub fn string_pattern(pat: &Spanned<Expr>) -> Option<(Vec<String>, Vec<Spanned<E
 		match &term.0 {
 			Expr::String(text) => seps.last_mut()?.push_str(text),
 			Expr::MethodCall { recv, method, args, .. } if method == "str" && args.is_empty() => {
-				let bare =
-					matches!(recv.0, Expr::Ident(_)) && recv.1.into_range() == (term.1.start + 1..term.1.end - 1);
+				let bare = matches!(recv.0, Expr::Ident(_) | Expr::Bind { value: None, .. })
+					&& recv.1.into_range() == (term.1.start + 1..term.1.end - 1);
 				holes.push(if bare { (**recv).clone() } else { term.clone() });
 				seps.push(String::new());
 			}
@@ -1072,7 +1072,7 @@ pub fn string_pattern(pat: &Spanned<Expr>) -> Option<(Vec<String>, Vec<Spanned<E
 		}
 	}
 
-	let binds = holes.iter().any(|hole| matches!(hole.0, Expr::Ident(_)));
+	let binds = holes.iter().any(|hole| matches!(hole.0, Expr::Ident(_) | Expr::Bind { .. }));
 	binds.then_some((seps, holes))
 }
 

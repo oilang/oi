@@ -291,6 +291,8 @@ digits[T] :: fn(s: string, neg: bool) ?T {
 	}
 }
 
+string : TryFrom[string] < { try_from :: fn(s: string) !Self do s }
+
 ## UTF-16 strings.
 pub string16 :: struct ([]u16)
 
