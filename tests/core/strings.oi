@@ -58,6 +58,7 @@ test! "lines" {
 
 test! "parsing" {
 	assert! i8.try_from("-42") == -42
+	assert! int.try_from("+4") == 4
 	assert! u8.try_from("300") == ParseError.{ input = "300", want = "number" }
 	assert! f32.try_from("-2.5") == -2.5
 	assert! float.try_from("2.") == ParseError.{ input = "2.", want = "number" }

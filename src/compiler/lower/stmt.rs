@@ -154,8 +154,12 @@ impl<'a, M: Module> Translator<'a, M> {
 						&& !self.is_linear(&typ)
 						&& let Some(repl) = self.out.repl.as_mut()
 					{
-						let cell = Box::into_raw(Box::new(0i64)) as i64;
+						// a cell still holding its own address was never written
+						let cell = Box::leak(Box::new(0i64));
+						*cell = &raw mut *cell as i64;
+						let cell = *cell;
 						repl.push((name.clone(), cell, typ.clone()));
+
 						let addr = self.b.ins().iconst(self.int, cell);
 						let local = self.static_local(addr, typ);
 						let val = self.copy_in(val, &local.typ);
@@ -470,9 +474,14 @@ impl<'a, M: Module> Translator<'a, M> {
 				}
 
 				// refutable binds
-				Expr::OrElse { value, body } if matches!(value.0, Expr::PatBind { .. }) => {
+				Expr::OrElse { value, body } if let Expr::PatBind { pat, .. } = &value.0 => {
 					if !control::diverges(body) {
 						return fail("this pattern can miss", value.1, "needs an `else` that diverges");
+					}
+					let names = crate::ast::bound_names(pat);
+					if self.out.repl.is_some() && self.script && self.scopes.len() == 1 && !names.is_empty() {
+						let kept = control::kept_binds(value, body, &names);
+						return self.block_tail(&[kept, stmts[i + 1..].to_vec()].concat(), tail);
 					}
 					let guard = control::clause_if((**value).clone(), &stmts[i + 1..], Some(body));
 					return self.branching(&(guard, stmt.1), tail, true);

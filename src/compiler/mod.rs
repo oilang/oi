@@ -2629,6 +2629,10 @@ impl Compiler {
 
 	pub fn compile(&mut self, program: Program) -> Result<*const u8, Diagnostic> {
 		let (t, n) = (Instant::now(), self.timings.len());
+		if let Some(repl) = self.out.repl.as_mut() {
+			// SAFETY: repl cells are leaked
+			repl.retain(|(_, cell, _)| unsafe { *(*cell as *const i64) } != *cell);
+		}
 		let kept = (self.out.repl.clone(), self.out.anys.clone());
 		let id = (self.build(program)).inspect_err(|_| {
 			// a failed build half defines the JIT, so a repl moves to a fresh one

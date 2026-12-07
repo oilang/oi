@@ -284,7 +284,7 @@ digits[T] :: fn(s: string, neg: bool) ?T {
 [T: Number] T : TryFrom[string] < {
 	try_from :: fn(s: string) ParseError!Self {
 		neg :: s.starts_with("-")
-		str :: if neg { s[1..] } else { s }
+		str :: if neg || s.starts_with("+") do s[1..] else do s
 		digits[T](str, neg) or {
 			return ParseError.{ input = s, want = "number" }
 		}

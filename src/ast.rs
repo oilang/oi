@@ -1076,6 +1076,16 @@ pub fn string_pattern(pat: &Spanned<Expr>) -> Option<(Vec<String>, Vec<Spanned<E
 	binds.then_some((seps, holes))
 }
 
+// Lists the names a pattern binds.
+pub fn bound_names(pat: &Spanned<Expr>) -> Vec<String> {
+	let subs = match (&pat.0, string_pattern(pat)) {
+		(Expr::Ident(name) | Expr::Bind { name, value: None, .. }, _) => return vec![name.clone()],
+		(_, Some((_, holes))) => holes,
+		(pat, None) => pattern_slots(&mut pat.clone()).into_iter().map(|slot| slot.clone()).collect(),
+	};
+	subs.iter().flat_map(bound_names).filter(|name| name != "_").collect()
+}
+
 // Whether a generator's pattern can miss an item.
 pub fn refutable(pat: &Spanned<Expr>) -> bool {
 	matches!(pat.0, Expr::EnumShorthand { .. } | Expr::Quote(_)) || string_pattern(pat).is_some()

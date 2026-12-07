@@ -266,6 +266,7 @@ pub enum Token {
 	// binary operators
 	#[token("+")]
 	Plus,
+	SpacePlus,
 	#[token("-")]
 	Minus,
 	SpaceMinus,
@@ -451,7 +452,7 @@ impl fmt::Display for Token {
 			Token::DotDot => write!(f, ".."),
 			Token::Dot | Token::SpaceDot => write!(f, "."),
 			Token::Colon => write!(f, ":"),
-			Token::Plus => write!(f, "+"),
+			Token::Plus | Token::SpacePlus => write!(f, "+"),
 			Token::Minus | Token::SpaceMinus => write!(f, "-"),
 			Token::Asterisk => write!(f, "*"),
 			Token::StarStar => write!(f, "**"),
@@ -714,12 +715,16 @@ pub fn lex_at(src: &str, base: usize) -> Vec<(Token, SimpleSpan)> {
 				let spaced = !gap.is_empty() && (!gap.contains('\n') || line_binds(&raw[i..], src, base));
 				out.push((if spaced { Token::SpaceDot } else { Token::Dot }, *span));
 			}
-			// asymmetric spacing is a negation
-			Token::Minus if i > 0 => {
+			// asymmetric spacing is a sign
+			Token::Minus | Token::Plus if i > 0 => {
 				let before = text(raw[i - 1].1.end, span.start);
 				let after = raw.get(i + 1).map(|(_, next)| text(span.end, next.start));
 				let lead = !before.is_empty() && after == Some("");
-				out.push((if lead { Token::SpaceMinus } else { Token::Minus }, *span));
+				out.push(match (tok, lead) {
+					(Token::Minus, true) => (Token::SpaceMinus, *span),
+					(Token::Plus, true) => (Token::SpacePlus, *span),
+					_ => (*tok, *span),
+				});
 			}
 			Token::Not if i > 0 && !text(raw[i - 1].1.end, span.start).is_empty() => match raw.get(i + 1) {
 				Some((fusable @ (Token::In | Token::Is), next)) if next.start == span.end => {

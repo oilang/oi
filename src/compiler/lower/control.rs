@@ -1,5 +1,6 @@
 use std::borrow::Cow;
 
+use crate::ast::{bind, place};
 use crate::compiler::expand;
 
 use super::*;
@@ -82,6 +83,15 @@ fn chained(cond: &Expr) -> bool {
 		Expr::Binary(BinOp::And, lhs, rhs) => chained(&lhs.0) || chained(&rhs.0),
 		_ => false,
 	}
+}
+
+// Rewrites pattern binds into top-level binds.
+pub(super) fn kept_binds(guard: &Spanned<Expr>, els: &[Spanned<Expr>], names: &[String]) -> Vec<Spanned<Expr>> {
+	let span = guard.1;
+	let caps = Expr::Tuple(names.iter().map(|name| (None, place(name, None, span))).collect());
+	let kept = bind("$kept", (clause_if(guard.clone(), &[(caps, span)], Some(els)), span));
+	let field = |(i, name): (usize, &String)| bind(name, place("$kept", Some(&i.to_string()), span));
+	[kept].into_iter().chain(names.iter().enumerate().map(field)).collect()
 }
 
 // Labels the inner levels of a `;` nest.
@@ -179,7 +189,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		{
 			// pattern unwrapping and then destructuring
 			let value = std::mem::replace(value, Box::new((Expr::Ident("$pat".into()), h.1)));
-			let unwrap = Box::new(crate::ast::bind("$pat", *value));
+			let unwrap = Box::new(bind("$pat", *value));
 			return Ok((Expr::Binary(BinOp::And, unwrap, Box::new(pat)), h.1));
 		}
 		let Expr::Block(body) = &h.0 else { return Ok(h.clone()) };

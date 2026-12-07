@@ -41,3 +41,15 @@ fn session_outlives_new_types_and_failed_lines() {
 	let src = "print 1\nprint \"s\"\nx := :ok\nf :: fn() int { nope() }; print f()\nprint x == :ok\n";
 	assert_eq!(repl(src), "1\ns\n:ok\ntrue");
 }
+
+#[test]
+fn refutable_binds_outlive_the_line() {
+	let src = indoc::indoc! {r#"
+		"{a},{b: int}" := "x,3" else do return
+		print(a, b)
+		y := 1
+		"no{y}" := "q" else do return
+		print(y)
+	"#};
+	assert_eq!(repl(src), "3\nx 3\n1\n1");
+}

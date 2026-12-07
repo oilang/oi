@@ -694,7 +694,7 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 		.boxed();
 
 	let op_ref = select! {
-		Token::Plus => BinOp::Add, Token::Minus | Token::SpaceMinus => BinOp::Sub, Token::Asterisk => BinOp::Mul,
+		Token::Plus | Token::SpacePlus => BinOp::Add, Token::Minus | Token::SpaceMinus => BinOp::Sub, Token::Asterisk => BinOp::Mul,
 		Token::StarStar => BinOp::Pow, Token::Slash => BinOp::Div, Token::Percent => BinOp::Mod,
 		Token::Amp => BinOp::BitAnd, Token::Pipe => BinOp::BitOr, Token::Tilde => BinOp::BitXor,
 		Token::LtLt => BinOp::Shl, Token::GtGt => BinOp::Shr, Token::Eq => BinOp::Eq, Token::Ne => BinOp::Ne,
@@ -824,6 +824,7 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 				prefix(13, just(Token::Minus).or(just(Token::SpaceMinus)), |_, rhs, ex| {
 					(Expr::Negative(Box::new(rhs)), ex.span())
 				}),
+				prefix(13, just(Token::Plus).or(just(Token::SpacePlus)), |_, rhs, _| rhs),
 				prefix(13, just(Token::ArrowL), |_, rhs, ex| {
 					(Expr::Recv(Box::new(rhs)), ex.span())
 				}),

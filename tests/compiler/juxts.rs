@@ -76,9 +76,10 @@ fn leading_arg_is_any_expr() {
 		print p
 		print p.x + 10
 		print -2
+		print +2
 		print 1 - 2
 	"#};
-	check(src, ["Point.{x = 1, y = 2}", "11", "-2", "-1"]);
+	check(src, ["Point.{x = 1, y = 2}", "11", "-2", "2", "-1"]);
 }
 
 #[test]
