@@ -46,7 +46,7 @@ fn chain(cond: &Spanned<Expr>) -> Vec<Spanned<Expr>> {
 }
 
 // An `if` on a header chain's clauses, whose `else` takes a miss.
-fn clause_if(cond: Spanned<Expr>, then: &[Spanned<Expr>], els: Option<&[Spanned<Expr>]>) -> Expr {
+pub(super) fn clause_if(cond: Spanned<Expr>, then: &[Spanned<Expr>], els: Option<&[Spanned<Expr>]>) -> Expr {
 	let (cond, then, els) = (Box::new(cond), then.to_vec(), els.map(<[_]>::to_vec));
 	Expr::If { cond, then, els, chain: true }
 }

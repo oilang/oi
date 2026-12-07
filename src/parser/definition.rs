@@ -576,7 +576,7 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 	let match_expr = just(Token::Match)
 		.ignore_then(match_subjects.or_not())
 		.then(brace(arm.repeated().collect::<Vec<_>>()))
-		.then(else_tail.or_not())
+		.then(else_tail.clone().or_not())
 		.map_with(|((subject, arms), else_body), ex| {
 			(
 				Expr::Match {
@@ -1015,6 +1015,13 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 		.boxed();
 	let with_lead = lead.clone().then(trailing.or_not()).map(|(l, t)| (Some(l), t)).boxed();
 	let (bind, test) = stmt::binds(p, level(None, Trails::Off), pat.or(header_expr.clone()).boxed());
+
+	// refutable binds
+	let opens = select! { Token::String(_) | Token::Dot | Token::SpaceDot | Token::LParen => () };
+	let miss = else_tail.or_not().map(Option::unwrap_or_default);
+	let bind_else = opens.rewind().ignore_then(test.clone().map(Box::new)).then(miss);
+	let bind_else = bind_else.map_with(|(value, body), ex| (Expr::OrElse { value, body }, ex.span()));
+	p.bind_else.clone().define(bind_else);
 	header_cond.define(bind.or(test).or(header_expr.clone()));
 
 	defer_body.define(level(

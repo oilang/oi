@@ -197,6 +197,7 @@ pub(super) struct Parsers<'token, I: Tokens<'token>> {
 	pub(super) expr: P<'token, I, Spanned<Expr>>,
 	pub(super) juxt_expr: P<'token, I, Spanned<Expr>>,
 	pub(super) top_comp: Rec<'token, I, Spanned<Expr>>,
+	pub(super) bind_else: Rec<'token, I, Spanned<Expr>>,
 }
 
 // One entry of a struct/enum/trait body.
@@ -608,6 +609,7 @@ where
 		expr: expr.clone().boxed(),
 		juxt_expr: juxt_expr.clone().boxed(),
 		top_comp: Recursive::declare(),
+		bind_else: Recursive::declare(),
 	};
 	expr.define(definition::definition(&p, header_expr, header_cond, juxt_expr));
 	stmt::stmt(&p, stmt, do_stmt, place, bind);

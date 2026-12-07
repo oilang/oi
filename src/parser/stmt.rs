@@ -288,7 +288,8 @@ pub(super) fn stmt<'token, I: Tokens<'token>>(
 			.or(place_assign)
 			.or(multi_assign)
 			.or(assign.clone())
-			.or(map_delete),
+			.or(map_delete)
+			.or(p.bind_else.clone()),
 	);
 	stmt.define(doc.or(place.clone()).or(p.macro_def.clone()).or(return_list.clone()).or(values));
 	do_stmt.define(place.clone().or(return_list).or(p.juxt_expr.clone()));

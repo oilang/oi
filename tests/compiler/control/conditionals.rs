@@ -145,6 +145,32 @@ fn header_binding() {
 }
 
 #[test]
+fn bind_else() {
+	let src = oi! {
+		Coin :: enum { quarter(int) penny }
+		name :: fn(c: Coin, loud: bool) string {
+			.quarter.(n) := c else if loud { return "PENNY" } else do return "penny"
+			"q{n}"
+		}
+		loop line in ["p=1,2", "q"] {
+			"p={x},{y}" := line else do continue
+			print(x + y)
+		}
+		print(
+			name(.penny, true),
+			name(.penny, false),
+			name(.quarter.(5), false),
+			[1].map { v := $ * 2; v },
+		)
+	};
+	check(src, ["12", "PENNY penny q5 [2]"]);
+	fail(
+		["o: ?int = 9", ".some.(n) := o else do print(n)"],
+		"needs an `else` that diverges",
+	);
+}
+
+#[test]
 fn header_bind_scoped_to_body() {
 	let src = indoc! {"
 		Coin :: enum { quarter(int) penny }

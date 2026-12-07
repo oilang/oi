@@ -668,6 +668,18 @@ pub fn splice_raw(
 	Ok(out)
 }
 
+// Whether the given line binds with a `:=` outside brackets.
+fn line_binds(toks: &[(Token, SimpleSpan)], src: &str, base: usize) -> bool {
+	let rest = &src[toks[0].1.start - base..];
+	let eol = toks[0].1.start + rest.find(['\n', ';']).unwrap_or(rest.len());
+	let mut depth = 0;
+	toks.iter().take_while(|(_, span)| span.start < eol).any(|(tok, _)| {
+		depth += i32::from(matches!(tok, Token::LParen | Token::LBracket | Token::LBrace));
+		depth -= i32::from(matches!(tok, Token::RParen | Token::RBracket | Token::RBrace));
+		depth == 0 && *tok == Token::Bind
+	})
+}
+
 // Lex `src`, shifting every span by `base` so a file lexed in isolation lands at its offset in the `Program`.
 // Converts errors into tokens so parsing stays recoverable.
 // Inserts `DocBreak` between consecutive `Doc` tokens separated by at least one newline.
@@ -699,7 +711,7 @@ pub fn lex_at(src: &str, base: usize) -> Vec<(Token, SimpleSpan)> {
 			}
 			Token::Dot if i > 0 => {
 				let gap = text(raw[i - 1].1.end, span.start);
-				let spaced = !gap.is_empty() && !gap.contains('\n');
+				let spaced = !gap.is_empty() && (!gap.contains('\n') || line_binds(&raw[i..], src, base));
 				out.push((if spaced { Token::SpaceDot } else { Token::Dot }, *span));
 			}
 			// asymmetric spacing is a negation

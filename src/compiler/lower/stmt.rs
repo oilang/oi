@@ -465,17 +465,17 @@ impl<'a, M: Module> Translator<'a, M> {
 				Expr::If { cond, then, els: None, .. }
 					if !want && matches!(cond.0, Expr::Is { .. }) && control::diverges(then) =>
 				{
-					let els = Some(stmts[i + 1..].to_vec());
-					let guard = (
-						Expr::If {
-							cond: cond.clone(),
-							then: then.clone(),
-							els,
-							chain: false,
-						},
-						stmt.1,
-					);
-					return self.branching(&guard, tail, true);
+					let guard = control::clause_if((**cond).clone(), then, Some(&stmts[i + 1..]));
+					return self.branching(&(guard, stmt.1), tail, true);
+				}
+
+				// refutable binds
+				Expr::OrElse { value, body } if matches!(value.0, Expr::PatBind { .. }) => {
+					if !control::diverges(body) {
+						return fail("this pattern can miss", value.1, "needs an `else` that diverges");
+					}
+					let guard = control::clause_if((**value).clone(), &stmts[i + 1..], Some(body));
+					return self.branching(&(guard, stmt.1), tail, true);
 				}
 
 				Expr::If { .. } | Expr::Match { .. } | Expr::Loop { .. } | Expr::Labeled { .. } => {
