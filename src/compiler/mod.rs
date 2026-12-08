@@ -2502,6 +2502,7 @@ impl<M: Module> Compiler<M> {
 			self_name: None,
 			slots: vec![],
 			addressed: HashSet::new(),
+			tested: HashSet::new(),
 			aliases: vec![],
 			flagged: vec![],
 			linear: vec![],

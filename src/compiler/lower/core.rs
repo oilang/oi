@@ -287,6 +287,9 @@ impl<'a, M: Module> Translator<'a, M> {
 						d.with_label(format!("`{written}` splices `{name}` as code"))
 							.with_note(format!("for its text, use `{written}.str()`"))
 					}
+					_ if self.tested.contains(name) => d
+						.with_label("`is` binds nothing")
+						.with_note(format!("to bind `{name}`, use `P := x`")),
 					_ => d.with_label("not found in scope"),
 				}
 			}

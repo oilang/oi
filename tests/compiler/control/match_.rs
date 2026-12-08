@@ -379,10 +379,10 @@ fn alternatives_bind() {
 }
 
 #[test]
-fn is_pattern_rejects_binds() {
+fn is_pattern_ignores_names() {
 	fail(
-		["o: ?(int, int) = .none", "print(o is .some.((a, 1)))"],
-		"`is` can't bind names",
+		["o: ?int = .none", "o is .some.(a)", "print(a)"],
+		"to bind `a`, use `P := x`",
 	);
 }
 

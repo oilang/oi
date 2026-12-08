@@ -82,6 +82,7 @@ pub(super) struct Translator<'a, M: Module> {
 	pub anon_ctx: Option<String>,
 	pub slots: Vec<String>,
 	pub addressed: HashSet<String>,
+	pub tested: HashSet<String>,
 	pub aliases: Vec<Variable>,
 	pub flagged: Vec<Variable>,
 	pub linear: Vec<(Variable, Spanned<String>)>,

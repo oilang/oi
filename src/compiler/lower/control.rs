@@ -702,11 +702,11 @@ impl<'a, M: Module> Translator<'a, M> {
 				_ => None,
 			};
 
-			let binds_names = binds.iter().any(|(_, names)| !names.is_empty());
-			if arm.is && binds_names {
-				return fail("`is` can't bind names", arm.patterns[0].1, "binds a name")
-					.map_err(|d| d.with_note("to bind, use `if P := x { .. }`, or `_` to ignore"));
+			if arm.is {
+				self.tested
+					.extend(binds.drain(..).flat_map(|(_, names)| names).map(|(name, ..)| name));
 			}
+			let binds_names = binds.iter().any(|(_, names)| !names.is_empty());
 
 			if i > 0 && falls(&arms[i - 1]) && (unwrapping.is_some() || binds_names) {
 				let msg = "`fallthrough` into an arm that binds names";
