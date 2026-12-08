@@ -21,6 +21,19 @@ fn fn_calls() {
 }
 
 #[test]
+fn deep_recursion() {
+	check(
+		oi! {
+			f :: fn(n: int) int {
+				if n == 0 do 0 else { 1 + f(n - 1) }
+			}
+			print(f(1000000))
+		},
+		"1000000",
+	);
+}
+
+#[test]
 fn fn_return() {
 	let src = indoc! {"
 		add :: fn(x: int, y: int) int {

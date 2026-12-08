@@ -26,8 +26,12 @@ fn main() -> ExitCode {
 		let _ = oi::loader::OVERLAY.set(overlay);
 	}
 
-	match commands::dispatch(cli.command.unwrap_or(cli::Command::Repl)) {
-		Ok(()) => ExitCode::SUCCESS,
-		Err(_) => ExitCode::FAILURE,
+	// run on a big stack so deep recursion doesn't overflow
+	let command = cli.command.unwrap_or(cli::Command::Repl);
+	let worker = std::thread::Builder::new().name("main".into()).stack_size(1 << 30);
+	match worker.spawn(|| commands::dispatch(command)).expect("spawn").join() {
+		Ok(Ok(())) => ExitCode::SUCCESS,
+		Ok(Err(_)) => ExitCode::FAILURE,
+		Err(panic) => std::panic::resume_unwind(panic),
 	}
 }
