@@ -47,7 +47,8 @@ impl<'a, M: Module> Translator<'a, M> {
 		let Expr::Ident(name) = &tuple.0 else { return None };
 
 		let recv = (!self.vars.contains_key(name)).then(|| self.types.named(name, tuple.1).ok())??;
-		self.resolve_method(&recv, field)
+		let own = self.resolve_method(&recv, field);
+		own.or_else(|| (self.blanket_fills(&recv, field).into_iter()).find_map(|key| self.self_instance(&key, &recv)))
 	}
 
 	// Declare an anon fn literal, with the FuncId of its code.

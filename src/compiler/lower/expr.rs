@@ -1202,17 +1202,13 @@ impl<'a, M: Module> Translator<'a, M> {
 					}
 					h => h,
 				};
-				let sig = match (ret, hint) {
-					(Some(ret), _) => AnonSig::Explicit(ret),
-					(None, Some(t @ Typ::Fn(..))) => AnonSig::Inferred(t.clone()),
-					(None, _) => {
-						return fail(
-							"anonymous functions need an explicit return type",
-							expr.1,
-							"add a return type, e.g. `fn [] () int { ... }`",
-						);
-					}
+
+				let unit = (TypeExpr::unit(), expr.1);
+				let sig = match hint {
+					Some(t @ Typ::Fn(..)) if ret.is_none() => AnonSig::Inferred(t.clone()),
+					_ => AnonSig::Explicit(ret.as_deref().unwrap_or(&unit)),
 				};
+
 				Ok(self.declare_anon_fn(captures, params, *params_tuple, sig, body, expr.1)?.0)
 			}
 

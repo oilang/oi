@@ -317,11 +317,9 @@ fn implicit_capture_ignores_match_bound_name() {
 }
 
 #[test]
-fn bare_fn_still_needs_ret_without_context() {
-	let src = indoc! {"
-		f := fn { 21 }
-	"};
-	fail(src, "explicit return type");
+fn bare_fn_returns_unit_without_context() {
+	fail("f := fn { 21 }", "expected () return value, got int");
+	check(oi! { n := 0; add := fn [mut n] (x: int) { n += x }; add(2); n }, "2");
 }
 
 #[test]
