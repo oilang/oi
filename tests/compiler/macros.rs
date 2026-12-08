@@ -1258,3 +1258,26 @@ fn use_takes_unquoted_names() {
 	let uses = "uses! :: fn(alias: Ast, m: Ast) Ast { fs := [`ceil`]; `%alias :: use %m\nuse math.{ %{..fs} }` }";
 	check([uses, "uses!(mm, core.math)", "print(mm.floor(ceil(1.5)))"], "2.0");
 }
+
+#[test]
+fn macro_built_type() {
+	// as a field
+	let src = oi! {
+		use math.Vec2
+		Body :: struct { pos: Vec2 }
+		height :: fn(body: Body) float { body.pos.y }
+		print(height(Body.{ pos = .{ 1.0, 2.0 } }))
+	};
+	check(src, "2.0");
+
+	// in method sig
+	let src = oi! {
+		use math.Vec2
+		use json
+		Body :: struct { pos: Vec2[int] }
+		Body :< { moved :: fn(self) Body { self } }
+		print(Body.{ pos = .{ 1, 2 } }.moved().pos.y)
+		print((1 2).to_json())
+	};
+	check(src, ["2", "[1,2]"]);
+}

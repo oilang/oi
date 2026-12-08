@@ -1608,6 +1608,11 @@ impl<M: Module> Compiler<M> {
 			});
 
 			if done.is_empty() {
+				// allow macro-built types
+				if !placeholders.is_empty() && self.stage0 {
+					break;
+				}
+
 				if !placeholders.is_empty() {
 					return Err(err.unwrap());
 				}
@@ -1617,6 +1622,9 @@ impl<M: Module> Compiler<M> {
 			}
 			structs.extend(done);
 		}
+
+		// stage0 placeholders for types macros haven't built yet
+		let unbuilt: HashSet<String> = pending.iter().map(|(n, _)| n.to_string()).collect();
 
 		let base = proto.with_structs(&structs);
 		base.check_annotations(scope_of)?;
@@ -1728,6 +1736,12 @@ impl<M: Module> Compiler<M> {
 			let types = base.with_self(self_type).with_scope(item.scope);
 			let (resolved, ret) = types.resolve_params_ret(&item.params, &item.ret)?;
 			let ret = ret.map_or_else(Typ::unit, |(typ, _)| typ);
+
+			// skip fns over unbuilt types because any layout is a guess
+			if !resolved.iter().map(|(_, t, _)| t).chain([&ret]).all(|t| ref_guarded(t, &unbuilt, None)) {
+				continue;
+			}
+
 			let params: Vec<FnParam> = (item.params.iter().zip(&resolved))
 				.map(|(p, (_, t, _))| FnParam {
 					escapes: escapes(&p.name, t, item.body),
@@ -1858,6 +1872,7 @@ impl<M: Module> Compiler<M> {
 		}
 
 		// lower bodies
+		others.retain(|item| funcs.contains_key(&item.key));
 		let mut unlowered: HashMap<FuncId, usize> = others
 			.iter()
 			.enumerate()
