@@ -447,7 +447,7 @@ impl<'a, M: Module> Translator<'a, M> {
 				};
 				self.truncate(wide, target, to_signed)
 			}
-			(_, Int(_) | UInt(_) | ISize | USize | Rune) => self.truncate(val, target, signed),
+			(_, Int(_) | UInt(_) | ISize | USize | Rune | Typ::Bool) => self.truncate(val, target, signed),
 			(UInt(64), Typ::Struct(n, _)) if n.starts_with(role::BITS.path()) => {
 				let words = self.ld_word(val, 0);
 				self.ld_word(words, 0)

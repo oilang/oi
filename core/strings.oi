@@ -318,6 +318,12 @@ rune :< {
 	}
 }
 
+string : Cmp < {
+	cmp :: fn(self, o: Self) Ordering {
+		unsafe rt.oi_str_cmp(self, o).cmp(0)
+	}
+}
+
 string : From[rune] < {
 	from :: fn(r: rune) Self do r.str()
 }

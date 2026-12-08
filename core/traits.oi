@@ -12,6 +12,12 @@ pub Ordering :: enum { less, equal, greater }
 	eq :: fn(self, other: Self) bool do self.cmp(other) == .equal
 }
 
+[N: Number] N : Cmp < {
+	cmp :: fn(self, o: Self) Ordering {
+		if self < o { .less } else if self > o { .greater } else { .equal }
+	}
+}
+
 # arithmetic
 @lang pub Neg :: trait {
 	neg: fn(self) Self

@@ -1,8 +1,12 @@
 use crate::helpers::*;
 
 #[test]
-fn float_to_int_truncates_toward_zero() {
+fn to_int() {
+	// float -> int truncates toward zero
 	check("print(int.(2.9), int.(-2.9), u8.(f32.(3.7)))", "2 -2 3");
+
+	// bool -> int is one or zero
+	check("yes := 1 > 0; print(int.(yes), u8.(!yes))", "1 0");
 }
 
 #[test]

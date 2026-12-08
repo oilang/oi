@@ -81,6 +81,17 @@ fn orderings_derive_from_cmp() {
 }
 
 #[test]
+fn builtins_fill_cmp() {
+	let src = oi! {
+		max[T: Cmp] :: fn(a: T, b: T) T {
+			if a.cmp(b) == .greater { a } else { b }
+		}
+		print(1.5.cmp(2.0), "b".cmp("a"), "a".cmp("a"), max(3, 7), max("x", "b"))
+	};
+	check(src, "less greater equal 7 x");
+}
+
+#[test]
 fn unordered_struct_is_rejected() {
 	let src = indoc! {"
 		Point :: struct { x: int, y: int }

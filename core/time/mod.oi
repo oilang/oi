@@ -74,7 +74,7 @@ Duration : Mul[float] < {
 	mul :: fn(self; k: float) Self { .{ int.(round(float.(self.ns) * k)) } }
 }
 Duration : Cmp < {
-	cmp :: fn(self, o: Self) Ordering { if self.ns < o.ns { .less } else if self.ns > o.ns { .greater } else { .equal } }
+	cmp :: fn(self, o: Self) Ordering { self.ns.cmp(o.ns) }
 }
 
 ## Monotonic time.
@@ -106,7 +106,7 @@ Instant : Add[Duration] < {
 	add :: fn(self; d: Duration) Self { .{ self.ns + d.ns } }
 }
 Instant : Cmp < {
-	cmp :: fn(self, o: Self) Ordering { if self.ns < o.ns { .less } else if self.ns > o.ns { .greater } else { .equal } }
+	cmp :: fn(self, o: Self) Ordering { self.ns.cmp(o.ns) }
 }
 
 ## Clock time, in nanoseconds since the Unix epoch.
