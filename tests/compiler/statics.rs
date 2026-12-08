@@ -5,7 +5,7 @@ use crate::helpers::{check, fail, oi};
 
 #[test]
 fn static_is_shared_by_every_fn() {
-	let src = indoc! {r#"
+	let src = oi! {
 		counter := 0
 		foo: []int
 		idk := [ "foo" "bar" ]
@@ -20,13 +20,25 @@ fn static_is_shared_by_every_fn() {
 			idk << "baz"
 			print(counter, foo.len(), idk.len())
 		}
-	"#};
+	};
 	check(src, [r#"["foo", "bar"]"#, "2 0 3"]);
 }
 
 #[test]
+fn script_static_is_shared_by_every_fn() {
+	let src = oi! {
+		total := 0
+		bump :: fn() do total += 1
+		total = 10
+		bump()
+		print(total)
+	};
+	check(src, "11");
+}
+
+#[test]
 fn struct_static_is_assignable_whole_and_by_field() {
-	let src = indoc! {r#"
+	let src = oi! {
 		Godot :: struct { ptr: int, name: string }
 
 		handle := Godot.{}
@@ -40,7 +52,7 @@ fn struct_static_is_assignable_whole_and_by_field() {
 			handle.ptr = 9
 			print(handle.ptr)
 		}
-	"#};
+	};
 	check(src, ["0", "7 godot", "9"]);
 }
 

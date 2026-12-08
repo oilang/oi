@@ -1211,6 +1211,17 @@ impl<M: Module> Compiler<M> {
 			}
 		}
 
+		// static binds
+		let script = !has_main && self.out.repl.is_none();
+		let mut fn_named = HashSet::new();
+		for (_, (item, _)) in program.items().filter(|(scope, _)| script && scope.module.is_empty()) {
+			if let Expr::Fn(func) = item {
+				let mut used = HashSet::new();
+				item.idents(&mut used);
+				fn_named.extend(used.into_iter().filter(|name| func.params.iter().all(|p| p.name != *name)));
+			}
+		}
+
 		for (scope, item) in program.items() {
 			match &item.0 {
 				Expr::StructDef(StructDef { name, type_params, fields, fills }) => {
@@ -1320,6 +1331,7 @@ impl<M: Module> Compiler<M> {
 						let Some((supers, def, _)) = traits.get(claimed[i].0.as_str()) else {
 							continue;
 						};
+
 						let by = |m: &Spanned<Expr>| {
 							given(m) || def.methods.iter().any(|d| given(d) && d.0.def_name() == m.0.def_name())
 						};
@@ -1344,6 +1356,7 @@ impl<M: Module> Compiler<M> {
 						.collect();
 					let mut bounds = type_params.clone();
 					qualify_bounds(scope, &mut bounds);
+
 					let generic_self = recv.is_some() || !type_params.is_empty();
 					for (tn, args) in &claimed {
 						self.world.claim_args.insert((typ.clone(), tn.clone()), args.to_vec());
@@ -1473,8 +1486,13 @@ impl<M: Module> Compiler<M> {
 					foreign_items.push((name.clone(), t.clone(), item.1, scope));
 				}
 				// statics
-				Expr::Bind { mutable: true, name, typ, value } if has_main || !scope.module.is_empty() => {
+				Expr::Bind { mutable: true, name, typ, value }
+					if has_main || !scope.module.is_empty() || fn_named.contains(name) =>
+				{
 					let init = value.as_ref().map(|v| (**v).clone());
+					if script && scope.module.is_empty() {
+						loose_refs.push(item);
+					}
 					static_items.push((name.clone(), typ.clone(), init, scope, item.1));
 				}
 				Expr::Bind {
@@ -1889,25 +1907,36 @@ impl<M: Module> Compiler<M> {
 
 		// one zeroed cell per static
 		for (name, annot, init, scope, span) in static_items {
-			let types = base.with_scope(scope);
+			let (types, script) = (base.with_scope(scope), script && scope.module.is_empty());
 			let typ = match (&annot, &init) {
 				(Some((t, s)), _) => types.resolve(t, *s)?,
 				(None, Some((Expr::Call { name, .. }, _))) if let Some(sig) = funcs.get(&scope.qualify_name(name)) => {
 					sig.ret.clone()
 				}
-				(None, Some(init)) => static_typ(&init.0, &types, span)?,
+				(None, Some(init)) => match static_typ(&init.0, &types, span) {
+					Err(_) if script => continue,
+					typ => typ?,
+				},
 				(None, None) => {
 					let msg = format!("static `{}` needs a type annotation", display_name(&name));
 					return fail(msg, span, "cannot infer a type without an initializer");
 				}
 			};
+
+			if script && self.world.statics.contains_key(&name) {
+				continue;
+			}
+
 			let sym = oi_symbol(&format!("static_{name}"));
 			self.module
 				.declare_data(&sym, Linkage::Local, true, false)
 				.expect("declare static");
 			define_data(&mut self.module, &sym, vec![0; 8]);
 			self.world.statics.insert(name.clone(), (sym, typ));
-			self.static_inits.push((name, span, init));
+
+			if !script {
+				self.static_inits.push((name, span, init));
+			}
 		}
 
 		// gather loose top-level statements

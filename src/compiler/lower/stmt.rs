@@ -164,26 +164,28 @@ impl<'a, M: Module> Translator<'a, M> {
 						self.move_resource(v, &typ)?;
 					}
 
-					// a repl's top-level binds live in leaked cells that later lines read
-					if *mutable
-						&& self.script
-						&& self.scopes.len() == 1
-						&& !self.is_linear(&typ)
-						&& let Some(repl) = self.out.repl.as_mut()
-					{
-						// a cell still holding its own address was never written
-						let cell = Box::leak(Box::new(0i64));
-						*cell = &raw mut *cell as i64;
-						let cell = *cell;
-						repl.push((name.clone(), cell, typ.clone()));
+					// top-level binds
+					if *mutable && self.script && self.scopes.len() == 1 {
+						let linear = self.is_linear(&typ);
+						let cell = match self.out.repl.as_mut() {
+							Some(repl) if !linear => {
+								let cell = Box::leak(Box::new(0i64));
+								*cell = &raw mut *cell as i64;
+								repl.push((name.clone(), *cell, typ.clone()));
+								let addr = self.b.ins().iconst(self.int, *cell);
+								Some(self.static_local(addr, typ.clone()))
+							}
+							None if self.world.statics.contains_key(name) => self.vars.get(name).cloned(),
+							_ => None,
+						};
 
-						let addr = self.b.ins().iconst(self.int, cell);
-						let local = self.static_local(addr, typ);
-						let val = self.copy_in(val, &local.typ);
-						self.untemp(val);
-						self.write_local(&local, val);
-						self.vars.insert(name.clone(), local);
-						continue;
+						if let Some(local) = cell.filter(|l| l.stat && l.typ == typ) {
+							let val = self.copy_in(val, &typ);
+							self.untemp(val);
+							self.write_local(&local, val);
+							self.vars.insert(name.clone(), local);
+							continue;
+						}
 					}
 
 					// zeros are already owned
