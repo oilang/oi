@@ -20,6 +20,7 @@ test! "hex and bin" {
 		assert! n.bin() == bin
 	}
 	assert! int.min.hex() == "-8000000000000000"
+	assert! u64.max.hex() == "ffffffffffffffff" && i4.(-8).bin() == "-1000" && u2.(3).hex() == "3"
 }
 
 test! "float fixed" {

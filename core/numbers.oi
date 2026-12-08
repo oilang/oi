@@ -1,6 +1,6 @@
 module core
 
-int :< {
+[T: Integer] T :< {
 	## Lowercase hexadecimal digits, with a leading `-` when negative.
 	hex :: fn(self) string { radix_str(self, 16) }
 
@@ -9,12 +9,14 @@ int :< {
 }
 
 ## Digits of `n` in `base`, 2 to 16.
-radix_str :: fn(n, base: int) out: string {
+radix_str[T: Integer] :: fn(n: T, base: int) out: string {
+	if T.bits < 64 do return radix_str(int.(n), base)
 	rest := n
 	loop rest != 0 || out == "" {
-		digit :: if n < 0 { -(rest % base) } else { rest % base }
+		remainder :: int.(rest % T.(base))
+		digit :: if remainder < 0 { -remainder } else { remainder }
 		out = "0123456789abcdef"[digit..digit + 1] + out
-		rest /= base
+		rest /= T.(base)
 	}
 	if n < 0 { "-" + out } else { out }
 }

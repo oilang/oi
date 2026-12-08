@@ -347,8 +347,13 @@ impl<'a, M: Module> Translator<'a, M> {
 	// List the fills of a method from the blanket claims covering a type.
 	pub(super) fn blanket_fills(&self, typ: &Typ, method: &str) -> BTreeSet<String> {
 		let claims = |tn: &String| self.claims(typ, tn);
+		let declares =
+			|tn: &str| (self.types.traits.get(tn)).is_some_and(|t| trait_fns(&t.1.methods).any(|f| f.name == method));
 		let covers = |bound: &Option<String>| {
-			bound.as_ref().is_none_or(claims) && self.world.blankets.iter().any(|(b, (tn, _))| b == bound && claims(tn))
+			bound.as_ref().is_none_or(claims)
+				&& (self.world.blankets.iter())
+					.filter(|(b, (tn, _))| b == bound && declares(tn))
+					.all(|(_, (tn, _))| claims(tn))
 		};
 		(self.world.generic_fns.iter())
 			.filter(|(key, def)| {

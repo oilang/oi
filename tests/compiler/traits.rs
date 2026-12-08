@@ -1109,6 +1109,13 @@ fn blanket_claims() {
 }
 
 #[test]
+fn blanket_amendments_need_only_the_bound() {
+	let src = "[T: Integer] T :< { twice :: fn(self) T { self + self } }";
+	check([src, "print(7.twice(), u8.(3).twice(), i33.(-2).twice())"], "14 6 -4");
+	fail([src, "x: int = 1", "x.index()"], "`int` has no method `index`");
+}
+
+#[test]
 fn fn_types_claim_by_shape() {
 	let src = oi! {
 		Arity :: trait { arity: fn(self) int }
