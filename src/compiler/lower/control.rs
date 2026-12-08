@@ -577,7 +577,20 @@ impl<'a, M: Module> Translator<'a, M> {
 		}
 		let (sv, st) = self.flow_operand(subject)?;
 		let (sv, st) = self.deref(sv, &st);
-		let arms = &self.split_alts(arms, &st)?[..];
+
+		// look through Option patterns
+		let mut arms = Cow::Borrowed(arms);
+		if self.types.option_inner(&st).is_some() {
+			for pat in arms.to_mut().iter_mut().flat_map(|arm| &mut arm.patterns) {
+				if !matches!(pat.0, Expr::Ident("_") | Expr::Is { .. })
+					&& self.enum_pattern(&split_subs(pat).0, &st).is_err()
+				{
+					let args = vec![pat.clone()];
+					*pat = (Expr::EnumShorthand { variant: "some".into(), args }, pat.1);
+				}
+			}
+		}
+		let arms = &self.split_alts(&arms, &st)?[..];
 
 		// an arm that takes a payload consumes an owned subject
 		let takes = |pat: &Spanned<Expr>| {

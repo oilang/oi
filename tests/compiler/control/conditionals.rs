@@ -152,7 +152,7 @@ fn bind_or_and() {
 			.quarter.(n) := c or if loud { return "PENNY" } else do return "penny"
 			"q{n}"
 		}
-		loop line in ["p=1,2", "q"] {
+		loop line in []?string.["p=1,2", "q", none] {
 			"p={x: int},{y: int}" := line and print($.x * y) or print("no pair")
 			"p={x},{y}" := line or continue
 			print(x + y)
@@ -162,9 +162,10 @@ fn bind_or_and() {
 			name(.penny, false),
 			name(.quarter.(5), false),
 			[1].map { v := $ * 2; v },
+			?int.(3) is 1..5,
 		)
 	};
-	check(src, ["2", "12", "no pair", "PENNY penny q5 [2]"]);
+	check(src, ["2", "12", "no pair", "no pair", "PENNY penny q5 [2] true"]);
 	fail(["o: ?int = 9", ".some.(n) := o"], "needs an `or`, `and` or `is`");
 }
 
