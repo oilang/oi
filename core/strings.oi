@@ -41,10 +41,33 @@ string :< {
 		none
 	}
 
+	## Index of the last substring.
+	find_last :: fn(self; sub: string) ?int {
+		loop i in ..(self.len() - sub.len() + 1) {
+			at :: self.len() - sub.len() - i
+			if self[at..(at + sub.len())] == sub do return at
+		}
+		none
+	}
+
+	## Lazy iterator over the offsets of non-overlapping `sub`s.
+	find_all :: fn(self; sub: string) FindIter {
+		.{ self, sub, 0 }
+	}
+
 	## Text before and after the first separator.
 	cut :: fn(self; sep: string) ?(string, string) {
 		at :: self.find(sep)?
 		(self[..at], self[(at + sep.len())..])
+	}
+
+	## Text before and after the last separator.
+	cut_last :: fn(self; sep: string) ?(string, string) {
+		at :: self.find_last(sep)?
+		(
+			self[..at],
+			self[(at + sep.len())..],
+		)
 	}
 
 	## Rest after `prefix`, if the string starts with it.
@@ -71,15 +94,21 @@ string :< {
 
 	## Trim whitespace from either side.
 	trim :: fn(self) string {
-		a := 0
-		b := self.len()
-		loop a < b && is_space(self[a]) {
-			a += 1
-		}
-		loop b > a && is_space(self[b - 1]) {
-			b -= 1
-		}
-		self[a..b]
+		self.trim_start().trim_end()
+	}
+
+	## Trim leading whitespace.
+	trim_start :: fn(self) string {
+		at := 0
+		loop at < self.len() && is_space(self[at]) do at += 1
+		self[at..]
+	}
+
+	## Trim trailing whitespace.
+	trim_end :: fn(self) string {
+		at := self.len()
+		loop at > 0 && is_space(self[at - 1]) do at -= 1
+		self[..at]
 	}
 
 	## Return string in uppercase.
@@ -101,8 +130,8 @@ string :< {
 		string.(bytes)
 	}
 
-	## Replace `from` with `to`.
-	replace :: fn(self; from, to: string) string {
+	## Replace `from` with `to`, or remove it.
+	replace :: fn(self; from: string, to := "") string {
 		if from == "" do self else {
 			self.split(from).join(to)
 		}
@@ -119,6 +148,27 @@ string :< {
 			rest = rest[(at + sep.len())..]
 		}
 		out << rest
+	}
+
+	## The runs of non-space characters.
+	words :: fn(self) out: []string {
+		start := 0
+		loop i in 0..=self.len() {
+			if i < self.len() && !is_space(self[i]) do continue
+			if i > start do out << self[start..i]
+			start = i + 1
+		}
+		return
+	}
+
+	## New string with the characters in reverse order.
+	reverse :: fn(self) string {
+		string.(self.runes().reverse())
+	}
+
+	## Left-pad with `fill` up to `width` characters.
+	pad :: fn(self; width: int, fill := " ") string {
+		fill.repeat(width - self.runes().len()) + self
 	}
 
 	## Wrap with given characters.
@@ -143,6 +193,17 @@ string :< {
 	repeat :: fn(self; n: int) out: string {
 		loop _ in 0..n do out += self
 		out
+	}
+}
+
+pub FindIter :: struct { text: string, sub: string, at: int }
+
+FindIter : Iterator[int] < {
+	next :: fn(mut self) ?int {
+		if self.sub == "" do return none
+		found :: self.at + self.text[self.at..].find(self.sub)?
+		self.at = found + self.sub.len()
+		found
 	}
 }
 
@@ -242,7 +303,7 @@ string : From[rune] < {
 }
 
 string : From[[]rune] < {
-	from :: fn(runes: []rune) Self do runes.join("")
+	from :: fn(runes: []rune) Self do runes.join()
 }
 
 cstr :< {

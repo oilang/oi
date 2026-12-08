@@ -217,8 +217,8 @@ rune : Ordinal < {
 		self.reduce { if $.1 > $.0 do $.1 else do $.0 }
 	}
 
-	## Counts the items `predicate` holds for.
-	count :: fn(self; predicate: fn(Item) bool) hits: int {
+	## Counts the items, or those `predicate` holds for.
+	count :: fn(self; predicate: fn(Item) bool = do true) hits: int {
 		loop x in self {
 			if predicate(x) do hits += 1
 		}
@@ -303,12 +303,14 @@ FlatMapIter[I, T, O, U] : Iterator[U] < {
 	fold[U] :: fn(self; init: U, f: fn(U, V) U) U {
 		self.iter().fold(init, f)
 	}
+
 	reduce :: fn(self; f: fn(V, V) V) ?V { self.iter().reduce(f) }
 	sum :: fn(self) V { self.iter().sum() }
 	product :: fn(self) V { self.iter().product() }
 	min :: fn(self) ?V { self.iter().min() }
 	max :: fn(self) ?V { self.iter().max() }
-	count :: fn(self; predicate: fn(V) bool) int {
+
+	count :: fn(self; predicate: fn(V) bool = do true) int {
 		self.iter().count(predicate)
 	}
 }

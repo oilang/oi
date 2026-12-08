@@ -24,6 +24,10 @@ test! "cutting" {
 	assert! "k=v=w".cut("=") == ("k", "v=w")
 	assert! "=v".cut("=") == ("", "v") && "k=".cut("=") == ("k", "")
 	assert! "kv".cut("=") == none
+	assert! "a.b.oi".find_last(".") == 3 && "ab".find_last(".") == none
+	assert! "a.b.oi".cut_last(".") == ("a.b", "oi") && "ab".cut_last(".") == none
+	assert! "aaaa".find_all("aa").collect() == [0, 2] && "a, b, c".find_all(", ").count() == 2
+	assert! "ab".find_all("").count() == 0
 	assert! "v1.2".cut_prefix("v") == "1.2" && "v1".cut_prefix("") == "v1"
 	assert! "1.2".cut_prefix("v") == none
 	assert! "a.oi".cut_suffix(".oi") == "a" && "a.rs".cut_suffix(".oi") == none
@@ -37,12 +41,14 @@ test! "casing" {
 test! "trim" {
 	assert! "  pad\t\n".trim() == "pad"
 	assert! "".trim() == ""
+	assert! " a ".trim_start() == "a " && " a ".trim_end() == " a"
 }
 
 test! "replace" {
 	assert! "a-b-c".replace("-", "+") == "a+b+c"
 	assert! "aaa".replace("aa", "b") == "ba"
 	assert! "abc".replace("", "x") == "abc"
+	assert! "a-b-c".replace("-") == "abc"
 }
 
 test! "split" {
@@ -115,4 +121,24 @@ test! "rune predicates" {
 	assert! '\t'.is_space() && !'x'.is_space() && !'\u{120}'.is_space()
 	assert! '7'.digit() == 7
 	assert! 'x'.digit() == none
+}
+
+test! "words" {
+	assert! " a  b\t\nc ".words() == ["a" "b" "c"]
+	assert! "one".words() == ["one"]
+	assert! "  ".words() == []
+	assert! "".words() == []
+}
+
+test! "reverse by rune" {
+	assert! "abc".reverse() == "cba"
+	assert! "h☃i".reverse() == "i☃h"
+	assert! "".reverse() == ""
+}
+
+test! "pad" {
+	assert! "7".pad(3, "0") == "007"
+	assert! "7".pad(3) == "  7"
+	assert! "abc".pad(2) == "abc"
+	assert! "☃".pad(2, "*") == "*☃"
 }

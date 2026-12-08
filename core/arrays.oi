@@ -20,7 +20,7 @@ module core
 	}
 
 	index :: fn(self; x: T) ?int {
-		loop i in 0..self.len() {
+		loop i in ..self.len() {
 			if self[i] == x do return i
 		}
 		none
@@ -28,7 +28,7 @@ module core
 
 	## New array with elements in reverse order.
 	reverse :: fn(self) []T {
-		loop i in 0..self.len() do self[self.len() - 1 - i]
+		loop i in ..self.len() do self[self.len() - 1 - i]
 	}
 
 	## Sort in place, equal elements keep their order.
@@ -45,7 +45,7 @@ module core
 		right.sort_by(by, order)
 
 		i, j := 0, 0
-		loop k in 0..self.len() {
+		loop k in ..self.len() {
 			from_left :: j == right.len() || i < left.len() && !order(by(right[j]), by(left[i]))
 			if from_left {
 				self[k] = left[i]; i += 1
@@ -94,12 +94,152 @@ module core
 		loop x in self { if predicate(x) do break x }
 	}
 
+	## Index of the first element `predicate` holds for.
+	position :: fn(self; predicate: fn(T) bool) ?int {
+		loop i in ..self.len() {
+			if predicate(self[i]) do break i
+		}
+	}
+
+	## The elements `predicate` holds for, then the rest.
+	partition :: fn(self; predicate: fn(T) bool) out: (pass: []T, fail: []T) {
+		loop x in self {
+			if predicate(x) { out.pass << x } else { out.fail << x }
+		}
+		return
+	}
+
+	## The elements without repeats, first occurrence wins.
+	unique :: fn(self) []T {
+		seen: [T]()
+		loop x in self {
+			if x in seen do continue
+			seen[x] = ()
+			x
+		}
+	}
+
+	## Views of `n` elements in a row.
+	chunks :: fn(self; n: int) [][]T {
+		loop at in 0..n..self.len() {
+			end :: if at + n < self.len() { at + n } else do self.len()
+			self[at..end]
+		}
+	}
+
+	## Every view of `n` consecutive elements.
+	windows :: fn(self; n: int) [][]T {
+		loop at in 0..=(self.len() - n) {
+			self[at..at + n]
+		}
+	}
+
+	## Append `x`.
+	push :: fn(mut self; x: T) {
+		self << x
+	}
+
+	## Remove and return the last element.
+	pop :: fn(mut self) ?T {
+		last := self.last() or return none
+		self = self[..(self.len() - 1)]
+		last
+	}
+
+	## Remove and return the first element, stepping the view past it.
+	shift :: fn(mut self) ?T {
+		first := self.first() or return none
+		self = self[1..]
+		first
+	}
+
+	## Insert `x` before position `at`.
+	insert :: fn(mut self; at: int, x: T) {
+		self = [..self[..at], x, ..self[at..]]
+	}
+
+	## Remove and return the element at `at`.
+	remove :: fn(mut self; at: int) T {
+		removed := self[at]
+		self = [..self[..at], ..self[at + 1..]]
+		removed
+	}
+
+	## Exchange the elements at `a` and `b`.
+	swap :: fn(mut self; a, b: int) {
+		held := self[a]
+		self[a] = self[b]
+		self[b] = held
+	}
+
+	## The first element with the least key.
+	min_by[K] :: fn(self; by: fn(T) K, order: fn(K, K) bool = <) ?T {
+		best := self.first()?
+		loop x in self {
+			if order(by(x), by(best)) do best = x
+		}
+		best
+	}
+
+	## The first element with the greatest key.
+	max_by[K] :: fn(self; by: fn(T) K, order: fn(K, K) bool = <) ?T {
+		self.min_by(by, { order($.1, $.0) })
+	}
+
+	## Running fold, one value per element.
+	scan[U] :: fn(self; init: U, f: fn(U, T) U) out: []U {
+		loop x in self {
+			out << f(out.last() or do init, x)
+		}
+		out
+	}
+
+	## Index of `x` in an array sorted by `order`.
+	binary_search :: fn(self; x: T, order: fn(T, T) bool = <) ?int {
+		low, high := 0, self.len()
+		loop low < high {
+			mid :: (low + high) / 2
+			if self[mid] == x do return mid
+			if order(self[mid], x) { low = mid + 1 } else { high = mid }
+		}
+		none
+	}
+
+	## Every ordering of the elements.
+	permutations :: fn(self) out: [][]T {
+		if self.len() == 0 do return [[]]
+		loop i in ..self.len() {
+			loop tail in [..self[..i], ..self[i + 1..]].permutations() { out << [self[i], ..tail] }
+		}
+		out
+	}
+
+	## Every `k` elements in their original order.
+	combinations :: fn(self; k: int) out: [][]T {
+		if k == 0 do return [[]]
+		loop i in ..self.len() {
+			loop tail in self[i + 1..].combinations(k - 1) { out << [self[i], ..tail] }
+		}
+		out
+	}
+
 	## Join elements with `separator`.
-	join :: fn(self; separator: string) string {
-		out := ""
-		loop i in 0..self.len() {
+	join :: fn(self; separator := "") out: string {
+		loop i in ..self.len() {
 			if i > 0 { out += separator }
 			out += self[i].str()
+		}
+		return
+	}
+}
+
+## Arrays of arrays join into one.
+pub Flatten[U] :: trait { flatten: fn(self) []U }
+
+[U; Row: Keyed[int, U]] []Row : Flatten[U] < {
+	flatten :: fn(self) out: []U {
+		loop row in self {
+			loop x in row { out << x }
 		}
 		out
 	}

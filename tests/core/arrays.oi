@@ -1,11 +1,11 @@
 test! "is empty" {
-	xs : []int : []
+	xs: []int
 	assert! xs.is_empty()
 	assert! ![1, 2, 3].is_empty()
 }
 
 test! "first and last" {
-	xs : []int : []
+	xs: []int
 	assert! xs.first() == none
 	assert! xs.last() == none
 
@@ -15,7 +15,7 @@ test! "first and last" {
 }
 
 test! "searching" {
-	xs := [1, 2, 3]
+	xs := [1 2 3]
 	assert! xs.contains(2)
 	assert! !xs.contains(9)
 	assert! xs.index(2) == 1
@@ -23,9 +23,9 @@ test! "searching" {
 }
 
 test! "reverse" {
-	assert! [1, 2, 3].reverse() == [3, 2, 1]
+	assert! [1 2 3].reverse() == [3 2 1]
 
-	xs : []int : []
+	xs: []int
 	assert! xs.reverse() == []
 }
 
@@ -33,7 +33,7 @@ test! "join" {
 	assert! [1 2 3].join(", ") == "1, 2, 3"
 	assert! ["a" "b" "c"].join("-") == "a-b-c"
 
-	xs : []int : []
+	xs: []int
 	assert! xs.join(",") == ""
 }
 
@@ -54,9 +54,9 @@ test! "folds" {
 	assert! xs.fold(10, { $.0 + $.1 }) == 16 && xs.reduce({ $.0 * $.1 }) == 6
 	assert! xs.sum() == 6 && xs.product() == 6 && xs.min() == 1 && xs.max() == 3
 
-	assert! xs.count({ $ > 1 }) == 2 && xs.iter().map({ $ * 2 }).sum() == 12
+	assert! xs.count({ $ > 1 }) == 2 && xs.count() == 3 && xs.iter().map({ $ * 2 }).sum() == 12
 
-	empty : []int : []
+	empty: []int
 	assert! empty.max() == none
 }
 
@@ -106,4 +106,101 @@ test! "sorting" {
 
 	# equal keys keep their order
 	assert! ["bb" "a" "cc" "d" "eee"].sorted_by(.len(), >) == ["eee" "bb" "cc" "a" "d"]
+}
+
+test! "push and pop" {
+	xs := [1 2]
+	xs.push(3)
+	assert! xs == [1 2 3]
+	assert! xs.pop() == 3
+	assert! xs == [1 2]
+
+	empty: []int
+	assert! empty.pop() == none
+}
+
+test! "shift steps off the front" {
+	xs := [1 2 3]
+	assert! xs.shift() == 1
+	assert! xs == [2 3]
+
+	empty: []int
+	assert! empty.shift() == none
+}
+
+test! "insert and remove" {
+	xs := [1 3]
+	xs.insert(1, 2)
+	xs.insert(0, 0)
+	xs.insert(4, 4)
+	assert! xs == [0 1 2 3 4]
+	assert! xs.remove(2) == 2
+	assert! xs.remove(0) == 0
+	assert! xs == [1 3 4]
+}
+
+test! "swap" {
+	xs := [1 2 3]
+	xs.swap(0, 2)
+	assert! xs == [3 2 1]
+}
+
+test! "flatten" {
+	assert! [[1 2] [3] []].flatten() == [1 2 3]
+	assert! [[[1] [2]] [[3]]].flatten() == [[1] [2] [3]]
+}
+
+test! "min_by and max_by" {
+	words := ["ccc", "a", "bb", "d"]
+	assert! words.min_by({ $.len() }) == "a"
+	assert! words.max_by({ $.len() }) == "ccc"
+	assert! words.min_by({ $.len() }, >) == "ccc"
+
+	empty: []int
+	assert! empty.min_by({ $ }) == none
+	assert! empty.max_by({ $ }) == none
+}
+
+test! "scan" {
+	assert! [1 2 3 4].scan(0, { $.0 + $.1 }) == [1 3 6 10]
+	assert! [1 2 3].scan("", { "{$.0}{$.1}" }) == ["1" "12" "123"]
+}
+
+test! "binary search" {
+	xs := [1 3 5 7 9]
+	loop (x, want) in [(1 0) (7 3) (9 4)] {
+		assert! xs.binary_search(x) == want
+	}
+	loop x in [0 4 10] {
+		assert! xs.binary_search(x) == none
+	}
+	assert! [9 5 1].binary_search(5, >) == 1
+}
+
+test! "permutations" {
+	assert! [1 2 3].permutations() == [[1 2 3] [1 3 2] [2 1 3] [2 3 1] [3 1 2] [3 2 1]]
+	assert! [1].permutations() == [[1]]
+}
+
+test! "combinations" {
+	assert! [1 2 3].combinations(2) == [[1 2] [1 3] [2 3]]
+	assert! [1 2 3].combinations(0) == [[]]
+	assert! [1 2].combinations(3) == []
+}
+
+test! "position and partition" {
+	assert! [1 5 2 6].position { $ > 4 } == 1
+	assert! [1 2].position { $ > 4 } == none
+	assert! [1 2 3 4].partition { $ % 2 == 0 } == ([2 4] [1 3])
+}
+
+test! "unique keeps first" {
+	assert! [3 1 3 2 1].unique() == [3 1 2]
+}
+
+test! "chunks and windows" {
+	xs :: [1 2 3 4 5]
+	assert! xs.chunks(2) == [[1 2] [3 4] [5]]
+	assert! xs.windows(4) == [[1 2 3 4] [2 3 4 5]]
+	assert! xs.windows(6) == []
 }

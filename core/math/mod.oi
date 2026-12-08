@@ -24,6 +24,39 @@ pub clamp[T] :: fn(x: T, low: T, high: T) T {
 	}
 }
 
+## Greatest common divisor.
+pub gcd :: fn(a: int, b: int) int {
+	if b == 0 { abs(a) } else { gcd(b, a % b) }
+}
+
+## Least common multiple.
+pub lcm :: fn(a: int, b: int) int {
+	if a == 0 || b == 0 do 0
+	else { abs(a / gcd(a, b) * b) }
+}
+
+## `base ** exp % modulus` by squaring.
+pub pow_mod :: fn(base: int, exp: int, modulus: int) out: int {
+	out = 1 % modulus
+	square := base % modulus
+	rest := exp
+	loop rest > 0 {
+		if rest & 1 == 1 do out = out * square % modulus
+		square = square * square % modulus
+		rest >>= 1
+	}
+	out
+}
+
+## Integer square root rounded down.
+pub isqrt :: fn(n: int) int {
+	if n < 2 do return n
+	root := int.(sqrt(n))
+	loop root > n / root do root -= 1
+	loop root + 1 <= n / (root + 1) do root += 1
+	root
+}
+
 ## Round down to the nearest integer.
 ## ref: https://github.com/rust-lang/libm/blob/rewritten-libm-v0.2.8/src/math/floor.rs
 pub floor :: fn(x: float) float {
@@ -45,10 +78,10 @@ pub ceil :: fn(x: float) float {
 }
 
 ## -1, 0, or 1 depending on the sign of `x`.
-pub sign :: fn(x: float) int {
+pub sign[T] :: fn(x: T) int {
 	match true {
-		x < 0.0 => -1,
-		x > 0.0 => 1,
+		x < 0 => -1,
+		x > 0 => 1,
 		_ => 0
 	}
 }
@@ -194,8 +227,18 @@ pub trunc :: fn(x: float) int {
 }
 
 ## Linear interpolation.
-pub lerp :: fn(from: float, to: float, by: float) float {
+pub lerp :: fn(from, to, by: float) float {
 	from + (to - from) * by
+}
+
+## Where `value` sits from `from` to `to`, as 0 to 1.
+pub inverse_lerp :: fn(from, to, value: float) float {
+	(value - from) / (to - from)
+}
+
+## Map `value` from one range onto another.
+pub remap :: fn(value, from_low, from_high, to_low, to_high: float) float {
+	lerp(to_low, to_high, inverse_lerp(from_low, from_high, value))
 }
 
 ## Length of the hypotenuse.
