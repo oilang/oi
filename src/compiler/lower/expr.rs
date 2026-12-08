@@ -737,7 +737,7 @@ impl<'a, M: Module> Translator<'a, M> {
 						return self.check_expr(&c, &declared.unwrap_or(t));
 					}
 
-					if field == "count"
+					if matches!(field.as_str(), "count" | "bits")
 						&& let Some(n) = self.types.assoc_int(name, field)
 					{
 						return Ok((self.b.ins().iconst(self.int, n), Typ::Int(64)));

@@ -249,6 +249,15 @@ impl Typ {
 		}
 	}
 
+	// Bit width of an int of any width.
+	pub fn int_bits(&self) -> Option<u16> {
+		match self {
+			Typ::Int(width) | Typ::UInt(width) => Some(*width),
+			Typ::ISize | Typ::USize => Some(64),
+			_ => None,
+		}
+	}
+
 	// Bounds of an int type, as i128 bits.
 	pub fn int_bounds(&self) -> Option<(i128, i128)> {
 		match self {

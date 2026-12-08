@@ -1,0 +1,15 @@
+use math.bits
+
+test! "bit counts" {
+	loop (n, ones, leading, trailing) in [(0 0 64 64) (1 1 63 0) (12 2 60 2) (-1 64 0 0)] {
+		assert! bits.count_ones(n) == ones
+		assert! bits.leading_zeros(n) == leading
+		assert! bits.trailing_zeros(n) == trailing
+	}
+}
+
+test! "bit counts of any width" {
+	assert! u8.bits == 8 && i33.bits == 33 && int.bits == 64
+	assert! bits.count_ones(i16.(-1)) == 16 && bits.count_ones(u7.(127)) == 7
+	assert! bits.leading_zeros(u7.(1)) == 6 && bits.trailing_zeros(u8.(0)) == 8
+}

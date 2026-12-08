@@ -1,5 +1,24 @@
 module core
 
+int :< {
+	## Lowercase hexadecimal digits, with a leading `-` when negative.
+	hex :: fn(self) string { radix_str(self, 16) }
+
+	## Binary digits, with a leading `-` when negative.
+	bin :: fn(self) string { radix_str(self, 2) }
+}
+
+## Digits of `n` in `base`, 2 to 16.
+radix_str :: fn(n, base: int) out: string {
+	rest := n
+	loop rest != 0 || out == "" {
+		digit :: if n < 0 { -(rest % base) } else { rest % base }
+		out = "0123456789abcdef"[digit..digit + 1] + out
+		rest /= base
+	}
+	if n < 0 { "-" + out } else { out }
+}
+
 float :< {
 	## Smallest step between distinct `float` values near 1.0.
 	epsilon :: 2.0 ** -52.0
@@ -10,7 +29,7 @@ float :< {
 	fixed :: fn(self; places: int) string {
 		shifted :: self * float.(10 ** places)
 		scaled :: int.(shifted + if shifted < 0.0 { -0.5 } else { 0.5 })
-		digits :: scaled.abs().str().pad(places + 1, "0")
+		digits :: (if scaled < 0 { -scaled } else { scaled }).str().pad(places + 1, "0")
 		point :: digits.len() - places
 		sign :: if scaled < 0 do "-" else do ""
 		if places == 0 { sign + digits } else { "{sign}{digits[..point]}.{digits[point..]}" }

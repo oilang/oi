@@ -1,0 +1,25 @@
+module bits
+
+## Number of set bits.
+pub count_ones[T: Integer] :: fn(x: T) out: int {
+	loop shift in ..T.bits {
+		if x >> shift & 1 == 1 do out += 1
+	}
+	out
+}
+
+## Zero bits above the highest set bit.
+pub leading_zeros[T: Integer] :: fn(x: T) int {
+	loop shift in ..T.bits {
+		if x >> (T.bits - 1 - shift) & 1 == 1 do return shift
+	}
+	T.bits
+}
+
+## Zero bits below the lowest set bit.
+pub trailing_zeros[T: Integer] :: fn(x: T) int {
+	loop shift in ..T.bits {
+		if x >> shift & 1 == 1 do return shift
+	}
+	T.bits
+}

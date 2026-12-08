@@ -528,6 +528,7 @@ impl TypeCtx<'_> {
 				.map(i64::from),
 			("count", Some(n), _) => Some(n as i64),
 			(.., Some((Expr::Int(n), _))) => int_word(*n),
+			("bits", ..) => t.int_bits().map(i64::from),
 			("count", ..) => t
 				.int_bounds()
 				.and_then(|(lo, hi)| i64::try_from(hi.checked_sub(lo)?.checked_add(1)?).ok())
