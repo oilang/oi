@@ -11,6 +11,7 @@ vector! :: fn(input: Ast) Ast {
 	scales: []Ast
 	shrinks: []Ast
 	negs: []Ast
+	parts: []Ast
 	loop field in input.items {
 		f :: field.name
 		adds << `self.%f + o.%f`
@@ -20,6 +21,7 @@ vector! :: fn(input: Ast) Ast {
 		scales << `self.%f * s`
 		shrinks << `self.%f / s`
 		negs << `-self.%f`
+		parts << `self.%f`
 	}
 	dot := muls[0]
 	loop m in muls[1..] { dot = `%dot + %m` }
@@ -33,6 +35,8 @@ vector! :: fn(input: Ast) Ast {
 		%n[T] : Mul[T] < { mul :: fn(self; s: T) Self { .{ %{..scales} } } }
 		%n[T] : Div[T] < { div :: fn(self; s: T) Self { .{ %{..shrinks} } } }
 		%n[T] : Neg < { neg :: fn(self) Self { .{ %{..negs} } } }
+
+		%n[T] : Display < { str :: fn(self) string { (%{..parts},).str() } }
 
 		%n[T] :< {
 			## Sum of the component-wise product.

@@ -937,7 +937,7 @@ fn fill(e: &mut Spanned<Expr>, bound: &HashSet<String>, args: &HashMap<&str, Arg
 			fill(recv, bound, args, suffix);
 			splice(list, bound, args, suffix);
 		}
-		Expr::StructLit { fields, .. } if fields.iter().all(|(n, _)| n.is_none()) => {
+		Expr::StructLit { fields, .. } | Expr::Tuple(fields) if fields.iter().all(|(n, _)| n.is_none()) => {
 			let mut list = fields.drain(..).map(|(_, v)| v).collect();
 			splice(&mut list, bound, args, suffix);
 			*fields = (list.into_iter())
