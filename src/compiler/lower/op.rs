@@ -478,6 +478,7 @@ impl<'a, M: Module> Translator<'a, M> {
 			BinOp::Mul => ("mul", role::MUL),
 			BinOp::Div => ("div", role::DIV),
 			BinOp::Mod => ("mod", role::MOD),
+			BinOp::FloorMod => ("floor_mod", role::MOD),
 			BinOp::Pow => ("pow", role::POW),
 			BinOp::BitAnd => ("bitand", role::BIT_AND),
 			BinOp::BitOr => ("bitor", role::BIT_OR),
@@ -643,6 +644,7 @@ impl<'a, M: Module> Translator<'a, M> {
 			UInt,
 			Float,
 		}
+
 		let kind = match (&lt, &rt) {
 			(Typ::Int(lw), Typ::Int(rw)) if lw == rw => NumKind::Int,
 			(Typ::ISize, Typ::ISize) => NumKind::Int,
@@ -658,14 +660,26 @@ impl<'a, M: Module> Translator<'a, M> {
 				);
 			}
 		};
-		if let (BinOp::Mod, NumKind::Float) = (op, kind) {
+
+		if let (BinOp::Mod | BinOp::FloorMod, NumKind::Float) = (op, kind) {
 			// TODO: cranelift has no float remainder
 			return fail(
-				"`%` is not yet supported on floats".to_string(),
+				format!("`{op}` is not yet supported on floats"),
 				span,
 				"only integer operands",
 			);
 		}
+
+		if op == BinOp::FloorMod {
+			let (rem, typ) = self.arith(BinOp::Mod, (lv, lt), (rv, rt), r, span)?;
+			let signs = self.b.ins().bxor(rem, rv);
+			let differ = self.b.ins().icmp_imm_s(IntCC::SignedLessThan, signs, 0);
+			let shifted = self.b.ins().iadd(rem, rv);
+			let floored = self.b.ins().select(differ, shifted, rem);
+			let floored = self.b.ins().select(rem, floored, rem);
+			return Ok((if let NumKind::UInt = kind { rem } else { floored }, typ));
+		}
+
 		if let NumKind::Float = kind
 			&& matches!(
 				op,
@@ -677,17 +691,20 @@ impl<'a, M: Module> Translator<'a, M> {
 				"bitwise operators need integer operands",
 			);
 		}
+
 		if lt == Typ::Float(16) {
 			let (wide, l, r2) = (Typ::Float(32), self.widen_f16(lv, &lt), self.widen_f16(rv, &rt));
 			let out = self.arith(op, (l, wide.clone()), (r2, wide.clone()), r, span)?.0;
 			return Ok((self.numcast(out, &wide, &lt), lt));
 		}
+
 		if let (BinOp::Shl | BinOp::Shr, Some(n)) = (op, self.const_int(r)) {
 			let width = match &lt {
 				Typ::Int(w) | Typ::UInt(w) => *w as i64,
 				_ => 64, // isize/usize
 			};
-			// cranelift apparently masks a runtime shift count by the container width, so reject comptime-known counts outside that range
+
+			// NOTE: cranelift apparently masks a runtime shift count by the container width, so reject comptime-known counts outside that range
 			if !(0..width).contains(&n) {
 				return fail(
 					format!("shift count {n} is out of range for {lt} ({width} bits)"),
@@ -696,7 +713,8 @@ impl<'a, M: Module> Translator<'a, M> {
 				);
 			}
 		}
-		// cranelift apparently has no pow instruction, so `**` widens to 64 bits and calls into the runtime
+
+		// NOTE: cranelift apparently has no pow instruction, so `**` widens to 64 bits and calls into the runtime
 		let pow = matches!(op, BinOp::Pow).then(|| {
 			let (name, wide, t) = match kind {
 				NumKind::Float => ("pow_float", Typ::Float(64), types::F64),
@@ -714,11 +732,18 @@ impl<'a, M: Module> Translator<'a, M> {
 				cl => self.intcast(out, cl, matches!(kind, NumKind::Int)),
 			}
 		});
+
+		if matches!(op, BinOp::Div | BinOp::Mod) && !matches!(kind, NumKind::Float) {
+			let zero = self.b.ins().icmp_imm_s(IntCC::Equal, rv, 0);
+			self.trap_if(zero, "division by zero", span)?;
+		}
+
 		if matches!(op, BinOp::Div | BinOp::Mod) && cl_type(&lt, self.int) == types::I128 {
 			let signed = self.b.ins().iconst(self.int, matches!(kind, NumKind::Int) as i64);
 			let rem = self.b.ins().iconst(self.int, (op == BinOp::Mod) as i64);
 			return Ok((self.rt_call("div_wide", &[lv, rv, signed, rem]).unwrap(), lt));
 		}
+
 		let b = self.b.ins();
 		let out = match (op, kind) {
 			(BinOp::Pow, _) => pow.unwrap(),

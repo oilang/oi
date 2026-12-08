@@ -696,6 +696,7 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 	let op_ref = select! {
 		Token::Plus | Token::SpacePlus => BinOp::Add, Token::Minus | Token::SpaceMinus => BinOp::Sub, Token::Asterisk => BinOp::Mul,
 		Token::StarStar => BinOp::Pow, Token::Slash => BinOp::Div, Token::Percent => BinOp::Mod,
+		Token::PercentPercent => BinOp::FloorMod,
 		Token::Amp => BinOp::BitAnd, Token::Pipe => BinOp::BitOr, Token::Tilde => BinOp::BitXor,
 		Token::LtLt => BinOp::Shl, Token::GtGt => BinOp::Shr, Token::Eq => BinOp::Eq, Token::Ne => BinOp::Ne,
 		Token::Lt => BinOp::Lt, Token::Gt => BinOp::Gt, Token::Le => BinOp::Le, Token::Ge => BinOp::Ge,
@@ -855,6 +856,7 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 			binop(12, Token::Asterisk, BinOp::Mul),
 			binop(12, Token::Slash, BinOp::Div),
 			binop_with(left(12), p.same_line.clone(), Token::Percent, BinOp::Mod),
+			binop(12, Token::PercentPercent, BinOp::FloorMod),
 			binop(11, Token::Plus, BinOp::Add),
 			binop(11, Token::Minus, BinOp::Sub),
 			// bitwise

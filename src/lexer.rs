@@ -278,6 +278,8 @@ pub enum Token {
 	Slash,
 	#[token("%")]
 	Percent,
+	#[token("%%")]
+	PercentPercent,
 
 	// compound assignment operators
 	#[token("+=")]
@@ -292,6 +294,8 @@ pub enum Token {
 	SlashEq,
 	#[token("%=")]
 	PercentEq,
+	#[token("%%=")]
+	PercentPercentEq,
 	#[token("&=")]
 	AmpEq,
 	#[token("|=")]
@@ -462,6 +466,7 @@ impl fmt::Display for Token {
 			Token::StarStarEq => write!(f, "**="),
 			Token::SlashEq => write!(f, "/="),
 			Token::PercentEq => write!(f, "%="),
+			Token::PercentPercentEq => write!(f, "%%="),
 			Token::AmpEq => write!(f, "&="),
 			Token::PipeEq => write!(f, "|="),
 			Token::TildeEq => write!(f, "~="),
@@ -469,6 +474,7 @@ impl fmt::Display for Token {
 			Token::GtGtEq => write!(f, ">>="),
 			Token::Slash => write!(f, "/"),
 			Token::Percent => write!(f, "%"),
+			Token::PercentPercent => write!(f, "%%"),
 			Token::Eq => write!(f, "=="),
 			Token::Ne => write!(f, "!="),
 			Token::Lt => write!(f, "<"),

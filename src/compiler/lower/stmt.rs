@@ -414,17 +414,6 @@ impl<'a, M: Module> Translator<'a, M> {
 						continue;
 					}
 
-					// maps
-					if let Expr::Index { collection, .. } = &place.0
-						&& let Ok(Typ::Map(..)) = self.type_of(collection)
-					{
-						let entry = (**place).clone();
-						self.block_tail(
-							&[crate::ast::assign(entry.clone(), None, entry, stmt.1)],
-							Some(&Typ::unit()),
-						)?;
-					}
-
 					let (ptr, typ) = self.expr(&place_read(stmt).unwrap())?;
 					let elem = match &typ {
 						Typ::Array(e) => (**e).clone(),
@@ -449,6 +438,16 @@ impl<'a, M: Module> Translator<'a, M> {
 							value.1,
 							"type mismatch",
 						);
+					}
+
+					// maps
+					if let Expr::Index { collection, .. } = &place.0
+						&& let Ok(Typ::Map(..)) = self.type_of(collection)
+					{
+						let held = format!("$append{}", self.vars.len());
+						self.hidden_local(held.clone(), ptr, typ);
+						let assign = crate::ast::assign((**place).clone(), None, (Expr::Ident(held), stmt.1), stmt.1);
+						self.block_tail(&[assign], Some(&Typ::unit()))?;
 					}
 				}
 

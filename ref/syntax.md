@@ -1489,7 +1489,7 @@ main :: fn() {
 	# precedence, tightest first. every infix operator is left-associative except `**`
 	#   .  []  ()  ?  ^
 	#   @  -  !  **
-	#   *  /  %
+	#   *  /  %  %%
 	#   +  -
 	#   <<  >>
 	#   &
@@ -1529,7 +1529,7 @@ main :: fn() {
 	nums << 2 << 3
 	assert! nums == [ 1, 2, 3 ]
 
-	# every binary operator has an assign form: += -= *= **= /= %= &= |= ~= <<= >>=
+	# every binary operator has an assign form: += -= *= **= /= %= %%= &= |= ~= <<= >>=
 	flags := 0b1100
 	flags |= 0b0001
 	flags ~= 0b1000

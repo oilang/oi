@@ -128,6 +128,7 @@ pub(super) fn stmt<'token, I: Tokens<'token>>(
 		just(Token::StarEq).to(Some(BinOp::Mul)),
 		just(Token::SlashEq).to(Some(BinOp::Div)),
 		just(Token::PercentEq).to(Some(BinOp::Mod)),
+		just(Token::PercentPercentEq).to(Some(BinOp::FloorMod)),
 		just(Token::AmpEq).to(Some(BinOp::BitAnd)),
 		just(Token::PipeEq).to(Some(BinOp::BitOr)),
 		just(Token::TildeEq).to(Some(BinOp::BitXor)),
