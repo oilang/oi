@@ -170,6 +170,8 @@ fn bind_or_and() {
 	check(src, ["2", "12", "no pair", "no pair", "PENNY penny q5 [2] true false"]);
 	fail(["o: ?int = 9", ".some.(n) := o"], "needs an `or`, `and` or `is`");
 	fail(["t := (\"1,2\", true)", "\"{x},{y}\", ok := t"], "can miss");
+	fail(["\"{x},{y}\" := \"1,2\" else do return"], "goes in `or`, not `else`");
+	fail(["\"a\" := \"a\" and print($)"], "`$` has nothing to name");
 }
 
 #[test]

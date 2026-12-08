@@ -1021,7 +1021,12 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 
 	// refutable binds
 	let subject = core.clone().with_ctx(Trails::Off).boxed();
-	let test = flow(stmt::binds(p, subject.clone(), pat.clone()).1).boxed();
+	let stale_else = just(Token::Else)
+		.then(p.block.clone())
+		.validate(|_, ex, emitter| emitter.emit(I::fault(ex.span(), "a bind's miss goes in `or`, not `else`")));
+	let test = flow(stmt::binds(p, subject.clone(), pat.clone()).1)
+		.then_ignore(stale_else.or_not())
+		.boxed();
 	let opens = select! { Token::String(_) | Token::Dot | Token::SpaceDot | Token::LParen => () };
 
 	// pattern binds

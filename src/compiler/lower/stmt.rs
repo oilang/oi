@@ -43,7 +43,7 @@ impl<'a, M: Module> Translator<'a, M> {
 					zeroed = crate::ast::assign(*key.clone(), None, *value.clone(), stmt.1);
 					&zeroed
 				}
-				Expr::AndThen { .. } | Expr::OrElse { .. } if let Some(guard) = control::bind_and(stmt) => {
+				Expr::AndThen { .. } | Expr::OrElse { .. } if let Some(guard) = control::bind_and(stmt)? => {
 					zeroed = guard;
 					&zeroed
 				}

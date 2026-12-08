@@ -103,7 +103,7 @@ pub(super) fn kept_binds(
 }
 
 // Lowers pattern binds and/or chains into if/else.
-pub(super) fn bind_and(stmt: &Spanned<Expr>) -> Option<Spanned<Expr>> {
+pub(super) fn bind_and(stmt: &Spanned<Expr>) -> Result<Option<Spanned<Expr>>, Diagnostic> {
 	let (and, els) = match &stmt.0 {
 		Expr::OrElse { value, body } => (&**value, Some(&body[..])),
 		_ => (stmt, None),
@@ -120,12 +120,15 @@ pub(super) fn bind_and(stmt: &Spanned<Expr>) -> Option<Spanned<Expr>> {
 		};
 
 		let mut then = body.clone();
-		then.iter_mut()
-			.for_each(|(stmt, _)| _ = crate::ast::rebind_dollar(stmt, &dollar));
-		return Some((clause_if((**value).clone(), &then, els), stmt.1));
+		for (stmt, at) in &mut then {
+			if crate::ast::rebind_dollar(stmt, &dollar) && names.is_empty() {
+				return fail("`$` has nothing to name", *at, "the bind names nothing");
+			}
+		}
+		return Ok(Some((clause_if((**value).clone(), &then, els), stmt.1)));
 	}
 
-	None
+	Ok(None)
 }
 
 // Labels the inner levels of a `;` nest.
