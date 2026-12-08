@@ -94,8 +94,13 @@ pub(super) fn kept_binds(
 ) -> Vec<Spanned<Expr>> {
 	let span = guard.1;
 	let hit = flag.map(|_| (Expr::Bool(true), span));
-	let caps = names.iter().map(|name| place(name, None, span)).chain(hit);
-	let caps = Expr::Tuple(caps.map(|cap| (None, cap)).collect());
+	let caps: Vec<_> = names.iter().map(|name| place(name, None, span)).chain(hit).collect();
+	if let ([name], [cap]) = (names, &caps[..]) {
+		let then = std::slice::from_ref(cap);
+		return vec![bind(name, (clause_if(guard.clone(), then, els), span))];
+	}
+
+	let caps = Expr::Tuple(caps.into_iter().map(|cap| (None, cap)).collect());
 	let kept = bind("$kept", (clause_if(guard.clone(), &[(caps, span)], els), span));
 	let field = |(i, name): (usize, &String)| bind(name, place("$kept", Some(&i.to_string()), span));
 	let binds = names.iter().chain(flag).enumerate().map(field);
@@ -591,11 +596,15 @@ impl<'a, M: Module> Translator<'a, M> {
 
 		// look through Option patterns
 		let mut arms = Cow::Borrowed(arms);
-		if self.types.option_inner(&st).is_some() {
+		let res = self.types.result_parts(&st).is_some();
+		if res || self.types.option_inner(&st).is_some() {
 			for pat in arms.to_mut().iter_mut().flat_map(|arm| &mut arm.patterns) {
 				if !matches!(pat.0, Expr::Ident("_") | Expr::Is { .. })
 					&& self.enum_pattern(&split_subs(pat).0, &st).is_err()
 				{
+					if res {
+						return fail(format!("a pattern can't test {st}"), pat.1, "handle the error first");
+					}
 					let args = vec![pat.clone()];
 					*pat = (Expr::EnumShorthand { variant: "some".into(), args }, pat.1);
 				}
