@@ -403,8 +403,28 @@ impl<'a, M: Module> Translator<'a, M> {
 					self.write_local(&local, ptr);
 				}
 
-				Expr::Append { name, value, .. } => {
+				Expr::Append { name, place, value } => {
 					self.mutable_local(name, stmt.1.into_range(), Mutation::Append)?;
+
+					// sets
+					if let Ok(Typ::Map(..)) = self.type_of(place) {
+						let (collection, index) = (place.clone(), value.clone());
+						let slot = (Expr::Index { collection, index }, stmt.1);
+						self.expr(&crate::ast::assign(slot, None, (Expr::Tuple(vec![]), stmt.1), stmt.1))?;
+						continue;
+					}
+
+					// maps
+					if let Expr::Index { collection, .. } = &place.0
+						&& let Ok(Typ::Map(..)) = self.type_of(collection)
+					{
+						let entry = (**place).clone();
+						self.block_tail(
+							&[crate::ast::assign(entry.clone(), None, entry, stmt.1)],
+							Some(&Typ::unit()),
+						)?;
+					}
+
 					let (ptr, typ) = self.expr(&place_read(stmt).unwrap())?;
 					let elem = match &typ {
 						Typ::Array(e) => (**e).clone(),

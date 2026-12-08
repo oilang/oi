@@ -7,17 +7,19 @@ impl<'a, M: Module> Translator<'a, M> {
 		self.lower(expr, None)
 	}
 
-	// Get the array place for an append operation, if any.
+	// Get the array or set place for an append operation, if any.
 	fn append_target(&mut self, l: &Spanned<Expr>) -> Option<(String, Spanned<Expr>)> {
 		if let Expr::Binary(BinOp::Shl, l, _) = &l.0 {
 			return self.append_target(l);
 		}
-
 		let Expr::Ident(n) = &Self::place_root(l).0 else {
 			return None;
 		};
-		let array = !matches!(l.0, Expr::Slice { .. }) && matches!(self.type_of(l).ok()?, Typ::Array(_));
-		array.then(|| (n.clone(), l.clone()))
+
+		let typ = self.type_of(l).ok()?;
+		let set = matches!(&typ, Typ::Map(_, value) if value.is_unit());
+		let grows = set || !matches!(l.0, Expr::Slice { .. }) && matches!(typ, Typ::Array(_));
+		grows.then(|| (n.clone(), l.clone()))
 	}
 
 	// The local under a `<<` overload that appends rather than shifts.

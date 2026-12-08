@@ -1523,7 +1523,7 @@ main :: fn() {
 	# the shift count wraps at the operand's width
 	assert! 1 << 64 == 1
 
-	# `<<` takes its meaning from the left operand. ints shift, and arrays append
+	# `<<` takes its meaning from the left operand. ints shift, arrays append, and sets insert
 	# append yields the array, so it chains
 	nums := [ 1 ]
 	nums << 2 << 3

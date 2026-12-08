@@ -168,6 +168,18 @@ fn delete_key() {
 }
 
 #[test]
+fn append_inserts() {
+	let src = oi! {
+		seen: [int]()
+		seen << 3 << 1 << 3
+		groups: [int][]int
+		loop i in 0..4 { groups[i % 2] << i }
+		print(seen, groups)
+	};
+	check(src, "{3 1} [0 = [0, 2], 1 = [1, 3]]");
+}
+
+#[test]
 fn insertion_order() {
 	let src = indoc! {r#"
 		m := ["e" = 1, "b" = 2, "d" = 3]
