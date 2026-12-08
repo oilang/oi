@@ -576,7 +576,7 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 	let match_expr = just(Token::Match)
 		.ignore_then(match_subjects.or_not())
 		.then(brace(arm.repeated().collect::<Vec<_>>()))
-		.then(else_tail.clone().or_not())
+		.then(else_tail.or_not())
 		.map_with(|((subject, arms), else_body), ex| {
 			(
 				Expr::Match {
@@ -953,6 +953,17 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 	let tail_body = p.block.clone().or(core.clone().map(|e| vec![pipe_step(e)]));
 	let and_tail = just(Token::And).ignore_then(tail_body.clone());
 	let or_tail = just(Token::Or).ignore_then(tail_body);
+	let flow = |inner: P<'token, I, Spanned<Expr>>| {
+		inner
+			.foldl_with(and_tail.clone().repeated(), |value, body, ex| {
+				let value = Box::new(value);
+				(Expr::AndThen { value, body }, ex.span())
+			})
+			.foldl_with(or_tail.clone().repeated(), |value, body, ex| {
+				let value = Box::new(value);
+				(Expr::OrElse { value, body }, ex.span())
+			})
+	};
 	let level = |juxt: Option<P<'token, I, Juxt>>, trails: Trails| {
 		let inner = match juxt {
 			None => core.clone().boxed(),
@@ -993,17 +1004,7 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 				.or(core.clone())
 				.boxed(),
 		};
-		inner
-			.foldl_with(and_tail.clone().repeated(), |value, body, ex| {
-				let value = Box::new(value);
-				(Expr::AndThen { value, body }, ex.span())
-			})
-			.foldl_with(or_tail.clone().repeated(), |value, body, ex| {
-				let value = Box::new(value);
-				(Expr::OrElse { value, body }, ex.span())
-			})
-			.with_ctx(trails)
-			.boxed()
+		flow(inner).with_ctx(trails).boxed()
 	};
 
 	header_expr.define(level(None, Trails::Off));
@@ -1015,14 +1016,13 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 		.ignore_then(level(None, Trails::Methods))
 		.boxed();
 	let with_lead = lead.clone().then(trailing.or_not()).map(|(l, t)| (Some(l), t)).boxed();
-	let (bind, test) = stmt::binds(p, level(None, Trails::Off), pat.or(header_expr.clone()).boxed());
+	let pat = pat.or(header_expr.clone()).boxed();
+	let bind = stmt::binds(p, level(None, Trails::Off), pat.clone()).0;
 
 	// refutable binds
+	let test = flow(stmt::binds(p, core.clone().with_ctx(Trails::Off).boxed(), pat).1).boxed();
 	let opens = select! { Token::String(_) | Token::Dot | Token::SpaceDot | Token::LParen => () };
-	let miss = else_tail.or_not().map(Option::unwrap_or_default);
-	let bind_else = opens.rewind().ignore_then(test.clone().map(Box::new)).then(miss);
-	let bind_else = bind_else.map_with(|(value, body), ex| (Expr::OrElse { value, body }, ex.span()));
-	p.bind_else.clone().define(bind_else);
+	p.bind_test.clone().define(opens.rewind().ignore_then(test.clone()));
 	header_cond.define(bind.or(test).or(header_expr.clone()));
 
 	defer_body.define(level(

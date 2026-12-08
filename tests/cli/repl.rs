@@ -45,10 +45,10 @@ fn session_outlives_new_types_and_failed_lines() {
 #[test]
 fn refutable_binds_outlive_the_line() {
 	let src = indoc::indoc! {r#"
-		"{a},{b: int}" := "x,3" else do return
+		"{a},{b: int}" := "x,3" or return
 		print(a, b)
 		y := 1
-		"no{y}" := "q" else do return
+		"no{y}" := "q" or return
 		print(y)
 	"#};
 	assert_eq!(repl(src), "3\nx 3\n1\n1");

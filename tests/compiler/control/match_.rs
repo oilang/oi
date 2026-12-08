@@ -430,7 +430,7 @@ fn typed_holes() {
 		P :: struct { x: int, y: int }
 		P : TryFrom[string] < {
 			try_from :: fn(s: string) !Self {
-				"{x: int},{y: int}" := s else do return error("not a point")
+				"{x: int},{y: int}" := s or return error("not a point")
 				P.{ x, y }
 			}
 		}

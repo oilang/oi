@@ -94,6 +94,32 @@ pub(super) fn kept_binds(guard: &Spanned<Expr>, els: &[Spanned<Expr>], names: &[
 	[kept].into_iter().chain(names.iter().enumerate().map(field)).collect()
 }
 
+// Lowers pattern binds and/or chains into if/else.
+pub(super) fn bind_and(stmt: &Spanned<Expr>) -> Option<Spanned<Expr>> {
+	let (and, els) = match &stmt.0 {
+		Expr::OrElse { value, body } => (&**value, Some(&body[..])),
+		_ => (stmt, None),
+	};
+
+	if let Expr::AndThen { value, body } = &and.0
+		&& let Expr::PatBind { pat, .. } = &value.0
+	{
+		let names = crate::ast::bound_names(pat);
+		let slot = |name: &String| (Some(name.clone()), place(name, None, pat.1));
+		let dollar = match &names[..] {
+			[name] => Expr::Ident(name.clone()),
+			_ => Expr::Tuple(names.iter().map(slot).collect()),
+		};
+
+		let mut then = body.clone();
+		then.iter_mut()
+			.for_each(|(stmt, _)| _ = crate::ast::rebind_dollar(stmt, &dollar));
+		return Some((clause_if((**value).clone(), &then, els), stmt.1));
+	}
+
+	None
+}
+
 // Labels the inner levels of a `;` nest.
 pub(super) const DIM: &str = "$dim";
 
@@ -2224,6 +2250,7 @@ impl<'a, M: Module> Translator<'a, M> {
 			(Expr::Array(elems), Typ::Array(elem) | Typ::FixedArray(elem, _)) => {
 				field_binds(elems.iter().map(|e| (e, &**elem)), 0, 1)
 			}
+			_ if crate::ast::refutable(pat) => fail("this pattern can miss", pat.1, "needs an `or`, `and` or `is`"),
 			_ => fail(
 				format!("cannot destructure {typ} with this pattern"),
 				pat.1,

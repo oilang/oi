@@ -145,15 +145,16 @@ fn header_binding() {
 }
 
 #[test]
-fn bind_else() {
+fn bind_or_and() {
 	let src = oi! {
 		Coin :: enum { quarter(int) penny }
 		name :: fn(c: Coin, loud: bool) string {
-			.quarter.(n) := c else if loud { return "PENNY" } else do return "penny"
+			.quarter.(n) := c or if loud { return "PENNY" } else do return "penny"
 			"q{n}"
 		}
 		loop line in ["p=1,2", "q"] {
-			"p={x},{y}" := line else do continue
+			"p={x: int},{y: int}" := line and print($.x * y) or print("no pair")
+			"p={x},{y}" := line or continue
 			print(x + y)
 		}
 		print(
@@ -163,11 +164,8 @@ fn bind_else() {
 			[1].map { v := $ * 2; v },
 		)
 	};
-	check(src, ["12", "PENNY penny q5 [2]"]);
-	fail(
-		["o: ?int = 9", ".some.(n) := o else do print(n)"],
-		"needs an `else` that diverges",
-	);
+	check(src, ["2", "12", "no pair", "PENNY penny q5 [2]"]);
+	fail(["o: ?int = 9", ".some.(n) := o"], "needs an `or`, `and` or `is`");
 }
 
 #[test]

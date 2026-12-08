@@ -43,6 +43,10 @@ impl<'a, M: Module> Translator<'a, M> {
 					zeroed = crate::ast::assign(*key.clone(), None, *value.clone(), stmt.1);
 					&zeroed
 				}
+				Expr::AndThen { .. } | Expr::OrElse { .. } if let Some(guard) = control::bind_and(stmt) => {
+					zeroed = guard;
+					&zeroed
+				}
 				_ => stmt,
 			};
 
@@ -476,7 +480,7 @@ impl<'a, M: Module> Translator<'a, M> {
 				// refutable binds
 				Expr::OrElse { value, body } if let Expr::PatBind { pat, .. } = &value.0 => {
 					if !control::diverges(body) {
-						return fail("this pattern can miss", value.1, "needs an `else` that diverges");
+						return fail("this pattern can miss", value.1, "needs an `or` that diverges");
 					}
 					let names = crate::ast::bound_names(pat);
 					if self.out.repl.is_some() && self.script && self.scopes.len() == 1 && !names.is_empty() {

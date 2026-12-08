@@ -1589,8 +1589,8 @@ main :: fn() {
 	if .penny := coin do print("a penny") else do print("not a penny")
 
 	# as a statement it binds for the rest of the block
-	.quarter.(state) := coin else do return
-	.some.(n) := next() or break else if done { return } else do continue
+	.quarter.(state) := coin or return
+	.quarter.(state) := coin and print($) or print("not a quarter")
 
 	# binding a `?T` or `!T` unwraps it
 	if v := maybe do print(v)
