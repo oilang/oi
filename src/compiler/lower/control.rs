@@ -85,13 +85,21 @@ fn chained(cond: &Expr) -> bool {
 	}
 }
 
-// Rewrites pattern binds into top-level binds.
-pub(super) fn kept_binds(guard: &Spanned<Expr>, els: &[Spanned<Expr>], names: &[String]) -> Vec<Spanned<Expr>> {
+// Rewrites pattern binds into top-level binds, `flag` true on a hit.
+pub(super) fn kept_binds(
+	guard: &Spanned<Expr>,
+	els: Option<&[Spanned<Expr>]>,
+	names: &[String],
+	flag: Option<&String>,
+) -> Vec<Spanned<Expr>> {
 	let span = guard.1;
-	let caps = Expr::Tuple(names.iter().map(|name| (None, place(name, None, span))).collect());
-	let kept = bind("$kept", (clause_if(guard.clone(), &[(caps, span)], Some(els)), span));
+	let hit = flag.map(|_| (Expr::Bool(true), span));
+	let caps = names.iter().map(|name| place(name, None, span)).chain(hit);
+	let caps = Expr::Tuple(caps.map(|cap| (None, cap)).collect());
+	let kept = bind("$kept", (clause_if(guard.clone(), &[(caps, span)], els), span));
 	let field = |(i, name): (usize, &String)| bind(name, place("$kept", Some(&i.to_string()), span));
-	[kept].into_iter().chain(names.iter().enumerate().map(field)).collect()
+	let binds = names.iter().chain(flag).enumerate().map(field);
+	[kept].into_iter().chain(binds).collect()
 }
 
 // Lowers pattern binds and/or chains into if/else.

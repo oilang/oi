@@ -157,16 +157,19 @@ fn bind_or_and() {
 			"p={x},{y}" := line or continue
 			print(x + y)
 		}
+		"{p},{q}", ok := ?string.(none)
 		print(
 			name(.penny, true),
 			name(.penny, false),
 			name(.quarter.(5), false),
 			[1].map { v := $ * 2; v },
 			?int.(3) is 1..5,
+			ok,
 		)
 	};
-	check(src, ["2", "12", "no pair", "no pair", "PENNY penny q5 [2] true"]);
+	check(src, ["2", "12", "no pair", "no pair", "PENNY penny q5 [2] true false"]);
 	fail(["o: ?int = 9", ".some.(n) := o"], "needs an `or`, `and` or `is`");
+	fail(["t := (\"1,2\", true)", "\"{x},{y}\", ok := t"], "can miss");
 }
 
 #[test]

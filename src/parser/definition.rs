@@ -1020,9 +1020,15 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 	let bind = stmt::binds(p, level(None, Trails::Off), pat.clone()).0;
 
 	// refutable binds
-	let test = flow(stmt::binds(p, core.clone().with_ctx(Trails::Off).boxed(), pat).1).boxed();
+	let subject = core.clone().with_ctx(Trails::Off).boxed();
+	let test = flow(stmt::binds(p, subject.clone(), pat.clone()).1).boxed();
 	let opens = select! { Token::String(_) | Token::Dot | Token::SpaceDot | Token::LParen => () };
-	p.bind_test.clone().define(opens.rewind().ignore_then(test.clone()));
+
+	// pattern binds
+	let flag = just(Token::Comma).ignore_then(spanned(ident().map(Expr::Ident)));
+	let split = spanned(pat.then(flag).map(|(pat, flag)| Expr::Tuple(vec![(None, pat), (None, flag)])));
+	let split = stmt::binds(p, subject, split.boxed()).1;
+	p.bind_test.clone().define(opens.rewind().ignore_then(split.or(test.clone())));
 	header_cond.define(bind.or(test).or(header_expr.clone()));
 
 	defer_body.define(level(

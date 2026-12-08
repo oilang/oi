@@ -188,6 +188,17 @@ impl<'a, M: Module> Translator<'a, M> {
 				}
 
 				// pattern bindings
+				Expr::PatBind { pat, value, mutable: Some(_) }
+					if let Expr::Tuple(slots) = &pat.0
+						&& let [(_, bind), (_, (Expr::Ident(flag), _))] = &slots[..]
+						&& crate::ast::refutable(bind)
+						&& !matches!(self.type_of(value)?, Typ::Tuple(_)) =>
+				{
+					let (pat, value, mutable) = (Box::new(bind.clone()), value.clone(), Some(true));
+					let guard = (Expr::PatBind { pat, value, mutable }, stmt.1);
+					let kept = control::kept_binds(&guard, None, &crate::ast::bound_names(bind), Some(flag));
+					return self.block_tail(&[kept, stmts[i + 1..].to_vec()].concat(), tail);
+				}
 				Expr::PatBind { pat, value, mutable } => {
 					let (ptr, typ) = match &pat.0 {
 						Expr::Tuple(names) if names.len() == 2 => {
@@ -484,7 +495,7 @@ impl<'a, M: Module> Translator<'a, M> {
 					}
 					let names = crate::ast::bound_names(pat);
 					if self.out.repl.is_some() && self.script && self.scopes.len() == 1 && !names.is_empty() {
-						let kept = control::kept_binds(value, body, &names);
+						let kept = control::kept_binds(value, Some(body), &names, None);
 						return self.block_tail(&[kept, stmts[i + 1..].to_vec()].concat(), tail);
 					}
 					let guard = control::clause_if((**value).clone(), &stmts[i + 1..], Some(body));
