@@ -179,14 +179,20 @@ impl<'a, M: Module> Translator<'a, M> {
 		hint: Option<&Typ>,
 		want: bool,
 	) -> Result<Option<TypedVal>, Diagnostic> {
+		// branches only need to agree on a type if the value is read
+		let want = want && !hint.is_some_and(Typ::is_unit);
+		self.discard = !want;
+
+		let unit = Typ::unit();
+		let hint = if want { hint } else { Some(&unit) };
 		self.header_scoped(|s| match &expr.0 {
-			Expr::If { .. } => s.conditional(expr, hint, want),
+			Expr::If { .. } => s.conditional(expr, hint),
 			Expr::Match { subject, arms, else_body } => {
 				s.match_expr(subject, arms, else_body.as_deref(), None, hint, expr.1)
 			}
 			Expr::Loop { label, cond, body } => {
 				let want = want && label.as_deref() != Some(DIM);
-				s.collected(want, hint, |s| s.loop_expr(label.as_deref(), cond.as_deref(), body))
+				s.collected(want, |s| s.loop_expr(label.as_deref(), cond.as_deref(), body))
 			}
 			Expr::Labeled { label, body } => s.looped(|s| s.labeled(label, body, expr.1)),
 			_ => unreachable!(),
@@ -261,21 +267,19 @@ impl<'a, M: Module> Translator<'a, M> {
 		&mut self,
 		(node, span): &Spanned<Expr>,
 		target: Option<&Typ>,
-		want: bool,
 	) -> Result<Option<TypedVal>, Diagnostic> {
 		let Expr::If { cond, then, els, chain } = node else {
 			unreachable!()
 		};
 		let (els, span) = (els.as_deref(), *span);
-		let unit = Typ::unit();
-		let target = if want { target } else { Some(&unit) };
+		let want = !target.is_some_and(Typ::is_unit);
 		let cond = &self.clauses(cond)?;
 		if let Expr::Binary(BinOp::And, lhs, rhs) = &cond.0
 			&& chained(&cond.0)
 		{
 			let inner = (clause_if((**rhs).clone(), then, els), cond.1);
 			let head = clause_if((**lhs).clone(), &[inner], els);
-			return self.conditional(&(head, span), target, want);
+			return self.conditional(&(head, span), target);
 		}
 
 		if infallible(&cond.0) {
@@ -346,14 +350,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		}
 		self.join_moves(owned, tails, merge);
 
-		if !want {
-			return Ok(join.reached.then(|| {
-				self.b.switch_to_block(merge);
-				self.b.seal_block(merge);
-				self.unit_value()
-			}));
-		}
-		Ok(self.finish_merge(merge, join.result))
+		Ok(self.finish_merge(merge, join))
 	}
 
 	// The locals unwrapped by a condition.
@@ -564,10 +561,15 @@ impl<'a, M: Module> Translator<'a, M> {
 		}
 	}
 
-	pub(super) fn finish_merge(&mut self, merge: Block, result: Option<(Variable, Typ)>) -> Option<TypedVal> {
-		result.map(|(var, typ)| {
+	pub(super) fn finish_merge(&mut self, merge: Block, join: Join) -> Option<TypedVal> {
+		(join.reached || join.result.is_some()).then(|| {
 			self.b.switch_to_block(merge);
 			self.b.seal_block(merge);
+
+			let Some((var, typ)) = join.result else {
+				return self.unit_value();
+			};
+
 			let v = self.b.use_var(var);
 			self.temp(v, &typ);
 			(v, typ)
@@ -668,6 +670,7 @@ impl<'a, M: Module> Translator<'a, M> {
 			}
 		}
 
+		let want = !target.is_some_and(Typ::is_unit);
 		let merge = self.b.create_block();
 		let mut join = Join::new("match", span, None);
 		let (outer, mut live) = (self.slots.clone(), vec![]);
@@ -792,7 +795,7 @@ impl<'a, M: Module> Translator<'a, M> {
 
 			let tail = self.branch_tail(&owned, &mut tails, flow.is_some());
 			if let Some(vt) = flow {
-				self.contribute(vt, &mut join, tail)?;
+				self.join_branch(want, vt, &mut join, tail)?;
 			}
 		}
 
@@ -812,11 +815,11 @@ impl<'a, M: Module> Translator<'a, M> {
 
 		let tail = self.branch_tail(&owned, &mut tails, else_flow.is_some());
 		if let Some(vt) = else_flow {
-			self.contribute(vt, &mut join, tail)?;
+			self.join_branch(want, vt, &mut join, tail)?;
 		}
 		self.join_moves(owned, tails, merge);
 
-		Ok(self.finish_merge(merge, join.result))
+		Ok(self.finish_merge(merge, join))
 	}
 
 	// Gives each alternative that binds its own arm, each binding the same names.
@@ -1099,8 +1102,8 @@ impl<'a, M: Module> Translator<'a, M> {
 			Some((_, t)) if self.fallible_split(t).is_some_and(|(i, _)| i == inner) => t.clone(),
 			_ => inner.clone(),
 		};
-		let seed = self.b.declare_var(cl_type(&target, self.int));
-		let mut join = Join::new("or", span, Some((seed, target.clone())));
+		let seed = want.then(|| (self.b.declare_var(cl_type(&target, self.int)), target.clone()));
+		let mut join = Join::new("or", span, seed);
 		if let Some((v, t)) = flow {
 			let vt = self.coerce(v, &t, &target, span)?;
 			self.join_branch(want, vt, &mut join, merge)?;
@@ -1109,13 +1112,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		self.b.switch_to_block(happy_tail);
 		let happy = self.coerce(payload, &inner, &target, span)?;
 		self.join_branch(want, happy, &mut join, merge)?;
-
-		if !want {
-			self.b.switch_to_block(merge);
-			self.b.seal_block(merge);
-			return Ok(self.unit_value());
-		}
-		Ok(self.finish_merge(merge, join.result).expect("`or` always yields"))
+		Ok(self.finish_merge(merge, join).expect("`or` always yields"))
 	}
 
 	// Lowers an unwrap operand, moving out a binding with an affine payload.
@@ -1336,7 +1333,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		self.b.switch_to_block(sad_block);
 		let sad = self.pass_sad(val, &typ, &target, from.as_ref(), span)?;
 		self.contribute((sad, target), &mut join, merge)?;
-		Ok(self.finish_merge(merge, join.result).expect("`and` always yields"))
+		Ok(self.finish_merge(merge, join).expect("`and` always yields"))
 	}
 
 	// Unwraps Option/Result.
@@ -1566,9 +1563,11 @@ impl<'a, M: Module> Translator<'a, M> {
 			// a tail nobody collects runs as a statement
 			let mut body = body.to_vec();
 			let at = s.loops.iter().rposition(|f| f.label.as_deref() != Some(DIM));
+			let unit = Typ::unit();
+			let tail = at.is_some_and(|at| s.loops[at].collect.is_none()).then_some(&unit);
 			if let [.., (last, sp)] = &body[..]
 				&& !matches!((last, body.len()), (Expr::Match { .. }, 1))
-				&& at.is_some_and(|at| s.loops[at].collect.is_none())
+				&& tail.is_some()
 			{
 				body.push((Expr::Tuple(vec![]), *sp));
 			}
@@ -1619,13 +1618,13 @@ impl<'a, M: Module> Translator<'a, M> {
 					s.match_expr(value, &[arm], None, Some(&end(*sp)), None, *sp)
 				}
 				(Some(c), _) if zipped || chained(&c.0) => {
-					s.conditional(&(clause_if(c.clone(), body, Some(&end(c.1))), c.1), None, true)
+					s.conditional(&(clause_if(c.clone(), body, Some(&end(c.1))), c.1), None)
 				}
 				(_, [(Expr::Match { subject, arms, .. }, sp)]) if !zipped => {
-					s.match_expr(subject, arms, None, Some(&end(*sp)), None, *sp)
+					s.match_expr(subject, arms, None, Some(&end(*sp)), tail, *sp)
 				}
 				(Some(c), _) => s.unwrapped(&c.0, true, body, None),
-				(None, _) => s.block(body),
+				(None, _) => s.block_tail(body, tail),
 			}
 		})?;
 
@@ -1727,11 +1726,19 @@ impl<'a, M: Module> Translator<'a, M> {
 	fn labeled(&mut self, label: &str, body: &[Spanned<Expr>], span: Span) -> Result<Option<TypedVal>, Diagnostic> {
 		let exit = self.b.create_block();
 		let (mut frame, flow) = self.in_loop(Some(label), None, Some(exit), None, |s| s.block_tail(body, None))?;
-		if let Some(vt) = flow {
+
+		if let Some((v, t)) = flow {
+			let vt = if frame.discard {
+				self.release_value(v, &t);
+				self.unit_value()
+			} else {
+				(v, t)
+			};
 			let mut join = Join::new("break", span, frame.result.take());
 			self.contribute(vt, &mut join, exit)?;
 			frame.result = join.result;
 		}
+
 		// nothing reaches `exit` when every path returns
 		Ok(frame.result.is_some().then(|| self.loop_end(frame, exit)))
 	}
@@ -1753,6 +1760,7 @@ impl<'a, M: Module> Translator<'a, M> {
 			depth,
 			result: None,
 			fallthrough,
+			discard: std::mem::take(&mut self.discard),
 			collect: top.and_then(|_| self.collect.take()).map(|h| (h, Typ::unit())),
 		});
 		let flow = self.scoped(body)?;
@@ -1769,10 +1777,9 @@ impl<'a, M: Module> Translator<'a, M> {
 	pub(super) fn collected<T>(
 		&mut self,
 		want: bool,
-		hint: Option<&Typ>,
 		f: impl FnOnce(&mut Self) -> Result<T, Diagnostic>,
 	) -> Result<T, Diagnostic> {
-		let hdr = (want && !hint.is_some_and(Typ::is_unit)).then(|| {
+		let hdr = want.then(|| {
 			let z = self.b.ins().iconst(self.int, 0);
 			self.make_array(z, z, &Typ::Array(Box::new(Typ::unit())))
 		});

@@ -631,6 +631,7 @@ pub(crate) struct LoopFrame {
 	pub result: Option<(Variable, Typ)>,
 	pub fallthrough: Option<Block>,
 	pub collect: Option<(Value, Typ)>,
+	pub discard: bool,
 }
 
 #[derive(Default)]
@@ -2486,6 +2487,7 @@ impl<M: Module> Compiler<M> {
 			ret: def.ret.clone().map(|(t, s)| (types.ret_pack(&t).unwrap_or(t), s)),
 			loops: vec![],
 			collect: None,
+			discard: false,
 			unsafely: 0,
 			scopes: vec![vec![]],
 			defers: vec![vec![]],

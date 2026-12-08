@@ -387,7 +387,7 @@ impl<'a, M: Module> Translator<'a, M> {
 
 		let some = self.make_option(&opt, Some(data));
 		self.contribute((some, opt), &mut join, merge)?;
-		Ok(self.finish_merge(merge, join.result))
+		Ok(self.finish_merge(merge, join))
 	}
 
 	// Numeric and string casts.

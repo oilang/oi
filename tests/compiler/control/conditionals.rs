@@ -101,6 +101,18 @@ fn discarded_branch_mismatch_is_allowed() {
 		print(f(-1))
 	"#};
 	check(src, ["[5, 5]", "bad", "[-1, -1]"]);
+
+	let src = oi! {
+		n := 2
+		if n > 1 { [n] } else if n > 0 { "one" } else { 1.5 }
+		match n { 1 => [n], _ => "many" }
+		discard match n { 1 => [n] } else { "many" }
+		loop i in 0..3 { if i == 1 { break [i] } else if i == 2 { break "two" } }
+		loop i in 0..2 { match i { 0 => [i], _ => "b" } }
+		:blk { if n > 1 { break :blk [n] }; "small" }
+		print(n)
+	};
+	assert_clean(src);
 }
 
 #[test]

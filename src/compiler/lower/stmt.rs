@@ -606,6 +606,10 @@ impl<'a, M: Module> Translator<'a, M> {
 
 					// a bare `break` yields unit, so mixing it with a break-with-value is a type mismatch
 					let (v, t) = match payload {
+						Some(e) if self.loops[i].discard => {
+							self.expr(e)?;
+							self.unit_value()
+						}
 						Some(e) => {
 							let (v, t) = self.expr(e)?;
 							match fallthrough {

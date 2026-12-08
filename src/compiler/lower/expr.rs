@@ -1274,7 +1274,11 @@ impl<'a, M: Module> Translator<'a, M> {
 			Expr::Cancel(label) => self.cancel(label, expr.1),
 
 			Expr::Discard(e) => {
-				let (v, t) = self.expr(e)?;
+				let branchy = matches!(
+					e.0,
+					Expr::If { .. } | Expr::Match { .. } | Expr::Loop { .. } | Expr::Labeled { .. }
+				);
+				let (v, t) = self.lower(e, branchy.then(Typ::unit).as_ref())?;
 				if self.is_linear(&t) {
 					if self.self_type.as_deref() != t.nominal() {
 						return fail(
