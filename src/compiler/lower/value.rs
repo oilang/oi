@@ -733,6 +733,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		match self.trailing(typ) {
 			Some((1, _)) => self.ld_typ(val, 0, inner),
 			Some(_) => val,
+			None if *typ == Typ::Bool => val,
 			None => self.opt_payload(val, typ, inner, 8),
 		}
 	}

@@ -1016,6 +1016,14 @@ impl<'a, M: Module> Translator<'a, M> {
 		res.or_else(|| Some((self.types.option_inner(typ)?, None)))
 	}
 
+	// Route fallible branches.
+	fn flow_split(&self, typ: &Typ) -> Option<(Typ, Option<Typ>)> {
+		match typ {
+			Typ::Bool => Some((Typ::unit(), None)),
+			_ => self.fallible_split(typ),
+		}
+	}
+
 	// `or` blocks, for unwrapping Options and Results.
 	// The happy branch yields the inner value, the sad branch executes a block and yields its value.
 	pub(super) fn or_else(
@@ -1046,7 +1054,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		};
 		let (val, typ) = lowered?;
 
-		let (payload, inner) = match self.fallible_split(&typ) {
+		let (payload, inner) = match self.flow_split(&typ) {
 			Some((inner, err)) => {
 				let tag = self.enum_tag(&typ, val);
 				let is_happy = self.b.ins().icmp_imm_s(IntCC::Equal, tag, err.is_none() as i64);
@@ -1060,7 +1068,7 @@ impl<'a, M: Module> Translator<'a, M> {
 				self.b.switch_to_block(happy_block);
 				(self.take_payload(val, &typ, &inner), inner)
 			}
-			None if !catch.throws.is_empty() => (val, typ),
+			None if !catch.throws.is_empty() => (val, typ.clone()),
 			None => {
 				let msg = format!("`or` needs a `?T`/`!T` value, got {typ}");
 				return fail(msg, value.1, "not an Option or Result");
@@ -1083,6 +1091,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		let flow = self.branch(body, want.then_some(&hint))?;
 		self.dollar = saved_dollar;
 		let target = match &flow {
+			Some((_, Typ::Bool)) if typ == Typ::Bool => return fail("`or` on two bools", span, "use `||`"),
 			Some((_, t)) if !want || *t == inner => inner.clone(),
 			Some((_, t)) if *t == Typ::Error || (*t != Typ::Str && self.open_error(t)) => {
 				self.types.core_enum(role::RESULT, &[inner.clone(), Typ::Error])
@@ -1278,7 +1287,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		span: Span,
 	) -> Result<TypedVal, Diagnostic> {
 		let (val, typ) = self.pack_operand(value)?;
-		let Some((inner, err)) = self.fallible_split(&typ) else {
+		let Some((inner, err)) = self.flow_split(&typ) else {
 			let msg = format!("`and` needs a `?T`/`!T` value, got {typ}");
 			return fail(msg, value.1, "not an Option or Result");
 		};
@@ -1297,6 +1306,8 @@ impl<'a, M: Module> Translator<'a, M> {
 		let target = match flow? {
 			Some((v, t)) => {
 				let (v, t) = match (&err, self.fallible_split(&t)) {
+					_ if typ == Typ::Bool && t == Typ::Bool => return fail("`and` on two bools", span, "use `&&`"),
+					_ if typ == Typ::Bool && t.is_unit() => (val, Typ::Bool),
 					(Some(_), Some((_, Some(_)))) | (None, Some((_, None))) => (v, t),
 					(_, Some(_)) => {
 						return fail("`and` cannot mix `?T` and `!T`", span, format!("the body yields {t}"));

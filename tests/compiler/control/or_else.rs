@@ -132,6 +132,21 @@ fn and_maps_the_happy_path() {
 }
 
 #[test]
+fn bool_flows() {
+	let src = oi! {
+		loop i in ..9 {
+			i % 2 == 0 or continue
+			i > 4 and break
+			i > 2 and print(i)
+		}
+		print(true and 3, false and 3)
+	};
+	check(src, ["4", "some.(3) none"]);
+	fail("1 > 0 and 2 > 1", "use `&&`");
+	fail("1 > 0 or (2 > 1)", "use `||`");
+}
+
+#[test]
 fn pipeline_is_a_try_scope() {
 	let src = indoc! {r#"
 		E1 :: enum { a }
