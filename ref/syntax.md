@@ -1210,6 +1210,7 @@ main :: fn() {
 	assert!(snowman.bytes() == [u8.(0xe2), u8.(0x98), u8.(0x83)])
 	assert!("h\u{2603}i".runes().len() == 3)
 	assert!(string.("h\u{2603}i".runes()) == "h\u{2603}i")
+	assert!("h\u{2603}i".at(1) == snowman) # the rune starting at a byte offset
 
 	# offsetting a rune gives a rune, the distance between two is an int
 	assert!('a' + 2 == 'c')

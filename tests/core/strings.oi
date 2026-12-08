@@ -8,6 +8,13 @@ test! "first and last" {
 	assert! "hi there".first(4) == "hi t"
 	assert! "hi there".last() == "e"
 	assert! "hi there".last(4) == "here"
+	assert! "c\u{2603}ea".first(2) == "c\u{2603}" && "c\u{2603}ea".last(3) == "\u{2603}ea"
+	assert! "hi".first(5) == "hi" && "hi".last(5) == "hi"
+}
+
+test! "rune at byte offset" {
+	assert! "ciea".at(2) == 'e' && "ciea".at(2).str() == "e"
+	assert! "c\u{2603}ea".at(1) == '\u{2603}' && "c\u{2603}ea".at(2) == '\u{fffd}'
 }
 
 test! "searching" {

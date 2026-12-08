@@ -7,17 +7,43 @@ string :< {
 		self.len() == 0
 	}
 
-	## First n characters.
+	## First n runes.
 	first :: fn(self; n := 1) string {
-		if n < 0 { return }
-		self[..n]
+		if n < 0 do return
+
+		seen := 0
+		loop _, at in self {
+			if seen == n do return self[..at]
+			seen += 1
+		}
+		self
 	}
 
-	## Last n characters.
+	## Last n runes.
 	last :: fn(self; n := 1) string {
-		if n < 0 { return }
-		if n > self.len() { return self }
-		self[(self.len() - n)..]
+		if n < 0 do return
+
+		at := self.len()
+		loop _ in 0..n {
+			if at == 0 do break
+			at -= 1
+			loop at > 0 && (self[at] & 0xc0) == 0x80 do at -= 1
+		}
+		self[at..]
+	}
+
+	## The rune starting at a given byte offset.
+	## `'\u{fffd}'` if it's inside a rune.
+	at :: fn(self; i: int) rune {
+		lead :: int.(self[i])
+		if (lead & 0xc0) == 0x80 do return '\u{fffd}'
+
+		n :: utf8_len(lead)
+		c := if n == 1 { lead } else { lead & (0x7f >> n) }
+		loop k in 1..n {
+			c = (c << 6) | (int.(self[i + k]) & 0x3f)
+		}
+		rune.(c)
 	}
 
 	starts_with :: fn(self; prefix: string) bool {
@@ -232,21 +258,15 @@ string : Keyed[int, rune] < {
 		at := 0
 		if i := after do at = i + utf8_len(int.(self[i]))
 		if at >= self.len() do return none
-		lead :: int.(self[at])
-		n :: utf8_len(lead)
-		if at + n > self.len() do return none # truncated tail
-		c := if n == 1 { lead } else { lead & (0x7f >> n) }
-		loop k in 1..n {
-			c = (c << 6) | (int.(self[at + k]) & 0x3f)
-		}
-		(rune.(c), at)
+		if at + utf8_len(int.(self[at])) > self.len() do return none # truncated tail
+		(self.at(at), at)
 	}
 }
 
 ## Bytes in the UTF-8 sequence started by `lead`.
 utf8_len :: fn(lead: int) int {
 	match {
-		lead < 0x80 => 1,
+		lead < 0xc0 => 1, # ascii, or a stray continuation byte
 		lead < 0xe0 => 2,
 		lead < 0xf0 => 3,
 		_ => 4
