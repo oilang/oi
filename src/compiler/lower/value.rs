@@ -958,8 +958,21 @@ impl<'a, M: Module> Translator<'a, M> {
 		(start, end, inclusive): Bounds,
 		span: Span,
 	) -> Result<Value, Diagnostic> {
+		if *st == Typ::Rune {
+			let mut hit = self.b.ins().iconst(self.int, 1);
+			let upper = if inclusive { BinOp::Le } else { BinOp::Lt };
+			for (op, bound) in [(BinOp::Ge, start), (upper, end)] {
+				if let Some(bound) = bound {
+					let operand = self.expr(bound)?;
+					let (within, _) = self.cmp(op, ((sv, Typ::Rune), operand), &bound.0, bound.1)?;
+					hit = self.b.ins().band(hit, within);
+				}
+			}
+			return Ok(self.b.ins().icmp_imm_s(IntCC::NotEqual, hit, 0));
+		}
+
 		if !matches!(st, Typ::Int(_) | Typ::UInt(_) | Typ::ISize | Typ::USize) {
-			let msg = format!("range patterns need an integer subject, got {st}");
+			let msg = format!("range patterns need an integer or rune subject, got {st}");
 			return fail(msg, span, "not an integer");
 		}
 

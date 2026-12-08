@@ -116,6 +116,9 @@ pub(super) fn type_expr<'token, I: Tokens<'token>>(
 				.clone()
 				.then(type_args(te.clone().boxed(), expr.clone()))
 				.map(|(name, args)| TypeExpr::Generic(name, args.into_iter().map(|(t, _)| t).collect()));
+			let generic_key_map = bracket(generic_instance.clone())
+				.then(same_line.clone().ignore_then(base.clone()))
+				.map(|(key, elem)| TypeExpr::Map(Box::new(key), Box::new(elem)));
 
 			let hole = unquote.clone().map(|u| TypeExpr::Unquote(Box::new(u)));
 			let type_of = (ident().filter(|n: &String| n == "type"))
@@ -151,6 +154,7 @@ pub(super) fn type_expr<'token, I: Tokens<'token>>(
 				generic_instance,
 				name,
 				tuple,
+				generic_key_map,
 				array,
 			))
 			.or(ref_type)

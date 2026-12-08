@@ -758,7 +758,7 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 	.boxed();
 
 	// array subscripts
-	let subscript = (p.same_line.clone())
+	let subscript = (p.adjacent.clone())
 		.ignore_then(bracket(p.expr.clone().map(Some).or(just(Token::DotDot).map(|_| None))))
 		.boxed();
 

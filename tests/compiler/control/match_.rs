@@ -82,9 +82,10 @@ fn match_range() {
 			18..65 => "adult",
 			_ => "senior",
 		})
+		print(('5' is '0'..='9', '9' is '0'..'9'))
 		match n := 15 { 0..18 => n, _ => 0 }
 	"#};
-	check(src, ["adult", "15"]);
+	check(src, ["adult", "(true, false)", "15"]);
 }
 
 #[test]
@@ -165,7 +166,7 @@ fn match_sub_patterns() {
 
 #[test]
 fn match_errors() {
-	fail(r#"match "s" { 0..5 => 1, _ => 2 }"#, "integer subject");
+	fail(r#"match "s" { 0..5 => 1, _ => 2 }"#, "integer or rune subject");
 	fail("match (1, 2) { (a, b, c) => a, }", "pattern binds 3 names");
 	fail(
 		["x: ?int = 1", "match .some.(n) := x { _ => print(1) }"],
