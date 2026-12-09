@@ -1,5 +1,5 @@
 use math
-use math.{Quat, Vec2, Vec3, Vec4}
+use math.{BigInt, Quat, Vec2, Vec3, Vec4}
 
 test! "constants" {
 	assert! math.pi > 3.1 && math.pi < 3.2
@@ -75,5 +75,27 @@ test! "pow_mod" {
 test! "isqrt" {
 	loop (n, want) in [(0 0) (1 1) (15 3) (16 4) (17 4) (9223372036854775807 3037000499)] {
 		assert! math.isqrt(n) == want
+	}
+}
+
+test! "bigint" {
+	product := BigInt.from(1)
+	loop n in 1..=100 do product = product * BigInt.from(n)
+	assert! product.str() == "93326215443944152681699238856266700490715968264381621468592963895217599993229915608941463976156518286253697920827223758251185210916864000000000000000000000000"
+
+	text :: "-1000000000000000000000000000001"
+	parsed :: BigInt.try_from(text)?
+	assert! parsed.str() == text && (-parsed).str() == text[1..] && (parsed - parsed).str() == "0"
+	assert! BigInt.from(-9223372036854775807 - 1).str() == "-9223372036854775808"
+	assert! BigInt.try_from("12a") == ParseError.{ input = "12a", want = "number" }
+	assert! BigInt.from(999999999) + BigInt.from(1) - BigInt.from(1000000001) == BigInt.from(-1)
+	assert! parsed < BigInt.from(-1) && BigInt.from(-1) < BigInt.from(0) && -parsed < product
+
+	divisor :: BigInt.try_from("1000000000000000000000000000007")?
+	assert! product / divisor * divisor + product % divisor == product && product % divisor < divisor
+
+	loop (dividend, divisor) in [(7, 2), (-7, 2), (7, -2), (-7, -2)] {
+		assert! BigInt.from(dividend) / BigInt.from(divisor) == BigInt.from(dividend / divisor)
+		assert! BigInt.from(dividend) % BigInt.from(divisor) == BigInt.from(dividend % divisor)
 	}
 }

@@ -1,0 +1,130 @@
+module math
+
+## BigInt.
+## REF: https://github.com/ziglang/zig/blob/master/lib/std/math/big/int.zig
+
+## An integer of any size, sign and magnitude.
+pub BigInt :: struct {
+	negative: bool,
+	# least significant limb first
+	limbs: []int
+}
+
+limb_base :: 1_000_000_000
+
+# Drops high zero limbs, and the sign of zero.
+trimmed :: fn(negative: bool, limbs: []int) BigInt {
+	top := limbs.len()
+	loop top > 0 && limbs[top - 1] == 0 {
+		top -= 1
+	}
+	.{ negative && top > 0, limbs[..top] }
+}
+
+cmp_limbs :: fn(left, right: []int) Ordering {
+	if left.len() != right.len() do return left.len().cmp(right.len())
+
+	top := left.len()
+	loop top > 0 && left[top - 1] == right[top - 1] {
+		top -= 1
+	}
+	if top == 0 { .equal } else { left[top - 1].cmp(right[top - 1]) }
+}
+
+# Long division truncating toward zero.
+quo_rem :: fn(dividend: BigInt, divisor: BigInt) (BigInt, BigInt) {
+	if divisor.limbs.is_empty() do panic!("division by zero")
+	magnitude :: trimmed(false, divisor.limbs)
+	rest := BigInt.from(0)
+
+	quotient :: loop limb in dividend.limbs.reverse() {
+		rest = trimmed(false, [limb, ..rest.limbs])
+		low, high := 0, limb_base - 1
+		loop low < high {
+			mid :: (low + high + 1) / 2
+			if magnitude * BigInt.from(mid) <= rest { low = mid } else { high = mid - 1 }
+		}
+		rest = rest - magnitude * BigInt.from(low)
+		low
+	}
+	(trimmed(dividend.negative != divisor.negative, quotient.reverse()), trimmed(dividend.negative, rest.limbs))
+}
+
+BigInt : From[int] < {
+	from :: fn(n: int) Self {
+		limbs: []int
+		rest := n
+		loop rest != 0 {
+			limbs << abs(rest % limb_base)
+			rest /= limb_base
+		}
+		.{ n < 0, limbs }
+	}
+}
+
+BigInt : TryFrom[string] < {
+	try_from :: fn(s: string) !Self {
+		digits :: s.cut_prefix("-") or { s }
+		if digits == "" || !digits.runes().all({ $.is_digit() }) {
+			return ParseError.{ input = s, want = "number" }
+		}
+
+		limbs :: loop chunk in digits.runes().reverse().chunks(9) {
+			int.try_from(string.(chunk.reverse()))?
+		}
+		trimmed(s.starts_with("-"), limbs)
+	}
+}
+
+BigInt : Display, Cmp, Neg, Add, Sub, Mul, Div, Mod < {
+	str :: fn(self) string {
+		high :: self.limbs.reverse()
+		if high.is_empty() do return "0"
+
+		out := (if self.negative { "-" } else { "" }) + high[0].str()
+		loop limb in high[1..] {
+			out += limb.str().pad(9, "0")
+		}
+		out
+	}
+
+	cmp :: fn(self, other: Self) Ordering {
+		if self.negative != other.negative {
+			return if self.negative { .less } else { .greater }
+		}
+		if self.negative {
+			cmp_limbs(other.limbs, self.limbs)
+		} else {
+			cmp_limbs(self.limbs, other.limbs)
+		}
+	}
+
+	neg :: fn(self) Self { trimmed(!self.negative, self.limbs) }
+	sub :: fn(self, other: Self) Self { self + -other }
+	div :: fn(self, other: Self) Self { quo_rem(self, other).0 }
+	mod :: fn(self, other: Self) Self { quo_rem(self, other).1 }
+
+	add :: fn(self, other: Self) Self {
+		big, small :: if cmp_limbs(self.limbs, other.limbs) == .less { (other, self) } else { (self, other) }
+		step :: if self.negative == other.negative { 1 } else { -1 }
+		carry := 0
+		limbs := loop limb, i in big.limbs {
+			sum :: limb + carry + if i < small.limbs.len() { step * small.limbs[i] } else { 0 }
+			carry = if sum < 0 { -1 } else { sum / limb_base }
+			sum - carry * limb_base
+		}
+		trimmed(big.negative, limbs << carry)
+	}
+
+	mul :: fn(self, other: Self) Self {
+		limbs := loop _ in 0..self.limbs.len() + other.limbs.len() do 0
+		loop factor, i in self.limbs {
+			loop limb, j in other.limbs {
+				cell :: limbs[i + j] + factor * limb
+				limbs[i + j] = cell % limb_base
+				limbs[i + j + 1] += cell / limb_base
+			}
+		}
+		trimmed(self.negative != other.negative, limbs)
+	}
+}
