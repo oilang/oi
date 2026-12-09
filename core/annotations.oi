@@ -17,6 +17,29 @@ pub test! :: fn(name: Ast, body: Ast) Ast {
 	`@test.{%name} %id :: fn() !() { %{..body.items} }`
 }
 
+## Caches a fn's results by its args.
+pub memo! :: fn(f: Ast) Ast {
+	match f {
+		`%name :: fn(%{..params}) %ret { %{..body} }` => {
+			key, cache, inner := gensym("Key"), gensym("cache"), gensym(name.str())
+			args := loop p in params { p.name }
+			`%key :: struct { %{..params} }
+			%cache: [%key]%ret
+			%inner :: fn(%{..params}) %ret { %{..body} }
+
+			%name :: fn(%{..params}) %ret {
+				at := %key.{ %{..args} }
+				if at in %cache do return %cache[at]
+
+				out := %inner(%{..args})
+				%cache[at] = out
+				out
+			}`
+		},
+		_ => panic!("@memo! wraps a fn with a return type"),
+	}
+}
+
 @lang pub link :: struct { lib: string, name: string }
 @lang pub export :: struct { name: string }
 

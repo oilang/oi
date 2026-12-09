@@ -432,3 +432,16 @@ fn local_type_shadows_a_core_marker() {
 		"has no C representation",
 	);
 }
+
+#[test]
+fn memo_caches_by_args() {
+	let src = oi! {
+		@memo!
+		paths :: fn(x, y: int, tag: string) int {
+			if x == 0 || y == 0 do return 1
+			paths(x - 1, y, tag) + paths(x, y - 1, tag)
+		}
+		print(paths(30, 30, "a"))
+	};
+	check(src, "118264581564861424");
+}

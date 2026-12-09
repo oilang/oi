@@ -933,7 +933,7 @@ fn fill(e: &mut Spanned<Expr>, bound: &HashSet<String>, args: &HashMap<&str, Arg
 		| Expr::Array(list)
 		| Expr::DotArray(_, list)
 		| Expr::DotTuple(list) => splice(list, bound, args, suffix),
-		Expr::MethodCall { recv, args: list, .. } => {
+		Expr::MethodCall { recv, args: list, .. } | Expr::Apply { callee: recv, args: list } => {
 			fill(recv, bound, args, suffix);
 			splice(list, bound, args, suffix);
 		}
@@ -1228,6 +1228,15 @@ pub(crate) extern "C" fn rt_quote_match(tpl: usize, subject: *mut Spanned<Expr>,
 fn split(mut e: Expr) -> (String, Vec<Vec<Spanned<Expr>>>) {
 	let mut kids = match &mut e {
 		Expr::StructDef(StructDef { fields, .. }) => vec![fields.drain(..).map(|f| (field_ast(&f), f.span)).collect()],
+		Expr::Fn(func) => {
+			func.params_tuple = false;
+			let ret = func.ret.take().map(|t| match hole_key(&t.0) {
+				Some(key) => (Expr::Unquote(key.into()), t.1),
+				None => (Expr::TypePat(t.0), t.1),
+			});
+			let params = func.params.drain(..).map(|f| (field_ast(&f), f.span)).collect();
+			vec![params, ret.into_iter().collect()]
+		}
 		Expr::Call { args, .. } | Expr::MacroCall { args, .. } | Expr::Array(args) | Expr::DotTuple(args) => {
 			vec![std::mem::take(args)]
 		}
