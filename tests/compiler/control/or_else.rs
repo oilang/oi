@@ -178,11 +178,12 @@ fn chains_through_fallible_bodies() {
 }
 
 #[test]
-fn bare_name_step_hints_a_block() {
-	let src = indoc! {"
+fn bare_name_is_a_value() {
+	let src = oi! {
 		x: ?int = none
+		y: ?int = 2
 		name := 3
-		x or name
-	"};
-	fail(src, "use `{ name }`");
+		print(x or name, y and name)
+	};
+	check(src, ["3 some.(3)"]);
 }

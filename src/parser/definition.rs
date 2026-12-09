@@ -955,7 +955,7 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 		.boxed();
 
 	// and/or blocks
-	let tail_body = p.block.clone().or(core.clone().map(|e| vec![pipe_step(e)]));
+	let tail_body = p.block.clone().or(core.clone().map(|e| vec![e]));
 	let and_tail = just(Token::And).ignore_then(tail_body.clone());
 	let or_tail = just(Token::Or).ignore_then(tail_body);
 	let flow = |inner: P<'token, I, Spanned<Expr>>| {

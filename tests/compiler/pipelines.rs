@@ -91,8 +91,8 @@ fn or_tail_after_chain() {
 }
 
 #[test]
-fn or_tail_bare_ident_calls_with_dollar() {
-	let src = indoc! {r#"
+fn or_tail_takes_dollar() {
+	let src = oi! {
 		find :: fn(id: int) !int {
 			if id == 7 { return 42 }
 			return error("missing")
@@ -101,8 +101,8 @@ fn or_tail_bare_ident_calls_with_dollar() {
 			print(e.message())
 			0
 		}
-		find(1) or handler
-	"#};
+		find(1) or handler($)
+	};
 	check(src, ["missing", "0"]);
 }
 

@@ -2538,7 +2538,7 @@ main :: fn() {
 	# any errors in the pipeline flow directly to an `or`
 	"error-only pipes"
 		|> .upper()
-		or handler
+		or handler($)
 
 	# any expression can be used as a pipeline step, including blocks
 	# for convenience, in blocks `$` is bound to the passed-in params as if they were a function
@@ -2607,7 +2607,7 @@ main :: fn() {
 			log.info("saving {$}...")
 			save($)?
 		}
-		or log
+		or log($)
 
 	formatted := name
 		|> .upper()
