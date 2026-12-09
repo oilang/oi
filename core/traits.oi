@@ -139,7 +139,7 @@ rune : Ordinal < {
 	}
 
 	## Lazily pairs items with those of `other`, stopping at the shorter.
-	zip[O: Iterator[U], U] :: fn(move self; other: O) ZipIter[Self, O, Item, U] {
+	zip[U; O: Iterator[U]] :: fn(move self; other: O) ZipIter[Self, O, Item, U] {
 		.{ self, other }
 	}
 

@@ -351,12 +351,12 @@ impl<'a, M: Module> Translator<'a, M> {
 			);
 		}
 		let lo = match start {
-			Some(e) => self.bound_from_end(e, "slice start", len)?,
+			Some(e) => self.int_value(e, "slice start").map(|v| self.count_back(v, len))?,
 			None => self.b.ins().iconst(self.int, 0),
 		};
 		let hi = match end {
 			Some(e) => {
-				let v = self.bound_from_end(e, "slice end", len)?;
+				let v = self.int_value(e, "slice end").map(|v| self.count_back(v, len))?;
 				self.b.ins().iadd_imm_s(v, inclusive as i64)
 			}
 			None => len,
@@ -364,12 +364,11 @@ impl<'a, M: Module> Translator<'a, M> {
 		Ok((lo, hi))
 	}
 
-	// Lower a slice bound, counting a negative one back from `len`.
-	fn bound_from_end(&mut self, bound: &Spanned<Expr>, what: &str, len: Value) -> Result<Value, Diagnostic> {
-		let v = self.int_value(bound, what)?;
-		let wrapped = self.b.ins().iadd(v, len);
-		let neg = self.b.ins().icmp_imm_s(IntCC::SignedLessThan, v, 0);
-		Ok(self.b.ins().select(neg, wrapped, v))
+	// Count a negative slice bound back from `len`.
+	fn count_back(&mut self, index: Value, len: Value) -> Value {
+		let wrapped = self.b.ins().iadd(index, len);
+		let neg = self.b.ins().icmp_imm_s(IntCC::SignedLessThan, index, 0);
+		self.b.ins().select(neg, wrapped, index)
 	}
 
 	// Slice an already-evaluated array operand into a fresh copy.
@@ -415,6 +414,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		let lo = self.intcast(lo, self.int, true);
 		let end = self.intcast(end, self.int, true);
 		let len = self.array_len(ptr);
+		let (lo, end) = (self.count_back(lo, len), self.count_back(end, len));
 		let hi = self.b.ins().select(open, len, end);
 		if typ == Typ::Str {
 			return Ok((self.rt_call("str_slice", &[ptr, lo, hi]).unwrap(), Typ::Str));

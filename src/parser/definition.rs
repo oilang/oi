@@ -929,6 +929,9 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 				prefix(7, just(Token::DotDot), |_, r, ex| {
 					(Expr::Spread(Box::new(r)), ex.span())
 				}),
+				prefix(7, just(Token::DotDotEq), |_, r, ex| {
+					range((Expr::Int(0), ex.span()), Some(r), true, ex.span())
+				}),
 			),
 			(
 				// channels
