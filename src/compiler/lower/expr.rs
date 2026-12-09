@@ -406,6 +406,17 @@ impl<'a, M: Module> Translator<'a, M> {
 				let dotted = self.dotted_type(recv);
 				let recv = dotted.as_ref().unwrap_or(recv);
 
+				// `Foo[T].new()` is `Foo.new[T]()`
+				if let Some(TypeExpr::Generic(name, targs)) = TypeExpr::from_expr(&recv.0)
+					&& !self.vars.contains_key(&name)
+					&& self.types.generics.structs.contains_key(self.qualify(&name).as_ref())
+				{
+					let targs = targs.into_iter().map(|te| (te, recv.1));
+					let type_args = targs.chain(type_args.iter().cloned()).collect();
+					let (recv, method, args) = (Box::new((Expr::Ident(name), recv.1)), method.clone(), args.clone());
+					return self.lower(&(Expr::MethodCall { recv, method, type_args, args }, expr.1), hint);
+				}
+
 				// access to an imported module's function
 				if let Some((module, target)) = self.import_item(&recv.0, method, expr.1)? {
 					let Expr::Ident(m) = &recv.0 else {
@@ -428,9 +439,6 @@ impl<'a, M: Module> Translator<'a, M> {
 					&& self.types.enums.borrow().contains_key(self.qualify(name).as_ref())
 				{
 					let name = self.qualify(name).to_string();
-					if method == "from" {
-						return self.enum_from(&name, args, expr.1);
-					}
 					if !self.funcs.contains_key(&format!("{name}.{method}"))
 						&& self.enum_variants(&name).iter().any(|v| v.name == *method)
 					{
@@ -446,6 +454,9 @@ impl<'a, M: Module> Translator<'a, M> {
 					let typ = Typ::Enum(instance.clone());
 					if method == "from_index" && args.len() == 1 && self.plain_enum(&typ) {
 						return self.enum_from_index(typ, args);
+					}
+					if matches!(method.as_str(), "from" | "try_from") {
+						return self.enum_from(&instance, args, expr.1);
 					}
 					return self.construct_variant(&instance, method, args, expr.1);
 				}

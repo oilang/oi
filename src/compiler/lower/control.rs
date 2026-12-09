@@ -1444,10 +1444,7 @@ impl<'a, M: Module> Translator<'a, M> {
 			return fail(msg, span, "wrong number of arguments");
 		}
 		let (av, at) = self.expr(&args[0])?;
-		if !matches!(
-			at,
-			Typ::Str | Typ::Atom | Typ::Int(_) | Typ::UInt(_) | Typ::ISize | Typ::USize
-		) {
+		if !matches!(at, Typ::Str | Typ::Atom | Typ::Rune) && at.int_bits().is_none() {
 			let msg = format!("`{name}.from` needs an int, string, or atom. Got {at}");
 			return fail(msg, args[0].1, "not an int, string, or atom");
 		}
@@ -1460,20 +1457,12 @@ impl<'a, M: Module> Translator<'a, M> {
 		let err = self.box_error(msg, &Typ::Str);
 		let mut result = self.make_enum(&target_variants, 1, &[err]);
 		for v in &variants {
-			let matched = match at {
-				Typ::Str => {
-					let name_const = self.str_const(&v.name);
-					self.emit_eq(av, name_const, &Typ::Str)
-				}
-				Typ::Atom => {
-					let name_const = self.atom_const(&v.name);
-					self.b.ins().icmp(IntCC::Equal, av, name_const)
-				}
-				_ => {
-					let disc = self.b.ins().iconst(cl_type(&at, self.int), v.disc);
-					self.b.ins().icmp(IntCC::Equal, av, disc)
-				}
+			let want = match at {
+				Typ::Str => self.str_const(&v.name),
+				Typ::Atom => self.atom_const(&v.name),
+				_ => self.b.ins().iconst(cl_type(&at, self.int), v.disc),
 			};
+			let matched = self.emit_eq(av, want, &at);
 			let fields: Vec<Value> = v.payload.iter().map(|t| self.zero(t)).collect();
 			let inner = self.make_enum(&variants, v.disc, &fields);
 			let wrapped = self.make_enum(&target_variants, 0, &[inner]);

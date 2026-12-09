@@ -14,6 +14,7 @@ pub(super) fn build_variants(variants: &[EnumVariant], types: TypeCtx) -> Result
 		.iter()
 		.map(|v| {
 			let disc = match &v.disc {
+				Some((Expr::Rune(n), _)) => *n,
 				Some((e, span)) => match types.const_int(e) {
 					Some(n) => n,
 					None => return fail("a discriminant must be a constant int", *span, "not a constant int"),
@@ -70,7 +71,7 @@ pub(super) fn apply_backing(
 			return fail(msg, span, "duplicate raw value");
 		}
 	} else {
-		let Some((lo, hi)) = bt.int_bounds() else {
+		let Some((lo, hi)) = bt.int_bounds().or((bt == Typ::Rune).then_some((0, 0x10ffff))) else {
 			let msg = format!("enum backing type `{bt}` is unsupported");
 			return fail(msg, span, "not an enum-able type");
 		};

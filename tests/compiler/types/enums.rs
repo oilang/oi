@@ -297,6 +297,9 @@ fn from() {
 		indoc! {r#"
 			Color :: enum { red green blue }
 			Shape :: enum { point triangle(f64, f64, f64) }
+			Tile : rune : enum { floor = '.', wall = '#', door }
+			conv[T: TryFrom[rune]] :: fn(c: rune) !T do T.try_from(c)
+			print(conv[Tile]('#')?, Tile.from('x') or .door, rune.(Tile.door))
 			print(Color.from(1) or { Color.red }, Color.from(9) or .red, Color.from("blue") or { Color.red }, Color.from(:blue) or { Color.red })
 			print(Shape.from(1) or { Shape.point })
 			Color.from(9) or { print($); Color.red }
@@ -304,6 +307,7 @@ fn from() {
 			Color.from(:purple) or { print($); Color.red }
 		"#},
 		[
+			"wall door $",
 			"green red blue blue",
 			"triangle.(0.0, 0.0, 0.0)",
 			"no matching variant",

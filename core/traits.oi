@@ -548,7 +548,8 @@ ReadLines[R] : Iterator[string] < {
 # conversions
 
 pub From[T] :: trait { from: fn(v: T) Self }
-pub TryFrom[T] :: trait { try_from: fn(v: T) !Self }
+## Fieldless enums claim it implicitly.
+@lang pub TryFrom[T] :: trait { try_from: fn(v: T) !Self }
 
 # errors
 

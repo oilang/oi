@@ -2135,6 +2135,7 @@ main :: fn() {
 	Code : u8 : enum { ok = 200, err = 250 }
 	codes: [2]Code # 2 bytes
 	assert!(u8.(Code.err) == 250)
+	Tile : rune : enum { floor = '.', wall = '#' }
 
 	# a string backing swaps discriminants for raw values
 	# raws default to the variant name and must be unique

@@ -45,8 +45,9 @@ fn static_fill_infers_from_args() {
 		Box[T] :< { new :: fn(v: T) Self { Box.{ v = v } } }
 		print(Box.new(5).v)
 		print(Box.new("hi").v)
+		print(Box[[string]int].new([]).v.len())
 	"#};
-	check(src, ["5", "hi"]);
+	check(src, ["5", "hi", "0"]);
 }
 
 #[test]
