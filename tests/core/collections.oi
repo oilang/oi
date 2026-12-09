@@ -1,4 +1,4 @@
-use collections.Grid
+use collections.{Grid, Heap}
 
 area :: fn(g: Grid) int { g.width * g.height }
 
@@ -16,4 +16,17 @@ test! "grid" {
 	counts := Grid.new(2, 2, 0)
 	counts[(1 1)] += 3
 	assert! counts.sum() == 3
+}
+
+test! "heap" {
+	heap := Heap[int].{}
+	loop x in [5 3 8 1 9 2 7] do heap << x
+	assert! heap.peek() == 1 && heap.len() == 7
+
+	sorted :: loop heap.len() > 0 do heap.pop() or 0
+	assert! sorted == [1 2 3 5 7 8 9] && heap.pop() == none
+
+	tasks := Heap[(int, string)].{ order = (>) }
+	loop task in [(1, "a") (3, "c") (2, "b")] do tasks.push(task)
+	assert! tasks.pop() == (3, "c")
 }

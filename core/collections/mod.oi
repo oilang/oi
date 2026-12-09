@@ -59,3 +59,52 @@ Grid[T] : Keyed[(int, int), T] < {
 	}
 	key :: fn(self; at: int) (int, int) { (at % self.width, at / self.width) }
 }
+
+## A binary heap, `order` first, so a min-heap by default.
+pub Heap[T] :: struct { items: []T, pub order: fn(T, T) bool = (<) }
+
+Heap[T] :< {
+	pub peek :: fn(self) ?T do self.items.first()
+
+	pub pop :: fn(mut self) ?T {
+		if self.items.is_empty() do return none
+
+		self.items.swap(0, self.items.len() - 1)
+		top :: self.items.pop()
+		at := 0
+		loop {
+			best := at
+			loop kid in 2 * at + 1..=2 * at + 2 {
+				if kid < self.items.len() && self.order(self.items[kid], self.items[best]) do best = kid
+			}
+			if best == at do break
+
+			self.items.swap(at, best)
+			at = best
+		}
+		top
+	}
+
+	pub push :: fn(mut self; x: T) {
+		self.items << x
+		at := self.items.len() - 1
+		loop at > 0 {
+			up :: (at - 1) / 2
+			if !self.order(self.items[at], self.items[up]) do break
+
+			self.items.swap(at, up)
+			at = up
+		}
+	}
+}
+
+Heap[T] : Length < {
+	len :: fn(self) int { self.items.len() }
+}
+
+Heap[T] : Shl[T] < {
+	shl :: fn(mut self; x: T) Self {
+		self.push(x)
+		self
+	}
+}
