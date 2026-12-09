@@ -107,3 +107,15 @@ fn question_converts_via_from() {
 	"};
 	check(src, "8");
 }
+
+#[test]
+fn question_passes_hint_to_call() {
+	check(
+		oi! {
+			zero[T] :: fn() !T { z: T; z },
+			n : u8 = zero()?,
+			n
+		},
+		"0",
+	);
+}

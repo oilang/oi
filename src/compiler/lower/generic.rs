@@ -68,7 +68,8 @@ impl<'d> Infer<'d> {
 				self.unify(ret, found_ret)
 			}
 			(TypeExpr::Generic(name, args), found)
-				if name == "Option" && !matches!(found, Typ::Enum(e) if e.starts_with(role::OPTION.path())) =>
+				if matches!(name.as_str(), "Option" | "Result")
+					&& !matches!(found, Typ::Enum(e) if role::key(rc::base_name(e)).is_some_and(|key| name == key.0)) =>
 			{
 				self.unify(&args[0], found)
 			}

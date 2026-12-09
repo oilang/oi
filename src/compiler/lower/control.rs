@@ -287,7 +287,7 @@ impl<'a, M: Module> Translator<'a, M> {
 				if let Some((src, arm)) = s.in_place_arm(cond, then) {
 					return s.match_expr(src, &[arm], els, Some(&[]), target, span);
 				}
-				s.pack_operand(cond)?;
+				s.pack_operand(cond, None)?;
 				if let Some((id, arm)) = s.unwrap_arm(cond, then) {
 					return s.match_expr(&id, &[arm], els, Some(&[]), target, span);
 				}
@@ -593,7 +593,7 @@ impl<'a, M: Module> Translator<'a, M> {
 			let note = "use `if` to test it, or move the pattern into an arm";
 			return fail("a `match` header can't refute", subject.1, note);
 		}
-		let (sv, st) = self.flow_operand(subject)?;
+		let (sv, st) = self.flow_operand(subject, None)?;
 		let (sv, st) = self.deref(sv, &st);
 
 		// look through Option patterns
@@ -1053,7 +1053,7 @@ impl<'a, M: Module> Translator<'a, M> {
 			self.flagged.extend(late.map(|(v, _)| *v));
 			lowered
 		} else {
-			self.take_operand(value)
+			self.take_operand(value, None)
 		};
 		let (val, typ) = lowered?;
 
@@ -1116,8 +1116,8 @@ impl<'a, M: Module> Translator<'a, M> {
 	}
 
 	// Lowers an unwrap operand, moving out a binding with an affine payload.
-	pub(super) fn take_operand(&mut self, value: &Spanned<Expr>) -> Result<TypedVal, Diagnostic> {
-		let (val, typ) = self.pack_operand(value)?;
+	pub(super) fn take_operand(&mut self, value: &Spanned<Expr>, hint: Option<&Typ>) -> Result<TypedVal, Diagnostic> {
+		let (val, typ) = self.pack_operand(value, hint)?;
 		if let Expr::Ident(_) = value.0
 			&& (self.enum_box(&typ) || self.types.nullable(&typ).is_some())
 			&& self.fallible_split(&typ).is_some_and(|(t, _)| self.is_affine(&t))
@@ -1283,7 +1283,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		body: &[Spanned<Expr>],
 		span: Span,
 	) -> Result<TypedVal, Diagnostic> {
-		let (val, typ) = self.pack_operand(value)?;
+		let (val, typ) = self.pack_operand(value, None)?;
 		let Some((inner, err)) = self.flow_split(&typ) else {
 			let msg = format!("`and` needs a `?T`/`!T` value, got {typ}");
 			return fail(msg, value.1, "not an Option or Result");
@@ -1339,8 +1339,13 @@ impl<'a, M: Module> Translator<'a, M> {
 	// Unwraps Option/Result.
 	// Returns `none`/error from the enclosing fn on the sad path.
 	// Panics when called in `main`.
-	pub(super) fn propagate(&mut self, value: &Spanned<Expr>, span: Span) -> Result<TypedVal, Diagnostic> {
-		let (val, typ) = self.take_operand(value)?;
+	pub(super) fn propagate(
+		&mut self,
+		value: &Spanned<Expr>,
+		span: Span,
+		hint: Option<&Typ>,
+	) -> Result<TypedVal, Diagnostic> {
+		let (val, typ) = self.take_operand(value, hint)?;
 		let Some((inner, err)) = self.fallible_split(&typ) else {
 			let msg = format!("`?` needs a `?T` or `!T` value, got {typ}");
 			return fail(msg, value.1, "not a `?T` or `!T` value");
@@ -1578,7 +1583,7 @@ impl<'a, M: Module> Translator<'a, M> {
 						let found = match s.in_place_arm(clause, body) {
 							Some((src, arm)) => Some((src.clone(), arm)),
 							None => {
-								s.pack_operand(clause)?;
+								s.pack_operand(clause, None)?;
 								s.unwrap_arm(clause, body)
 							}
 						};

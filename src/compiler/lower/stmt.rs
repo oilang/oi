@@ -217,7 +217,7 @@ impl<'a, M: Module> Translator<'a, M> {
 				Expr::PatBind { pat, value, mutable } => {
 					let (ptr, typ) = match &pat.0 {
 						Expr::Tuple(names) if names.len() == 2 => {
-							let (val, typ) = self.take_operand(value)?;
+							let (val, typ) = self.take_operand(value, None)?;
 							self.regroup(val, typ, value.1)?
 						}
 						_ => self.expr(value)?,

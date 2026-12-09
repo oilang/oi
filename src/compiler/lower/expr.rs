@@ -44,7 +44,7 @@ impl<'a, M: Module> Translator<'a, M> {
 	}
 
 	// Lowers a flow operand, keeping the `?V` an index or cast drops in value position.
-	pub(super) fn flow_operand(&mut self, value: &Spanned<Expr>) -> Result<TypedVal, Diagnostic> {
+	pub(super) fn flow_operand(&mut self, value: &Spanned<Expr>, hint: Option<&Typ>) -> Result<TypedVal, Diagnostic> {
 		match &value.0 {
 			Expr::Index { .. } | Expr::Cast { .. } | Expr::Bind { .. } => {
 				let (mut val, mut typ) = self.lower(value, Some(&Typ::Enum(role::OPTION.path().into())))?;
@@ -57,12 +57,12 @@ impl<'a, M: Module> Translator<'a, M> {
 				}
 				Ok((val, typ))
 			}
-			_ => self.expr(value),
+			_ => self.lower(value, hint),
 		}
 	}
 
 	// Lowers a flow tool's operand, keeping a `!T` call as its pack.
-	pub(super) fn pack_operand(&mut self, value: &Spanned<Expr>) -> Result<TypedVal, Diagnostic> {
+	pub(super) fn pack_operand(&mut self, value: &Spanned<Expr>, hint: Option<&Typ>) -> Result<TypedVal, Diagnostic> {
 		let operand = match &value.0 {
 			Expr::Bind { value: Some(bound), .. } => bound,
 			_ => value,
@@ -71,8 +71,9 @@ impl<'a, M: Module> Translator<'a, M> {
 			operand.0,
 			Expr::Call { .. } | Expr::MethodCall { .. } | Expr::Apply { .. }
 		);
+
 		let outer = std::mem::replace(&mut self.pack_call, call.then_some(operand.1));
-		let out = self.flow_operand(value);
+		let out = self.flow_operand(value, hint.filter(|_| call));
 		self.pack_call = outer;
 		out
 	}
@@ -1045,7 +1046,7 @@ impl<'a, M: Module> Translator<'a, M> {
 					}
 					t if self.claims(t, role::INDEX.path()) => {
 						let call = self.call_on((ptr, typ), "index", vec![(**index).clone()], expr.1);
-						let (val, typ) = self.pack_operand(&call)?;
+						let (val, typ) = self.pack_operand(&call, None)?;
 						let Some((inner, None)) = self.fallible_split(&typ).filter(|_| !keep) else {
 							return Ok(self.rebox(val, typ));
 						};
@@ -1102,7 +1103,7 @@ impl<'a, M: Module> Translator<'a, M> {
 
 			Expr::OrElse { value, body } => self.or_else(value, body, expr.1, true),
 			Expr::AndThen { value, body } => self.and_then(value, body, expr.1),
-			Expr::Propagate(value) => self.propagate(value, expr.1),
+			Expr::Propagate(value) => self.propagate(value, expr.1, hint),
 
 			Expr::Block(body) => match hint {
 				// bare blocks are treated as fn literals when they match an expected/inferred fn type

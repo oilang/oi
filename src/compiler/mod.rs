@@ -1767,7 +1767,12 @@ impl<M: Module> Compiler<M> {
 			let ret = ret.map_or_else(Typ::unit, |(typ, _)| typ);
 
 			// skip fns over unbuilt types because any layout is a guess
-			if !resolved.iter().map(|(_, t, _)| t).chain([&ret]).all(|t| ref_guarded(t, &unbuilt, None)) {
+			if !resolved
+				.iter()
+				.map(|(_, t, _)| t)
+				.chain([&ret])
+				.all(|t| ref_guarded(t, &unbuilt, None))
+			{
 				continue;
 			}
 
