@@ -25,8 +25,8 @@ Grid[T :: rune] :< {
 		out
 	}
 
-	pub neighbors4 :: fn(self; at: (int, int)) [](int, int) { Grid.dirs4.map { (at.0 + $.0, at.1 + $.1) }.filter { $ in self } }
-	pub neighbors8 :: fn(self; at: (int, int)) [](int, int) { Grid.dirs8.map { (at.0 + $.0, at.1 + $.1) }.filter { $ in self } }
+	pub neighbors4 :: fn(self; at: (int, int)) [](int, int) { Grid.dirs4.map { at + $ }.filter { $ in self } }
+	pub neighbors8 :: fn(self; at: (int, int)) [](int, int) { Grid.dirs8.map { at + $ }.filter { $ in self } }
 }
 
 Grid[T] : Contains[(int, int)] < {

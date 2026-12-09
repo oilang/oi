@@ -624,6 +624,26 @@ impl<'a, M: Module> Translator<'a, M> {
 			return Ok((ptr, typ));
 		}
 
+		// tuples (field-wise)
+		if let (Typ::Tuple(lf), Typ::Tuple(rf)) = (&lt, &rt)
+			&& lf.len() == rf.len()
+			&& !lf.is_empty()
+		{
+			let (ptr, mut fields) = (self.stack_slot((lf.len() * 8) as u32), vec![]);
+			for (i, ((name, lft), (_, rft))) in lf.iter().zip(rf).enumerate() {
+				let at = (i * 8) as i32;
+				let [lhs, rhs] = [(lv, lft), (rv, rft)].map(|(val, typ)| (self.ld_typ(val, at, typ), typ.clone()));
+				let (val, typ) = self.arith(op, lhs, rhs, r, span)?;
+				let val = self.copy_in(val, &typ);
+				self.st(ptr, at, val);
+				fields.push((name.clone(), typ));
+			}
+
+			let typ = Typ::Tuple(fields);
+			self.temp(ptr, &typ);
+			return Ok((ptr, typ));
+		}
+
 		// shifts and offsets take the left operand's width
 		let int = |t: &Typ| matches!(t, Typ::Int(_) | Typ::UInt(_) | Typ::ISize | Typ::USize);
 		let rune = lt == Typ::Rune
@@ -784,25 +804,6 @@ impl<'a, M: Module> Translator<'a, M> {
 		let (lv, lt, rv, rt) = self.promote(lv, lt, rv, rt);
 		let (lv, rv) = (self.widen_f16(lv, &lt), self.widen_f16(rv, &rt));
 
-		// () == ()
-		if let (Typ::Tuple(lf), Typ::Tuple(rf)) = (&lt, &rt)
-			&& lf.is_empty()
-			&& rf.is_empty()
-		{
-			let result = match icc {
-				IntCC::Equal => self.b.ins().iconst(self.int, 1),
-				IntCC::NotEqual => self.b.ins().iconst(self.int, 0),
-				_ => {
-					return fail(
-						"unit type `()` only supports `==` and `!=`",
-						span,
-						"unsupported comparison",
-					);
-				}
-			};
-			return Ok((result, Typ::Bool));
-		}
-
 		let icc = match (&lt, &rt) {
 			(Typ::UInt(_), Typ::UInt(_)) | (Typ::USize, Typ::USize) => icc.unsigned(),
 			_ => icc,
@@ -862,6 +863,17 @@ impl<'a, M: Module> Translator<'a, M> {
 					self.b.ins().band(some, hit)
 				} else if l.is_enumish() && (!enum_boxed(&self.variants_of(l)) || self.types.opt_niche(l) == Some(0)) {
 					self.b.ins().icmp(icc, lv, rv)
+				} else if let Typ::Tuple(_) = l {
+					let strict = if reversed { BinOp::Gt } else { BinOp::Lt };
+					let mut acc = self.b.ins().iconst(self.int, negated as i64);
+					for field in self.types.layout(l).unwrap_or_default().fields.iter().rev() {
+						let sides = [lv, rv].map(|val| (self.ld_field(val, field), field.typ.clone()));
+						let before = self.cmp(strict, sides.clone().into(), r, span)?.0;
+						let tied = self.cmp(BinOp::Eq, sides.into(), r, span)?.0;
+						let tail = self.b.ins().band(tied, acc);
+						acc = self.b.ins().bor(before, tail);
+					}
+					self.b.ins().icmp_imm_s(IntCC::NotEqual, acc, 0)
 				} else {
 					let claimable = matches!(l, Typ::Struct(..)) || matches!(l, Typ::Enum(n) if sugar(n).is_none());
 					let label = match claimable {

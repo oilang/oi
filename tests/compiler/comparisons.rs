@@ -3,15 +3,17 @@ use crate::helpers::*;
 #[test]
 fn compares() {
 	check(
-		indoc! {"
+		oi! {
 			print(2 == 2, 2 != 3, 2 < 3, 2 > 3, 3 <= 3, 2 >= 3)
 			print(1.5 < 2.0, true == true, 1.0 == 1, 1 == 1.0, 1 < 2.0)
 			print(1 + 2 < 2 + 2, 1 < 2 == 3 < 4, (1 < 2) == (3 < 4))
-		"},
+			print((1, 2) < (1, 3), (2, 0) <= (1, 9), ("a", 2) > ("a", 1), (1, (2, "x")) >= (1, (2, "y")))
+		},
 		[
 			"true true true false true false",
 			"true true true true true",
 			"true false true",
+			"true false true false",
 		],
 	);
 }

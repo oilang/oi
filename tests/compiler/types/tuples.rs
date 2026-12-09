@@ -143,6 +143,16 @@ fn equality_is_structural() {
 }
 
 #[test]
+fn arithmetic_is_pointwise() {
+	let src = oi! {
+		at := (1, 2)
+		at += (1, -1)
+		print(at, (2, (1.5, 3)) * (3, (2.0, 2)))
+	};
+	check(src, "(2, 1) (6, (3.0, 6))");
+}
+
+#[test]
 fn field_assign() {
 	check(
 		indoc! {"
