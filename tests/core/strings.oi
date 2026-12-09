@@ -67,6 +67,10 @@ test! "split" {
 test! "lines" {
 	assert! "a\r\n\nb\n".lines().collect() == ["a" "" "b"]
 	assert! "".lines().collect() == []
+
+	lines := "ab\ncde".lines()
+	assert! lines.first() == "ab" && lines.last() == "cde" && lines.count() == 2
+	assert! "".lines().first() == none
 }
 
 test! "parsing" {

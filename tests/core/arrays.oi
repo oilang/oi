@@ -95,6 +95,8 @@ test! "keyed bounds and adapters" {
 	assert! second([4 5]) == 5
 	assert! second(ring) == 3
 	assert! ring.iter().map({ $ * 10 }).collect() == [20 30 10]
+	assert! ring.any({ $ == 1 }) && ring.all({ $ > 0 }) && ring.max_by({ -$ }) == 1
+	assert! ring.partition { $ > 2 } == ([3] [2 1])
 }
 
 test! "sorting" {
@@ -192,6 +194,9 @@ test! "position and partition" {
 	assert! [1 5 2 6].position { $ > 4 } == 1
 	assert! [1 2].position { $ > 4 } == none
 	assert! [1 2 3 4].partition { $ % 2 == 0 } == ([2 4] [1 3])
+	assert! (1..).position { $ * $ > 50 } == 7
+	assert! (0..6).partition { $ < 2 } == ([0 1] [2 3 4 5])
+	assert! "b\nccc\na".lines().min_by({ $.len() }, >) == "ccc"
 }
 
 test! "unique keeps first" {

@@ -186,6 +186,52 @@ rune : Ordinal < {
 		}
 	}
 
+	## The first item.
+	first :: fn(self) ?Item {
+		it := self
+		it.next()
+	}
+
+	## The last item.
+	last :: fn(self) ?Item {
+		self.reduce { $.1 }
+	}
+
+	## Position of the first item `predicate` holds for.
+	position :: fn(self; predicate: fn(Item) bool) ?int {
+		at := 0
+		loop x in self {
+			if predicate(x) do return at
+			at += 1
+		}
+		none
+	}
+
+	## The items `predicate` holds for, then the rest.
+	partition :: fn(self; predicate: fn(Item) bool) out: (pass: []Item, fail: []Item) {
+		loop x in self {
+			if predicate(x) { out.pass << x } else { out.fail << x }
+		}
+		return
+	}
+
+	## The first item with the least key.
+	min_by[K] :: fn(self; by: fn(Item) K, order: fn(K, K) bool = <) ?Item {
+		it := self
+		best := it.next()?
+		best_key := by(best)
+		loop x in it {
+			key :: by(x)
+			if order(key, best_key) { best = x; best_key = key }
+		}
+		best
+	}
+
+	## The first item with the greatest key.
+	max_by[K] :: fn(self; by: fn(Item) K, order: fn(K, K) bool = <) ?Item {
+		self.min_by(by, { order($.1, $.0) })
+	}
+
 	## Folds the items into `init`, applying `f` to the accumulator and each item.
 	fold[U] :: fn(self; init: U, f: fn(U, Item) U) U {
 		acc := init
@@ -318,6 +364,21 @@ FlatMapIter[I, T, O, U] : Iterator[U] < {
 
 	count :: fn(self; predicate: fn(V) bool = do true) int {
 		self.iter().count(predicate)
+	}
+
+	any :: fn(self; predicate: fn(V) bool) bool { self.iter().any(predicate) }
+	all :: fn(self; predicate: fn(V) bool) bool { self.iter().all(predicate) }
+
+	partition :: fn(self; predicate: fn(V) bool) (pass: []V, fail: []V) {
+		self.iter().partition(predicate)
+	}
+
+	min_by[U] :: fn(self; by: fn(V) U, order: fn(U, U) bool = <) ?V {
+		self.iter().min_by(by, order)
+	}
+
+	max_by[U] :: fn(self; by: fn(V) U, order: fn(U, U) bool = <) ?V {
+		self.iter().max_by(by, order)
 	}
 }
 

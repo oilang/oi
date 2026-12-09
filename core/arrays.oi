@@ -77,18 +77,6 @@ module core
 		loop x in self { if !predicate(x) do continue; x }
 	}
 
-	## Whether `predicate` holds for any element.
-	any :: fn(self; predicate: fn(T) bool) bool {
-		loop x in self { if predicate(x) do return true }
-		false
-	}
-
-	## Whether `predicate` holds for every element.
-	all :: fn(self; predicate: fn(T) bool) bool {
-		loop x in self { if !predicate(x) do return false }
-		true
-	}
-
 	## The first element `predicate` holds for.
 	find :: fn(self; predicate: fn(T) bool) ?T {
 		loop x in self { if predicate(x) do break x }
@@ -99,14 +87,6 @@ module core
 		loop i in ..self.len() {
 			if predicate(self[i]) do break i
 		}
-	}
-
-	## The elements `predicate` holds for, then the rest.
-	partition :: fn(self; predicate: fn(T) bool) out: (pass: []T, fail: []T) {
-		loop x in self {
-			if predicate(x) { out.pass << x } else { out.fail << x }
-		}
-		return
 	}
 
 	## The elements without repeats, first occurrence wins.
@@ -170,20 +150,6 @@ module core
 		held := self[a]
 		self[a] = self[b]
 		self[b] = held
-	}
-
-	## The first element with the least key.
-	min_by[K] :: fn(self; by: fn(T) K, order: fn(K, K) bool = <) ?T {
-		best := self.first()?
-		loop x in self {
-			if order(by(x), by(best)) do best = x
-		}
-		best
-	}
-
-	## The first element with the greatest key.
-	max_by[K] :: fn(self; by: fn(T) K, order: fn(K, K) bool = <) ?T {
-		self.min_by(by, { order($.1, $.0) })
 	}
 
 	## Running fold, one value per element.
@@ -255,6 +221,48 @@ pub Flatten[U] :: trait { flatten: fn(self) []U }
 
 	## Lazy iterator over the elements.
 	iter :: fn(self) ArrayIter[T] { .{ self, 0 } }
+
+	## Whether `predicate` holds for any element.
+	any :: fn(self; predicate: fn(T) bool) bool {
+		loop x in self {
+			if predicate(x) do return true
+		}
+		false
+	}
+
+	## Whether `predicate` holds for every element.
+	all :: fn(self; predicate: fn(T) bool) bool {
+		loop x in self {
+			if !predicate(x) do return false
+		}
+		true
+	}
+
+	## The elements `predicate` holds for, then the rest.
+	partition :: fn(self; predicate: fn(T) bool) out: (pass: []T, fail: []T) {
+		loop x in self {
+			if predicate(x) { out.pass << x } else { out.fail << x }
+		}
+		return
+	}
+
+	## The first element with the least key.
+	min_by[K] :: fn(self; by: fn(T) K, order: fn(K, K) bool = <) ?T {
+		best := self.first()?
+		best_key := by(best)
+		loop x in self[1..] {
+			key :: by(x)
+			if order(key, best_key) {
+				best = x; best_key = key
+			}
+		}
+		best
+	}
+
+	## The first element with the greatest key.
+	max_by[K] :: fn(self; by: fn(T) K, order: fn(K, K) bool = <) ?T {
+		self.min_by(by, { order($.1, $.0) })
+	}
 }
 
 pub ArrayIter[T] :: struct { items: []T, at: int }
