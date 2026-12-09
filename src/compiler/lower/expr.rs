@@ -91,6 +91,18 @@ impl<'a, M: Module> Translator<'a, M> {
 		Ok((self.b.ins().select(hit, val, zero), typ.clone()))
 	}
 
+	// Lower const `key`, checked against its type if declared.
+	fn lower_const(&mut self, key: &str, value: &Spanned<Expr>) -> Result<TypedVal, Diagnostic> {
+		match self.types.consts.binds.get(key) {
+			Some((te, at)) if !matches!(te, TypeExpr::Infer(_)) => {
+				let target = self.types_at(*at).resolve(te, *at)?;
+				let val = self.check_typed(value, &target, "does not match the declared type")?;
+				Ok((val, target))
+			}
+			_ => self.expr(value),
+		}
+	}
+
 	pub(super) fn lower(&mut self, expr: &Spanned<Expr>, hint: Option<&Typ>) -> Result<TypedVal, Diagnostic> {
 		if let Some(Typ::Fn(params, _)) = hint
 			&& let Some(dot) = dot_fn(expr).or_else(|| op_fn(expr, params.len()))
@@ -155,11 +167,11 @@ impl<'a, M: Module> Translator<'a, M> {
 						Ok((val, sig.value_typ()))
 					}
 					None => {
-						let key = self.qualify(name);
+						let key = self.qualify(name).into_owned();
 						let visible = key.contains("::") || !self.script;
 						let found = |c: &&Spanned<Expr>| visible || matches!(c.0, Expr::Comp(_));
-						match self.types.consts.map.get(key.as_ref()).filter(found).cloned() {
-							Some(c) => self.expr(&c),
+						match self.types.consts.map.get(&key).filter(found).cloned() {
+							Some(c) => self.lower_const(&key, &c),
 							None => match self.types.type_params.get(name) {
 								Some(Typ::Const(lit)) => self.lower(&((**lit).clone(), expr.1), hint),
 								_ => match self.through_with(expr)? {
@@ -715,7 +727,7 @@ impl<'a, M: Module> Translator<'a, M> {
 					}
 					let (msg, label) = match self.types.consts.map.get(&key).cloned() {
 						Some(c) if self.world.publics.is_visible(&key, &self.types.scope.module) => {
-							return self.expr(&c);
+							return self.lower_const(&key, &c);
 						}
 						Some(_) => (format!("`{field}` is private to module `{module}`"), "not public"),
 						None if self.funcs.contains_key(&key) || self.world.generic_fns.contains_key(&key) => {

@@ -1505,12 +1505,8 @@ impl<M: Module> Compiler<M> {
 					}
 					static_items.push((name.clone(), typ.clone(), init, scope, item.1));
 				}
-				Expr::Bind {
-					mutable: false,
-					name,
-					typ: None,
-					value: Some(_),
-				} if has_main && self.consts.contains_key(name) => {}
+				Expr::Bind { mutable: false, name, value: Some(_), .. }
+					if (has_main || !scope.module.is_empty()) && self.consts.contains_key(name) => {}
 				Expr::Bind {
 					mutable: false,
 					name,
@@ -1523,6 +1519,10 @@ impl<M: Module> Compiler<M> {
 							continue;
 						}
 					}
+					if has_main {
+						return fail("cannot evaluate this at compile time", v.1, "not a const expression");
+					}
+
 					loose_refs.push(item);
 				}
 				_ => loose_refs.push(item),

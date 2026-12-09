@@ -340,6 +340,14 @@ fn const_exprs() {
 }
 
 #[test]
+fn consts_resolve_types_in_their_module() {
+	Project::new()
+		.main(["use m", "print(m.a, m.b)"])
+		.lib("m", ["pub E :: enum { n }", "pub a : [E]() : .[.n]", "pub b :: [E.n]"])
+		.check("{.n} [n]");
+}
+
+#[test]
 fn imported_alias_body_resolves_in_its_module() {
 	Project::new()
 		.file("main.oi", ["use m", "print(m.get())"])

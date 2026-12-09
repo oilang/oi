@@ -173,7 +173,7 @@ impl Scope {
 
 	// Land a main bind as a const.
 	pub(crate) fn land_const(&self, bind: &Expr, consts: &mut HashMap<String, Spanned<Expr>>) {
-		if let Expr::Bind { mutable: false, typ: None, name, value } = bind
+		if let Expr::Bind { mutable: false, name, value, .. } = bind
 			&& let Some(v) = value.as_deref()
 			&& let Some(c) = Loader::const_value(v, consts, self).or(matches!(v.0, Expr::Comp(_)).then(|| v.clone()))
 		{
@@ -409,7 +409,8 @@ fn split_group(mut item: Spanned<Expr>) -> Vec<Spanned<Expr>> {
 // Unit and struct literals also count as const values.
 fn is_const_value(e: &Expr) -> bool {
 	match e {
-		Expr::Array(items) => items.iter().all(|(v, _)| is_const_value(v)),
+		Expr::Array(items) | Expr::DotArray(_, items) => items.iter().all(|(v, _)| is_const_value(v)),
+		Expr::EnumShorthand { args, .. } => args.is_empty(),
 		Expr::Tuple(fields) | Expr::StructLit { fields, .. } => fields.iter().all(|(_, v)| is_const_value(&v.0)),
 		Expr::Field { tuple, .. } => {
 			matches!(&tuple.0, Expr::Ident(n) if n.rsplit("::").next().is_some_and(|t| t.starts_with(char::is_uppercase)))
@@ -655,15 +656,11 @@ impl Loader {
 	// Fold a const initializer to a literal, qualifying any type name it carries.
 	fn const_value(v: &Spanned<Expr>, consts: &HashMap<String, Spanned<Expr>>, scope: &Scope) -> Option<Spanned<Expr>> {
 		let mut e = fold_const(&v.0, consts, scope).or_else(|| is_const_value(&v.0).then(|| v.0.clone()))?;
-		match &mut e {
+		e.walk(&mut |e| match e {
 			Expr::StructLit { name, .. } if !name.is_empty() && name != "Self" => *name = scope.qualify_name(name),
-			Expr::Field { tuple, .. } => {
-				if let Expr::Ident(n) = &mut tuple.0 {
-					*n = scope.qualify_name(n);
-				}
-			}
+			Expr::Field { tuple: (Expr::Ident(n), _), .. } => *n = scope.qualify_name(n),
 			_ => {}
-		}
+		});
 		Some((e, v.1))
 	}
 
@@ -973,15 +970,15 @@ impl Loader {
 							}
 							_ => Some(("foreign globals aren't supported yet", "only foreign fns are supported")),
 						},
-						(_, true, _) => {
-							Some(("type annotations on consts aren't supported yet", "drop the annotation"))
-						}
 						(_, _, Some(v)) if is_const_value(&v.0) || matches!(v.0, Expr::Comp(_)) => {
 							let v = v.clone();
 							self.define(m, name, true, public, span)?;
 							self.program.consts.insert(name.clone(), v);
 							self.program.annotations.entry(name.clone()).or_default().extend(anns);
-							continue;
+							if typ.is_none() {
+								continue;
+							}
+							None
 						}
 						(_, _, Some(v)) if TypeExpr::from_expr(&v.0).is_some() => {
 							self.define(m, name, true, public, span)?;

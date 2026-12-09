@@ -844,11 +844,6 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 					}
 					(Expr::Propagate(inner), ex.span())
 				}
-				(Expr::StructLit { ref name, ref type_args, .. }, s) if !name.is_empty() && type_args.is_empty() => {
-					let target = Box::new((types::result_of(TypeExpr::Name(name.clone()), None), s));
-					let args = vec![rhs];
-					(Expr::Cast { target, args }, ex.span())
-				}
 				_ => (Expr::Not(Box::new(rhs)), ex.span()),
 			}),
 			// arithmetic

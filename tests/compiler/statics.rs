@@ -144,6 +144,17 @@ fn nested_struct_literal_const() {
 }
 
 #[test]
+fn typed_const_types_its_anon_literals() {
+	let src = oi! {
+		Dir :: enum { n e s w }
+		tiles : [](rune, [Dir](), int) : [('#', .[], 0) ('|', .[.n .s], 2)]
+		main :: fn() { print(tiles[1]) }
+	};
+	check(src, "(|, {.n .s}, 2)");
+	fail(["x :: [1].len()", "main :: fn() {}"], "cannot evaluate this");
+}
+
+#[test]
 fn array_static_rejects_mixed_element_types() {
 	let src = indoc! {r#"
 		idk := [ "foo" 3 ]
