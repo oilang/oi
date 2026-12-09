@@ -35,6 +35,15 @@ Grid[T] : Contains[(int, int)] < {
 	}
 }
 
+## One row per line. Runes get packed but other cells are space separated.
+Grid[T] : Display < {
+	str :: fn(self) string {
+		separator :: comp if T == rune do "" else do " "
+		rows :: loop y in ..self.height { self.cells[y * self.width..(y + 1) * self.width].join(separator) }
+		rows.join("\n")
+	}
+}
+
 Grid[T] : Index[(int, int), ?T] < {
 	index :: fn(self; at: (int, int)) ?T {
 		if at in self {
@@ -96,6 +105,11 @@ Heap[T] :< {
 			at = up
 		}
 	}
+}
+
+## The items in heap order, not sorted.
+Heap[T] : Display < {
+	str :: fn(self) string { self.items.str() }
 }
 
 Heap[T] : Length < {

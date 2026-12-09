@@ -29,6 +29,10 @@ Quat[T] : Mul[Vec3[T]] < {
 	}
 }
 
+Quat[T] : Display < {
+	str :: fn(self) string { (self.x, self.y, self.z, self.w).str() }
+}
+
 Quat[T] :< {
 	## The inverse rotation of a unit quaternion.
 	pub conj :: fn(self) Self { .{
