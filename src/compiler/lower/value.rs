@@ -261,8 +261,8 @@ impl<'a, M: Module> Translator<'a, M> {
 				let z = self.b.ins().iconst(self.int, 0);
 				self.any_box(z, z, &Typ::ISize)
 			}
-			Typ::Map(_, val) => {
-				let m = self.call_map_new(val);
+			Typ::Map(key, val) => {
+				let m = self.call_map_new(key, val);
 				self.temp(m, typ);
 				m
 			}
@@ -1712,10 +1712,7 @@ impl<'a, M: Module> Translator<'a, M> {
 			_ => match entries.first() {
 				Some((first_key, _)) => {
 					let (kv, kt) = self.expr(first_key)?;
-					let tag = map_key_tag(&kt).ok_or_else(|| {
-						Diagnostic::new(format!("{kt} cannot be used as a map key"), first_key.1.into_range())
-							.with_label("unsupported key type")
-					})?;
+					let tag = self.key_tag(&kt, first_key.1)?;
 					(kt, None, Some((tag, self.map_bits(kv))))
 				}
 				None => {
@@ -1727,7 +1724,7 @@ impl<'a, M: Module> Translator<'a, M> {
 				}
 			},
 		};
-		let mut map = val_typ.as_ref().map(|v| self.call_map_new(v));
+		let mut map = val_typ.as_ref().map(|v| self.call_map_new(&key_typ, v));
 		for (key, value) in entries {
 			let (tag, key_bits) = match first_bits.take() {
 				Some(tb) => tb,
@@ -1740,7 +1737,7 @@ impl<'a, M: Module> Translator<'a, M> {
 			closure_escape(&vt, value.1.into_range(), "stored in a map")?;
 			self.move_resource(value, &vt)?;
 			let val = self.copy_in(val, &vt);
-			let map = *map.get_or_insert_with(|| self.call_map_new(&vt));
+			let map = *map.get_or_insert_with(|| self.call_map_new(&key_typ, &vt));
 			val_typ.get_or_insert(vt);
 			let bits = self.map_bits(val);
 			self.map_rt("set", map, tag, key_bits, &[bits]);

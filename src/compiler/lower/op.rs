@@ -136,7 +136,7 @@ impl<'a, M: Module> Translator<'a, M> {
 				VariantInfo::new(
 					typ.key(),
 					typeid(&typ),
-					vec![if self.has_eq(&typ) { typ } else { Typ::ISize }],
+					vec![if self.has_eq(&typ, true) { typ } else { Typ::ISize }],
 				)
 			})
 			.collect();
@@ -146,18 +146,63 @@ impl<'a, M: Module> Translator<'a, M> {
 			.expect("has_eq")
 	}
 
-	fn has_eq(&mut self, typ: &Typ) -> bool {
+	// Whether `==` works on `typ`, a claimed `Eq` counting as `claimed`.
+	pub(super) fn has_eq(&mut self, typ: &Typ, claimed: bool) -> bool {
 		if typ.nominal().is_some() && self.fill(typ, role::EQ.path(), "eq", 2).is_some() {
-			return true;
+			return claimed;
 		}
 		match typ.newtype().unwrap_or(typ).clone() {
-			typ if let Some(slots) = eq_slots(&typ) => slots.iter().all(|s| self.has_eq(s)),
-			Typ::Array(e) | Typ::FixedArray(e, _) | Typ::Map(_, e) => self.has_eq(&e),
+			typ if let Some(slots) = eq_slots(&typ) => slots.iter().all(|s| self.has_eq(s, claimed)),
+			Typ::Array(e) | Typ::FixedArray(e, _) | Typ::Map(_, e) => self.has_eq(&e, claimed),
 			typ if typ.is_enumish() && typ != Typ::Any => {
-				self.variants_of(&typ).iter().flat_map(|v| &v.payload).all(|p| self.has_eq(p))
+				(self.variants_of(&typ).iter().flat_map(|v| &v.payload)).all(|p| self.has_eq(p, claimed))
 			}
 			typ => typ == Typ::Any || comparable(&typ),
 		}
+	}
+
+	// Hash a value fieldwise.
+	fn emit_hash(&mut self, val: Value, typ: &Typ) -> Value {
+		let parts: Vec<(Value, Typ)> = match typ {
+			typ if let Some(inner) = typ.newtype() => return self.emit_hash(val, inner),
+			Typ::Str => return self.rt_call("str_hash", &[val]).unwrap(),
+			Typ::FixedArray(elem, n) => {
+				let stride = self.elem_stride(elem) as i32;
+				let part = |at| (self.load_elem(val, at * stride, elem), (**elem).clone());
+				(0..*n as i32).map(part).collect()
+			}
+			Typ::Float(_) | Typ::Error | Typ::Ast | Typ::Any => vec![],
+			typ if self.types.nullable(typ).is_some() => vec![],
+			typ if typ.is_enumish() && enum_boxed(&self.variants_of(typ)) && self.types.opt_niche(typ).is_none() => {
+				return self.enum_tag(typ, val);
+			}
+			typ if comparable(typ) => return self.intcast(val, self.int, false),
+			typ => {
+				let fields = self.types.layout(typ).unwrap_or_default().fields;
+				fields.into_iter().map(|f| (self.ld_field(val, &f), f.typ)).collect()
+			}
+		};
+
+		let zero = self.b.ins().iconst(self.int, 0);
+		parts.into_iter().fold(zero, |hash, (part, typ)| {
+			let part = self.emit_hash(part, &typ);
+			let hash = self.b.ins().rotl_imm_u(hash, 5);
+			let hash = self.b.ins().bxor(hash, part);
+			self.b.ins().imul_imm_u(hash, 0x517c_c1b7_2722_0a95)
+		})
+	}
+
+	// Hash the key in `env[0]` or compare it with `env[1]`, writing the result back to `env[0]`.
+	pub(crate) fn key_hook(&mut self, env: Value, boxed: &Typ, hash: bool) {
+		let (key, lhs) = (&boxed.slots().expect("a key box")[0], self.ld_word(env, 0));
+		let out = if hash {
+			self.emit_hash(lhs, key)
+		} else {
+			let rhs = self.ld_word(env, 8);
+			let eq = self.emit_eq_body(lhs, rhs, key);
+			self.b.ins().uextend(self.int, eq)
+		};
+		self.st(env, 0, out);
 	}
 
 	// The `method` fill of trait `tn` claimed for `name`, if any.
@@ -293,7 +338,7 @@ impl<'a, M: Module> Translator<'a, M> {
 			unreachable!("emit_map_eq on {typ}")
 		};
 		let (owner, kt) = (typ.to_string(), Typ::Array(k.clone()));
-		let tag = map_key_tag(k).expect("map keys are taggable");
+		let tag = self.key_tag(k, span)?;
 		let (la, lb) = (
 			self.rt_call("map_len", &[lhs]).unwrap(),
 			self.rt_call("map_len", &[rhs]).unwrap(),

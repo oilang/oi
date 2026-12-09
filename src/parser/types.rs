@@ -116,7 +116,8 @@ pub(super) fn type_expr<'token, I: Tokens<'token>>(
 				.clone()
 				.then(type_args(te.clone().boxed(), expr.clone()))
 				.map(|(name, args)| TypeExpr::Generic(name, args.into_iter().map(|(t, _)| t).collect()));
-			let generic_key_map = bracket(generic_instance.clone())
+			let tuple_key = tuple.clone().filter(|t| matches!(t, TypeExpr::Tuple(_)));
+			let generic_key_map = bracket(generic_instance.clone().or(tuple_key))
 				.then(same_line.clone().ignore_then(base.clone()))
 				.map(|(key, elem)| TypeExpr::Map(Box::new(key), Box::new(elem)));
 

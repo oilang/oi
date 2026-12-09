@@ -452,9 +452,13 @@ impl<'a, M: Module> Translator<'a, M> {
 			desc.write_data_addr(off as u32, gv, 0);
 		}
 
-		// clone `any` and map values
-		let hooks = 1 + (name.starts_with("any ") || name.starts_with("map ")) as usize;
-		for (off, hook) in [(16, "release"), (24, "copy")].into_iter().take(hooks) {
+		// clone `any` and map values, hash and compare map keys
+		let hooks = match name.split_once(' ') {
+			Some(("key", _)) => 4,
+			Some(("any" | "map", _)) => 2,
+			_ => 1,
+		};
+		for (off, hook) in [(16, "release"), (24, "copy"), (0, "hash"), (8, "eq")].into_iter().take(hooks) {
 			let thunk = oi_symbol(&format!("{name}#{hook}"));
 			let mut sig = self.module.make_signature();
 			sig.params.push(AbiParam::new(self.int));

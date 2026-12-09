@@ -2240,6 +2240,8 @@ impl<M: Module> Compiler<M> {
 
 			if sym.ends_with("#unshare") {
 				trans.unshare(env, &typ);
+			} else if sym.ends_with("#hash") || sym.ends_with("#eq") {
+				trans.key_hook(env, &typ, sym.ends_with("#hash"));
 			} else {
 				trans.release_box(env, &typ, sym.ends_with("#copy"));
 			}

@@ -126,6 +126,7 @@ pub(super) fn map_key_tag(typ: &Typ) -> Option<runtime::Tag> {
 		Typ::Float(_) => Some(runtime::Tag::Float),
 		Typ::Str => Some(runtime::Tag::Str),
 		Typ::Atom => Some(runtime::Tag::Str),
+		_ if typ.slots().is_some() || matches!(typ, Typ::FixedArray(..)) => Some(runtime::Tag::Key),
 		_ => None,
 	}
 }

@@ -1190,10 +1190,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		index: &Spanned<Expr>,
 		key_typ: &Typ,
 	) -> Result<(runtime::Tag, Value), Diagnostic> {
-		let tag = map_key_tag(key_typ).ok_or_else(|| {
-			Diagnostic::new(format!("{key_typ} cannot be used as a map key"), index.1.into_range())
-				.with_label("unsupported key type")
-		})?;
+		let tag = self.key_tag(key_typ, index.1)?;
 		let (val, typ) = self.check_expr(index, key_typ)?;
 		if &typ != key_typ {
 			return fail(format!("expected {key_typ} key, got {typ}"), index.1, "wrong key type");
@@ -1201,9 +1198,25 @@ impl<'a, M: Module> Translator<'a, M> {
 		Ok((tag, self.map_bits(val)))
 	}
 
-	pub(super) fn call_map_new(&mut self, val: &Typ) -> Value {
+	// The runtime tag hashing a `key_typ` key.
+	pub(super) fn key_tag(&mut self, key_typ: &Typ, span: Span) -> Result<runtime::Tag, Diagnostic> {
+		let label = match map_key_tag(key_typ).or(self.enum_box(key_typ).then_some(runtime::Tag::Key)) {
+			Some(runtime::Tag::Key) if !self.has_eq(key_typ, false) => "a custom `Eq` has no hash to match",
+			Some(tag) => return Ok(tag),
+			None => "unsupported key type",
+		};
+		fail(format!("{key_typ} cannot be used as a map key"), span, label)
+	}
+
+	pub(super) fn call_map_new(&mut self, key: &Typ, val: &Typ) -> Value {
 		let desc = self.trace_desc(&format!("map {}", val.key()), &Typ::Tuple(vec![(None, val.clone())]));
-		self.rt_call("map_new", &[desc]).unwrap()
+		let keys = match self.key_tag(key, Span::default()) {
+			Ok(runtime::Tag::Key) => {
+				self.trace_desc(&format!("key {}", key.key()), &Typ::Tuple(vec![(None, key.clone())]))
+			}
+			_ => self.b.ins().iconst(self.int, 0),
+		};
+		self.rt_call("map_new", &[desc, keys]).unwrap()
 	}
 
 	// Runtime map operations.

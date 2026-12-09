@@ -1,10 +1,11 @@
 #![feature(f16)]
 //! Backend-agnostic functions a compiled Oi program calls at runtime.
 
-use indexmap::IndexMap;
+use indexmap::{IndexMap, map::MutableKeys};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::ffi::{CStr, CString, c_char};
+use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher, Hash, Hasher};
 use std::mem::{ManuallyDrop, size_of};
 use std::sync::atomic::{AtomicI32, AtomicI64, Ordering};
 use std::sync::{Arc, Condvar, LazyLock, Mutex, MutexGuard, OnceLock};
@@ -46,10 +47,11 @@ pub enum Tag {
 	Float,
 	Str,
 	Raw,
+	Key,
 }
 
 impl Decode for Tag {
-	const COUNT: i64 = 6;
+	const COUNT: i64 = 7;
 	const WHAT: &str = "tag";
 }
 
@@ -146,6 +148,7 @@ fn render(tag: Tag, bits: i64, width: i64) -> String {
 			_ => format!("{:?}", f64::from_bits(bits as u64)),
 		},
 		Tag::Str | Tag::Raw => format!("{:?}", unsafe { str_lossy(bits as *const StrHeader) }),
+		Tag::Key => unreachable!("compound keys print through their own printer"),
 	}
 }
 
@@ -308,6 +311,14 @@ pub unsafe extern "C" fn str_eq(a: *const StrHeader, b: *const StrHeader) -> i64
 	let a = unsafe { str_bytes(a) };
 	let b = unsafe { str_bytes(b) };
 	(a == b) as i64
+}
+
+/// Hash a string's bytes.
+/// # Safety
+/// `s` must be a valid string handle.
+#[unsafe(export_name = "oi_str_hash")]
+pub unsafe extern "C" fn str_hash(s: *const StrHeader) -> i64 {
+	BuildHasherDefault::<DefaultHasher>::default().hash_one(unsafe { str_bytes(s) }) as i64
 }
 
 /// Order two string handles by byte, as -1, 0 or 1.
@@ -1126,11 +1137,45 @@ pub extern "C" fn dirent_name(e: *const u8) -> *const c_char {
 enum MapKey {
 	Raw(i64),
 	Str(Vec<u8>),
+	Key(Compound),
 }
 
-fn map_key(tag: i64, bits: i64) -> MapKey {
+// A compound key's bits, hashed and compared through its map's key hooks.
+#[derive(Clone, Eq)]
+struct Compound {
+	bits: i64,
+	hooks: *const i64,
+}
+
+impl PartialEq for Compound {
+	fn eq(&self, other: &Self) -> bool {
+		let mut pair = [self.bits, other.bits];
+		unsafe { value_hook(self.hooks, 1, pair.as_mut_ptr()) };
+		pair[0] != 0
+	}
+}
+
+impl Hash for Compound {
+	fn hash<H: Hasher>(&self, state: &mut H) {
+		let mut hash = self.bits;
+		unsafe { value_hook(self.hooks, 0, &mut hash) };
+		state.write_i64(hash);
+	}
+}
+
+impl MapKey {
+	// Run a compound key's release or copy hook on its bits.
+	fn hook(&mut self, hook: usize) {
+		if let MapKey::Key(key) = self {
+			unsafe { value_hook(key.hooks, hook, &mut key.bits) };
+		}
+	}
+}
+
+fn map_key(hooks: *const i64, tag: i64, bits: i64) -> MapKey {
 	match Tag::from_i64(tag) {
 		Tag::Str => MapKey::Str(unsafe { str_bytes(bits as *const StrHeader) }.to_vec()),
+		Tag::Key => MapKey::Key(Compound { bits, hooks }),
 		_ => MapKey::Raw(bits),
 	}
 }
@@ -1139,9 +1184,10 @@ pub struct OiMap {
 	entries: IndexMap<MapKey, i64>,
 	rc: i64,
 	desc: *const i64,
+	keys: *const i64,
 }
 
-unsafe fn value_hook(desc: *const i64, hook: usize, slot: &mut i64) {
+unsafe fn value_hook(desc: *const i64, hook: usize, slot: *mut i64) {
 	if !desc.is_null() {
 		let thunk: unsafe extern "C" fn(*mut i64) = unsafe { std::mem::transmute(*desc.add(hook)) };
 		unsafe { thunk(slot) };
@@ -1158,9 +1204,9 @@ unsafe fn map_box(a: *const Allocator, map: OiMap) -> *mut OiMap {
 }
 
 #[unsafe(export_name = "oi_map_new")]
-pub unsafe extern "C" fn map_new(a: *const Allocator, desc: *const i64) -> *mut OiMap {
+pub unsafe extern "C" fn map_new(a: *const Allocator, desc: *const i64, keys: *const i64) -> *mut OiMap {
 	let entries = IndexMap::new();
-	unsafe { map_box(a, OiMap { entries, rc: 1, desc }) }
+	unsafe { map_box(a, OiMap { entries, rc: 1, desc, keys }) }
 }
 
 /// Drop one ref to a map.
@@ -1176,7 +1222,10 @@ pub unsafe extern "C" fn map_release(map: *mut OiMap) {
 	if unsafe { (*map).rc } == 0 {
 		unsafe {
 			let desc = (*map).desc;
-			(*map).entries.values_mut().for_each(|v| value_hook(desc, 2, v));
+			for (key, value) in (*map).entries.iter_mut2() {
+				key.hook(2);
+				value_hook(desc, 2, value);
+			}
 			std::ptr::drop_in_place(map);
 			free(map.cast());
 		}
@@ -1190,7 +1239,7 @@ pub unsafe extern "C" fn map_release(map: *mut OiMap) {
 pub unsafe extern "C" fn map_forget(map: *mut OiMap) {
 	unsafe {
 		debug_assert_eq!((*map).rc, 1, "a moved map is unshared");
-		(*map).entries.clear();
+		(*map).entries.drain(..).for_each(|(mut k, _)| k.hook(2));
 		map_release(map);
 	}
 }
@@ -1216,22 +1265,23 @@ pub unsafe extern "C" fn map_cow(a: *const Allocator, map: *mut OiMap) -> *mut O
 		return map;
 	}
 	unsafe { (*map).rc -= 1 };
-	let (mut entries, desc) = unsafe { ((*map).entries.clone(), (*map).desc) };
-	entries.values_mut().for_each(|v| unsafe { value_hook(desc, 3, v) });
-	unsafe { map_box(a, OiMap { entries, rc: 1, desc }) }
+	let (mut entries, desc, keys) = unsafe { ((*map).entries.clone(), (*map).desc, (*map).keys) };
+	for (key, value) in entries.iter_mut2() {
+		key.hook(3);
+		unsafe { value_hook(desc, 3, value) };
+	}
+	unsafe { map_box(a, OiMap { entries, rc: 1, desc, keys }) }
 }
 
 /// # Safety
 /// `map` must be a valid, live `OiMap` pointer.
 #[unsafe(export_name = "oi_map_get")]
 pub unsafe extern "C" fn map_get(map: *mut OiMap, tag: i64, bits: i64) -> i64 {
-	let map = unsafe { &*map };
-	match map.entries.get(&map_key(tag, bits)) {
-		Some(v) => *v,
-		None => {
-			fatal!("key not found in map");
-		}
+	let mut value = 0;
+	if unsafe { map_find(map, tag, bits, &mut value) } == 0 {
+		fatal!("key not found in map");
 	}
+	value
 }
 
 /// Set a map entry, cloning shared entries first.
@@ -1240,8 +1290,9 @@ pub unsafe extern "C" fn map_get(map: *mut OiMap, tag: i64, bits: i64) -> i64 {
 #[unsafe(export_name = "oi_map_set")]
 pub unsafe extern "C" fn map_set(a: *const Allocator, map: *mut OiMap, tag: i64, bits: i64, value: i64) -> *mut OiMap {
 	let map = unsafe { &mut *map_cow(a, map) };
-	if let Some(mut old) = map.entries.insert(map_key(tag, bits), value) {
-		unsafe { value_hook(map.desc, 2, &mut old) };
+	match map.entries.insert_full(map_key(map.keys, tag, bits), value) {
+		(_, Some(mut old)) => unsafe { value_hook(map.desc, 2, &mut old) },
+		(at, None) => map.entries.get_index_mut2(at).expect("just inserted").0.hook(3),
 	}
 	map
 }
@@ -1252,7 +1303,8 @@ pub unsafe extern "C" fn map_set(a: *const Allocator, map: *mut OiMap, tag: i64,
 #[unsafe(export_name = "oi_map_delete")]
 pub unsafe extern "C" fn map_delete(a: *const Allocator, map: *mut OiMap, tag: i64, bits: i64) -> *mut OiMap {
 	let map = unsafe { &mut *map_cow(a, map) };
-	if let Some(mut old) = map.entries.shift_remove(&map_key(tag, bits)) {
+	if let Some((mut key, mut old)) = map.entries.shift_remove_entry(&map_key(map.keys, tag, bits)) {
+		key.hook(2);
 		unsafe { value_hook(map.desc, 2, &mut old) };
 	}
 	map
@@ -1271,7 +1323,8 @@ pub unsafe extern "C" fn map_len(map: *mut OiMap) -> i64 {
 /// `map` must be a valid, live `OiMap` pointer and `out` a writable i64 slot.
 #[unsafe(export_name = "oi_map_find")]
 pub unsafe extern "C" fn map_find(map: *mut OiMap, tag: i64, bits: i64, out: *mut i64) -> i64 {
-	let Some(v) = unsafe { &*map }.entries.get(&map_key(tag, bits)) else {
+	let map = unsafe { &*map };
+	let Some(v) = map.entries.get(&map_key(map.keys, tag, bits)) else {
 		return 0;
 	};
 	unsafe { *out = *v };
@@ -1295,6 +1348,11 @@ fn key_bits(key: &MapKey) -> i64 {
 	match key {
 		MapKey::Raw(bits) => *bits,
 		MapKey::Str(bytes) => str_new(system_allocator(), bytes) as i64,
+		MapKey::Key(key) => {
+			let mut bits = key.bits;
+			unsafe { value_hook(key.hooks, 3, &mut bits) };
+			bits
+		}
 	}
 }
 

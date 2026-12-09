@@ -85,21 +85,39 @@ fn rune_keys() {
 }
 
 #[test]
-fn tuple_keys_fail_for_now() {
-	// TODO: actually implement complex keys and fix test
-	assert!(
-		fail(
-			indoc! {"
-				Point :: (int, int)
-				m: [Point]int
-				m[(1, 2)] = 6
-				m[(2, 1)] = 9
-				m[(2, 1)]
-			"},
-			""
-		)
-		.contains("(int, int) cannot be used as a map key")
+fn compound_keys() {
+	let src = oi! {
+		E :: enum { a(int) b(string) }
+		S :: struct { name: string, at: (int, int) }
+		m: [(string, int)]int
+		m[("a", 1)] = 5
+		m[("a", 1)] += 1
+		m[("b", 2)] = 7
+		n := m
+		m.delete[("b", 2)]
+		s: [S]E
+		s[S.{name = "x", at = (1, 2)}] = E.b.("y")
+		e: [E]int
+		e[E.a.(1)] = 3
+		visited: [(int, int)]()
+		visited << (1, 2) << (1, 2)
+		print(m, n.len(), s, e[E.a.(1)], visited, (1, 2) in visited, (2, 1) in visited)
+	};
+	check(
+		src,
+		r#"[("a", 1) = 6] 2 [S.{name = "x", at = (1, 2)} = b.("y")] 3 {(1, 2)} true false"#,
 	);
+	assert_clean(src);
+}
+
+#[test]
+fn custom_eq_key_fails() {
+	let src = oi! {
+		P :: struct { x: int }
+		P : Eq < { eq :: fn(self, other: Self) bool { true } }
+		[P.{x = 1} = 2]
+	};
+	fail(src, "a custom `Eq` has no hash to match");
 }
 
 #[test]
