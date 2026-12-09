@@ -211,14 +211,9 @@ impl<'a, M: Module> Translator<'a, M> {
 	pub(super) fn cast_to(&mut self, target: &Typ, args: &[Spanned<Expr>], span: Span) -> Result<TypedVal, Diagnostic> {
 		// keyed fixed arrays
 		if let [(Expr::Map(entries), _)] = args
-			&& !matches!(target, Typ::Map(..))
-			&& target.keyed().is_none()
+			&& let Some(fixed) = self.types.keyed_array(target, entries)
 			&& self.pick_from(target, |p| matches!(p, Typ::Map(..)), span)?.is_none()
-			&& let Some(last) =
-				(entries.iter()).try_fold(-1, |last, (k, _)| Some(self.const_keys(k)?.fold(last, i64::max)))
-			&& let Ok(last) = usize::try_from(last)
 		{
-			let fixed = Typ::FixedArray(Box::new(target.clone()), last + 1);
 			return self.map_lit(entries, span, Some(&fixed));
 		}
 

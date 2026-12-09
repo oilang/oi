@@ -736,7 +736,17 @@ fn static_typ(e: &Expr, types: &TypeCtx, span: Span) -> Result<Typ, Diagnostic> 
 			Ok(Typ::Array(Box::new(elem)))
 		}
 		Expr::StructLit { name, .. } if !name.is_empty() => types.resolve(&TypeExpr::Name(name.clone()), span),
-		Expr::Cast { target, .. } => types.resolve(&target.0, span),
+		Expr::Cast { target, args } => {
+			let typ = types.resolve(&target.0, span)?;
+			match &args[..] {
+				[(Expr::Map(entries), _)] => Ok(types.keyed_array(&typ, entries).unwrap_or(typ)),
+				_ => Ok(typ),
+			}
+		}
+		Expr::DotArray(Some((te, te_span)), elems) => Ok(match types.resolve(te, *te_span)? {
+			typ @ (Typ::Array(_) | Typ::FixedArray(..) | Typ::Map(..)) => typ,
+			typ => Typ::FixedArray(Box::new(typ), elems.len()),
+		}),
 		Expr::Ident(n) if let Some((te, s)) = types.consts.binds.get(&types.scope.qualify_name(n)) => {
 			types.nested(n, span, "types itself")?.resolve(te, *s)
 		}

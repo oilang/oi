@@ -1644,7 +1644,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		if let Some(t @ Typ::FixedArray(elem, len)) = target {
 			let (ptr, mut seen) = (self.zero(t), vec![false; *len]);
 			for (k, v) in entries {
-				let slots = (self.const_keys(k)).and_then(|keys| {
+				let slots = (self.types.const_keys(k)).and_then(|keys| {
 					keys.map(|n| usize::try_from(n).ok().filter(|n| n < len))
 						.collect::<Option<Vec<_>>>()
 				});

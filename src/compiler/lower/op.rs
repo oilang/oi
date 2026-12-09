@@ -482,34 +482,6 @@ impl<'a, M: Module> Translator<'a, M> {
 		Ok((lhs, rhs))
 	}
 
-	// An expression known at comptime to be a plain int.
-	pub(super) fn const_int(&self, e: &Spanned<Expr>) -> Option<i64> {
-		match &e.0 {
-			Expr::Int(n) => int_word(*n),
-			Expr::Negative(inner) => self.const_int(inner).map(i64::wrapping_neg),
-			Expr::Ident(name) => match self.types.consts.map.get(self.qualify(name).as_ref())? {
-				(Expr::Int(n), _) => int_word(*n),
-				_ => None,
-			},
-			_ => None,
-		}
-	}
-
-	// Get the ints a literal key covers.
-	pub(super) fn const_keys(&self, e: &Spanned<Expr>) -> Option<impl Iterator<Item = i64> + use<M>> {
-		let (start, end, inclusive) = e.0.bounds().unwrap_or((Some(e), Some(e), true));
-		let (first, second) = match start?.0.bounds() {
-			Some((first, second @ Some(_), false)) => (first?, second),
-			_ => (start?, None),
-		};
-		let (first, end) = (self.const_int(first)?, self.const_int(end?)?);
-		let step = second
-			.map_or(Some(1), |second| self.const_int(second)?.checked_sub(first))
-			.filter(|step| *step != 0)?;
-		let more = move |i: &i64| end.saturating_sub(*i).signum() == step.signum() || inclusive && *i == end;
-		Some(std::iter::successors(Some(first), move |i| i.checked_add(step)).take_while(more))
-	}
-
 	pub(super) fn binop(
 		&mut self,
 		op: BinOp,
@@ -763,7 +735,7 @@ impl<'a, M: Module> Translator<'a, M> {
 			return Ok((self.numcast(out, &wide, &lt), lt));
 		}
 
-		if let (BinOp::Shl | BinOp::Shr, Some(n)) = (op, self.const_int(r)) {
+		if let (BinOp::Shl | BinOp::Shr, Some(n)) = (op, self.types.const_int(&r.0)) {
 			let width = match &lt {
 				Typ::Int(w) | Typ::UInt(w) => *w as i64,
 				_ => 64, // isize/usize

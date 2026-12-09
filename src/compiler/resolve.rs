@@ -14,11 +14,9 @@ pub(super) fn build_variants(variants: &[EnumVariant], types: TypeCtx) -> Result
 		.iter()
 		.map(|v| {
 			let disc = match &v.disc {
-				Some((e, span)) => match fold_const(e, types.consts.map, types.scope) {
-					Some(Expr::Int(n)) if let Some(n) = int_word(n) => n,
-					_ => {
-						return fail("a discriminant must be a constant int", *span, "not a constant int");
-					}
+				Some((e, span)) => match types.const_int(e) {
+					Some(n) => n,
+					None => return fail("a discriminant must be a constant int", *span, "not a constant int"),
 				},
 				None => next,
 			};
@@ -335,6 +333,41 @@ pub(crate) fn sized(name: &str, span: Span) -> Option<Result<Typ, Diagnostic>> {
 pub(crate) const MAX_GENERIC_DEPTH: usize = 64;
 
 impl TypeCtx<'_> {
+	// Fold an expression to a comptime int.
+	pub(crate) fn const_int(&self, e: &Expr) -> Option<i64> {
+		match fold_const(e, self.consts.map, self.scope)? {
+			Expr::Int(n) => int_word(n),
+			_ => None,
+		}
+	}
+
+	// Get the ints covered by a literal key.
+	pub(crate) fn const_keys(&self, e: &Spanned<Expr>) -> Option<impl Iterator<Item = i64> + use<>> {
+		let (start, end, inclusive) = e.0.bounds().unwrap_or((Some(e), Some(e), true));
+		let (first, second) = match start?.0.bounds() {
+			Some((first, second @ Some(_), false)) => (first?, second),
+			_ => (start?, None),
+		};
+		let (first, end) = (self.const_int(&first.0)?, self.const_int(&end?.0)?);
+		let step = second
+			.map_or(Some(1), |second| self.const_int(&second.0)?.checked_sub(first))
+			.filter(|step| *step != 0)?;
+		let more = move |i: &i64| end.saturating_sub(*i).signum() == step.signum() || inclusive && *i == end;
+		Some(std::iter::successors(Some(first), move |i| i.checked_add(step)).take_while(more))
+	}
+
+	// Get the fixed array built by a type expression.
+	pub(crate) fn keyed_array(&self, target: &Typ, entries: &[(Spanned<Expr>, Spanned<Expr>)]) -> Option<Typ> {
+		if matches!(target, Typ::Map(..)) || target.keyed().is_some() {
+			return None;
+		}
+		let last = entries
+			.iter()
+			.try_fold(-1, |last, (k, _)| Some(self.const_keys(k)?.fold(last, i64::max)))?;
+		let len = usize::try_from(last).ok()? + 1;
+		Some(Typ::FixedArray(Box::new(target.clone()), len))
+	}
+
 	// Resolve a type expression to a concrete `Typ`.
 	pub fn resolve(&self, te: &TypeExpr, span: Span) -> Result<Typ, Diagnostic> {
 		match te {

@@ -106,12 +106,26 @@ fn if_no_else_struct_zero() {
 #[test]
 fn default_field_value() {
 	check(
-		indoc! {"
-			User :: struct { age: int, name: string, swag: int = 5 }
+		oi! {
+			User :: struct {
+				age: int,
+				name: string,
+				swag: int = 5,
+				keyed := u8.[2 = 7],
+				listed := u8.[1, 2],
+			}
 			a : User : .{}
-			print(User.{}.swag, User.{ age = 30 }.swag, User.{ swag = 99 }.swag, User.{}.age, a.swag)
-		"},
-		"5 5 99 0 5",
+			print(
+				User.{}.swag,
+				User.{ age = 30 }.swag,
+				User.{ swag = 99 }.swag,
+				User.{}.age,
+				a.swag,
+				a.keyed,
+				a.listed,
+			)
+		},
+		"5 5 99 0 5 [0, 0, 7] [1, 2]",
 	);
 }
 
