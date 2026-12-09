@@ -1,7 +1,7 @@
 module regex
 
 ## A compiled regular expression over bytes, without captures, matched in linear time by a lazily built DFA.
-## ref: https://swtch.com/~rsc/regexp/
+## REF: https://swtch.com/~rsc/regexp/
 pub Regex :: struct { forward: []Inst, reverse: []Inst }
 
 Set :: [256]bool

@@ -2,6 +2,7 @@ module os
 
 use rt
 use libc
+use fs
 
 ## The command-line arguments, program path first.
 pub args :: fn() out: []string {
@@ -45,4 +46,9 @@ pub sh :: fn(cmd: string) u8 {
 ## End the process with `code`.
 pub exit :: fn(code := 0) {
 	unsafe libc.exit(i32.(code))
+}
+
+## Get the process's standard input, unbuffered.
+pub stdin :: fn() fs.File {
+	.{ fd = 0 }
 }

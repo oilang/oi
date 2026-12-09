@@ -29,6 +29,33 @@ pub read :: fn(path: Path) !string {
 	string.(bytes)
 }
 
+## An open file, closed when dropped unless it is a standard stream.
+pub File :: struct { pub fd: i32 }
+
+## Open a file for reading.
+pub open :: fn(path: Path) !File {
+	fd :: unsafe libc.open(path.cstr(), 0)
+	check(fd >= 0, "open", path)?
+	File.{ fd }
+}
+
+File : Drop < {
+	drop :: fn(mut self) {
+		if self.fd > 2 {
+			discard unsafe libc.close(self.fd)
+		}
+	}
+}
+
+File : Read < {
+	read :: fn(mut self; buf: []u8) (n: int, err: ?Error) {
+		got :: int.(unsafe libc.read(self.fd, buf.ptr, usize.(buf.len())))
+		if got < 0 {
+			(0, error("cannot read fd {self.fd}"))
+		} else do (got, none)
+	}
+}
+
 ## Write to a file, replacing its contents.
 pub write :: fn(path: Path, s: string) ! {
 	spill(path, s, "wb")

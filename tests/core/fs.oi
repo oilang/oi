@@ -28,3 +28,15 @@ test! "path" {
 	tmp :: "/tmp"
 	assert! !fs.exists("{tmp}/oi_nope")
 }
+
+test! "open" {
+	d : fs.Path : "/tmp/oi_fs_lines.txt"
+
+	long :: "x".repeat(5000)
+	fs.write(d, "a\r\n\n{long}\nend")
+	got := loop line in fs.open(d)?.lines() do line.len()
+	assert! got == [1 0 5000 3]
+
+	fs.remove(d)
+	assert! fs.open("nope.txt") == error("cannot open nope.txt")
+}

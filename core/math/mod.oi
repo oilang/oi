@@ -58,7 +58,7 @@ pub isqrt :: fn(n: int) int {
 }
 
 ## Round down to the nearest integer.
-## ref: https://github.com/rust-lang/libm/blob/rewritten-libm-v0.2.8/src/math/floor.rs
+## REF: https://github.com/rust-lang/libm/blob/rewritten-libm-v0.2.8/src/math/floor.rs
 pub floor :: fn(x: float) float {
 	whole :: 1.0 / float.epsilon
 	if x != x || abs(x) >= whole { return x }
@@ -86,7 +86,7 @@ pub sign[T] :: fn(x: T) int {
 	}
 }
 
-# ref: https://github.com/golang/go/blob/master/src/math/exp.go
+# REF: https://github.com/golang/go/blob/master/src/math/exp.go
 ln2_hi :: 0.693147180369123816490
 ln2_lo :: 1.90821492927058770002e-10
 
@@ -123,7 +123,7 @@ pub exp :: fn(x: float) float {
 }
 
 ## Natural logarithm.
-## ref: https://dlmf.nist.gov/4.6
+## REF: https://dlmf.nist.gov/4.6
 pub log :: fn(x: float) float {
 	if x != x || x == inf { return x }
 	if x < 0.0 { return nan }
@@ -172,7 +172,7 @@ pub log10 :: fn(x: float) float {
 }
 
 ## Sine of `x`, in radians.
-## ref: https://dlmf.nist.gov/4.19
+## REF: https://dlmf.nist.gov/4.19
 pub sin :: fn(x: float) float {
 	if x != x || abs(x) == inf { return nan }
 
@@ -246,7 +246,7 @@ pub hypot :: fn(x: float, y: float) float {
 	sqrt(x ** 2 + y ** 2)
 }
 
-# ref: https://github.com/golang/go/blob/master/src/math/atan.go, from Cephes atan.c
+# REF: https://github.com/golang/go/blob/master/src/math/atan.go, from Cephes atan.c
 atan_p :: [-8.750608600031904122785e-01, -1.615753718733365076637e+01, -7.500855792314704667340e+01, -1.228866684490136173410e+02, -6.485021904942025371773e+01]
 atan_q :: [2.485846490142306297962e+01, 1.650270098316988542046e+02, 4.328810604912902668951e+02, 4.853903996359136964868e+02, 1.945506571482613964425e+02]
 # what pi / 2.0 loses to rounding

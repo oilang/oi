@@ -8,6 +8,7 @@ pub memcpy : fn(dst: ptr, src: ptr, n: usize) ptr : foreign
 
 # files
 pub fopen : fn(path: cstr, mode: cstr) ptr : foreign
+pub open : fn(path: cstr, flags: i32) i32 : foreign
 pub fgetc : fn(stream: ptr) i32 : foreign
 pub fwrite : fn(buf: ptr, size: usize, n: usize, stream: ptr) usize : foreign
 pub fclose : fn(stream: ptr) i32 : foreign

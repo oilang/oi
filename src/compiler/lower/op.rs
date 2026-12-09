@@ -369,7 +369,7 @@ impl<'a, M: Module> Translator<'a, M> {
 	}
 
 	// Cast int-like to int-like.
-	// ref: https://github.com/rust-lang/rustc_codegen_cranelift/blob/main/src/cast.rs
+	// REF: https://github.com/rust-lang/rustc_codegen_cranelift/blob/main/src/cast.rs
 	pub(super) fn intcast(&mut self, val: Value, to: types::Type, signed: bool) -> Value {
 		let from = self.b.func.dfg.value_type(val);
 		if from == to {

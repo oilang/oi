@@ -22,3 +22,9 @@ fn error_names_exec_source() {
 	let stderr = stderr(&out);
 	assert!(stderr.contains("<exec>"), "stderr was:\n{stderr}");
 }
+
+#[test]
+fn stdin_reads_lines() {
+	let src = "use os\nloop line in os.stdin().lines() do print(line.len())";
+	assert_eq!(ok(oi(&["exec", src]).run(Some("ab\n\ncde"))), "2\n0\n3");
+}

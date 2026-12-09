@@ -338,6 +338,37 @@ KeyedIter[S, V] : Iterator[V] < {
 	write: fn(mut self; v: T)
 }
 
+## Fills byte buffers from a source like a file or stdin.
+pub Read :: trait {
+	read: fn(mut self; buf: []u8) (n: int, err: ?Error)
+
+	## Lazily reads lines through a buffer, without their line endings.
+	lines :: fn(move self) ReadLines[Self] { .{ self } }
+}
+
+pub ReadLines[R] :: struct {
+	source: R,
+	pending := "",
+	chunk: []u8 = u8.[4095 = 0],
+}
+
+ReadLines[R] : Iterator[string] < {
+	next :: fn(mut self) ?string {
+		loop !self.pending.contains("\n") {
+			n :: self.source.read(self.chunk) or 0
+			if n == 0 do break
+
+			self.pending += string.(self.chunk[..n])
+		}
+
+		if self.pending.is_empty() do return none
+
+		line, rest :: self.pending.cut("\n") or { (self.pending, "") }
+		self.pending = rest
+		line.cut_suffix("\r") or { line }
+	}
+}
+
 ## Every type renders, through its own `fmt` or `str`, or the derived printer.
 @implicit
 @lang pub Display :: trait {

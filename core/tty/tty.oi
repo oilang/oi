@@ -4,7 +4,7 @@ use libc
 use sync
 
 ## glibc termios
-# ref: https://sourceware.org/git/?p=glibc.git;a=blob;f=sysdeps/unix/sysv/linux/bits/termios-struct.h
+# REF: https://sourceware.org/git/?p=glibc.git;a=blob;f=sysdeps/unix/sysv/linux/bits/termios-struct.h
 @c Termios :: struct {
 	iflag: u32
 	oflag: u32
