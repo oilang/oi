@@ -104,6 +104,7 @@ impl<M: Module> Translator<'_, M> {
 				let args = self.stage_args(arity, span);
 				self.expr(&called(name.clone(), type_args.clone(), args, span))
 			}
+			Expr::OpRef(_) if let Some(stage) = op_fn(step, self.stage_args(2, span).len()) => self.apply_step(&stage),
 			// r/w `$` through its place
 			_ if matches!(step.0, Expr::Block(_)) || rebind_dollar(&mut placed.0, &place.0) => {
 				self.dollar = None;

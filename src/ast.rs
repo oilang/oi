@@ -957,13 +957,19 @@ pub fn dot_fn(expr: &Spanned<Expr>) -> Option<Spanned<Expr>> {
 	fn root((expr, span): &mut Spanned<Expr>) -> bool {
 		let recv = Box::new((Expr::Dollar, *span));
 		*expr = match expr {
+			Expr::Binary(BinOp::And | BinOp::Or, lhs, rhs) => return root(lhs) | root(rhs),
 			Expr::Field { tuple: next, .. }
 			| Expr::MethodCall { recv: next, .. }
 			| Expr::Propagate(next)
+			| Expr::Negative(next)
+			| Expr::Not(next)
 			| Expr::Binary(_, next, _) => {
 				return root(next);
 			}
-			Expr::EnumShorthand { variant, args: [] } => Expr::Field { tuple: recv, field: variant.clone() },
+			Expr::EnumShorthand { variant, args: [] } => {
+				let field = |tuple, field| Box::new((Expr::Field { tuple, field }, *span));
+				variant.split('.').map(String::from).fold(recv, field).0
+			}
 			Expr::Apply {
 				callee: (Expr::EnumShorthand { variant, args: [] }, _),
 				args,

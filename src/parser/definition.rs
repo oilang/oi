@@ -242,7 +242,7 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 	let brace_payload = struct_body.clone().map_with(|fs, ex| record_args(fs, ex.span()));
 	let payload = dot().ignore_then(args.clone().or(brace_payload)).boxed();
 	let enum_shorthand = dot()
-		.ignore_then(select! { Token::Ident(v) => v.to_string() })
+		.ignore_then(select! { tok @ (Token::Ident(_) | Token::Int(_) | Token::Float(_)) => tok.to_string() })
 		.then(payload.clone().or_not())
 		.map_with(|(variant, args), ex| {
 			let args = args.unwrap_or_default();
@@ -703,7 +703,7 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 	}
 	.map(ast::OpRef::Binary)
 	.or(just(Token::Not).to(ast::OpRef::Not))
-	.then_ignore(one_of([Token::Comma, Token::RParen, Token::RBracket]).rewind())
+	.then_ignore(one_of([Token::Comma, Token::RParen, Token::RBracket, Token::Pipeline]).rewind())
 	.map_with(|op, ex| (Expr::OpRef(op), ex.span()));
 
 	// atoms

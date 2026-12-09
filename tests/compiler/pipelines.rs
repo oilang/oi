@@ -167,8 +167,9 @@ fn dot_fns() {
 		]
 		print(ps.filter(.old).map(.name.len()), [" a b "].map(.trim().split(" ")))
 		print(" foo " |> .trim().upper() |> .len(), ps[1] |> .name)
+		print(ps.filter(!.old || .name == "ann" && .old).len(), [(2, (1, 5))].map(.1.1), [(3, 4)].map(-.0))
 	};
-	check(src, [r#"[3] [["a", "b"]]"#, "3 bo"]);
+	check(src, [r#"[3] [["a", "b"]]"#, "3 bo", "2 [5] [-3]"]);
 }
 
 #[test]
@@ -181,8 +182,9 @@ fn operator_fns() {
 
 		print(ap(+), ap(-), [4].map(-), [true].map(!))
 		print(ps.filter(.size > 10).len(), ps.filter(.kind == .red).map(.size))
+		print(3 |> - |> $ * 2, (2, 5) |> +, true |> !)
 	};
-	check(src, ["5 -1 [-4] [false]", "1 [4]"]);
+	check(src, ["5 -1 [-4] [false]", "1 [4]", "-6 7 false"]);
 	fail("x := (+)", "an operator is a value only where a fn is expected");
 }
 
