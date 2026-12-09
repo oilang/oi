@@ -15,14 +15,16 @@ Grid[T :: rune] :< {
 		}
 	}
 
-	## One cell per rune, one row per line.
-	pub parse :: fn(text: string) out: Grid[rune] {
+	## One cell per rune, one row per line, each through `T.try_from`.
+	pub parse :: fn(text: string) out: !Self {
 		loop line in text.lines() {
 			out.width = line.runes().len()
 			out.height += 1
-			loop c in line do out.cells << c
+			loop c in line {
+				out.cells << T.try_from(c)?
+			}
 		}
-		out
+		return
 	}
 
 	pub neighbors4 :: fn(self; at: (int, int)) [](int, int) { Grid.dirs4.map { at + $ }.filter { $ in self } }

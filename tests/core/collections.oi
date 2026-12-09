@@ -1,9 +1,10 @@
 use collections.{Grid, Heap}
 
 area :: fn(g: Grid) int { g.width * g.height }
+Tile : rune : enum { floor = '.', wall = '#' }
 
 test! "grid" {
-	g := Grid.parse("#.\n..\n.#\n")
+	g := Grid.parse("#.\n..\n.#\n")?
 	g[(1 0)] = '#'
 	walls :: loop cell, (x, y) in g {
 		if cell != '#' do continue
@@ -17,6 +18,9 @@ test! "grid" {
 	counts := Grid.new(2, 2, 0)
 	counts[(1 1)] += 3
 	assert! counts.sum() == 3
+
+	assert! Grid[u4].parse("12\n34")?.sum() == 10 && Grid[int].parse("1x") is .err
+	assert! Grid[Tile].parse("#.")?.cells == [.wall .floor]
 }
 
 test! "heap" {

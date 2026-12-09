@@ -378,7 +378,17 @@ digits[T] :: fn(s: string, neg: bool) ?T {
 	}
 }
 
+## One decimal digit.
+[T: Number] T : TryFrom[rune] < {
+	try_from :: fn(c: rune) ParseError!Self {
+		T.(c.digit() or {
+			return ParseError.{ input = c.str(), want = "digit" }
+		})
+	}
+}
+
 string : TryFrom[string] < { try_from :: fn(s: string) !Self do s }
+rune : TryFrom[rune] < { try_from :: fn(c: rune) !Self do c }
 
 ## UTF-16 strings.
 pub string16 :: struct ([]u16)
