@@ -72,6 +72,13 @@ test! "lazy iterator adapters" {
 	assert! xs.iter().skip(4).enumerate().collect() == [(5, 0), (6, 1)]
 	assert! xs.iter().take(2).zip(["a"].iter()).collect() == [(1, "a")]
 	assert! xs.iter().take(2).flat_map({ [$, $ + 1].iter() }).collect() == [1 2 2 3]
+
+	assert! (0..).take_while({ $ * $ < 20 }).collect() == [0 1 2 3 4]
+	assert! (0..).skip_while({ $ < 3 }).take(2).collect() == [3 4]
+	assert! [5 1 6 2].iter().skip_while({ $ > 4 }).collect() == [1 6 2]
+	assert! (0..).step_by(3).take(3).collect() == [0 3 6]
+	assert! xs.iter().take(2).chain((0..).step_by(5)).take(4).collect() == [1 2 0 5]
+	assert! (1..).scan(0, { $.0 + $.1 }).take(4).collect() == [1 3 6 10]
 }
 
 Ring :: struct { items: []int, start: int }

@@ -153,6 +153,31 @@ rune : Ordinal < {
 		.{ self, n }
 	}
 
+	## Lazily keeps items until `predicate` first fails.
+	take_while :: fn(move self; predicate: fn(Item) bool) TakeWhileIter[Self, Item] {
+		.{ self, predicate, false }
+	}
+
+	## Lazily drops items until `predicate` first fails.
+	skip_while :: fn(move self; predicate: fn(Item) bool) SkipWhileIter[Self, Item] {
+		.{ self, predicate, false }
+	}
+
+	## Lazily keeps the first item and every `n`th after it.
+	step_by :: fn(move self; n: int) StepIter[Self, Item] {
+		.{ self, n, 0 }
+	}
+
+	## Lazily yields the items of `other` after these.
+	chain[O: Iterator[Item]] :: fn(move self; other: O) ChainIter[Self, O, Item] {
+		.{ self, other }
+	}
+
+	## Lazily yields the running fold of `f` from `init`, one value per item.
+	scan[U] :: fn(move self; init: U, f: fn(U, Item) U) ScanIter[Self, Item, U] {
+		.{ self, init, f }
+	}
+
 	## Lazily yields the items of the iterator `f` returns for each item.
 	flat_map[O: Iterator[U], U] :: fn(move self; f: fn(Item) O) FlatMapIter[Self, Item, O, U] {
 		.{ self, f, none }
@@ -335,6 +360,64 @@ FlatMapIter[I, T, O, U] : Iterator[U] < {
 			}
 			self.current = self.f(self.inner.next()?)
 		}
+	}
+}
+
+pub TakeWhileIter[I, T] :: struct { inner: I, predicate: fn(T) bool, done: bool }
+
+TakeWhileIter[I, T] : Iterator[T] < {
+	next :: fn(mut self) ?T {
+		if self.done do return none
+		item :: self.inner.next()?
+		if self.predicate(item) do return item
+		self.done = true
+		none
+	}
+}
+
+pub SkipWhileIter[I, T] :: struct { inner: I, predicate: fn(T) bool, skipped: bool }
+
+SkipWhileIter[I, T] : Iterator[T] < {
+	next :: fn(mut self) ?T {
+		loop !self.skipped {
+			item :: self.inner.next()?
+			if !self.predicate(item) {
+				self.skipped = true
+				return item
+			}
+		}
+		self.inner.next()
+	}
+}
+
+pub StepIter[I, T] :: struct { inner: I, step: int, left: int }
+
+StepIter[I, T] : Iterator[T] < {
+	next :: fn(mut self) ?T {
+		loop self.left > 0 {
+			self.left -= 1
+			self.inner.next()?
+		}
+		self.left = self.step - 1
+		self.inner.next()
+	}
+}
+
+pub ChainIter[I, O, T] :: struct { inner: I, other: O }
+
+ChainIter[I, O, T] : Iterator[T] < {
+	next :: fn(mut self) ?T {
+		if item := self.inner.next() do return item
+		self.other.next()
+	}
+}
+
+pub ScanIter[I, T, U] :: struct { inner: I, acc: U, f: fn(U, T) U }
+
+ScanIter[I, T, U] : Iterator[U] < {
+	next :: fn(mut self) ?U {
+		self.acc = self.f(self.acc, self.inner.next()?)
+		self.acc
 	}
 }
 
