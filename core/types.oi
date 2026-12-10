@@ -4,13 +4,18 @@ use rt
 
 # ranges
 
-@lang pub Range :: struct { start: int, end: ?int, step: int }
+@lang pub Range :: struct {
+	start: int,
+	end: ?int,
+	step: int,
+	inclusive: bool,
+}
 
 Range :< {
 	str :: fn(self) string {
 		second :: if self.step == 1 { "" } else { (self.start + self.step).str() + ".." }
 		last :: match self.end { .some.(e) => e.str(), .none => "" }
-		self.start.str() + ".." + second + last
+		self.start.str() + ".." + second + (if self.inclusive do "=" else do "") + last
 	}
 }
 
@@ -20,7 +25,10 @@ Range : Contains[int] < {
 		if offset % self.step != 0 { return false }
 		if (self.step > 0 && offset < 0) || (self.step < 0 && offset > 0) { return false }
 		match self.end {
-			.some.(e) => if self.step > 0 { n < e } else { n > e },
+			.some.(e) => {
+				dir :: if self.step > 0 { n < e } else { n > e }
+				(n == e && self.inclusive) || dir
+			},
 			.none => true,
 		}
 	}
@@ -28,13 +36,17 @@ Range : Contains[int] < {
 
 Range : Iterator[int] < {
 	next :: fn(mut self) ?int {
+		n :: self.start
 		spent :: match self.end {
-			.some.(e) => if self.step > 0 { self.start >= e } else { self.start <= e },
+			.some.(e) => {
+				dir :: if self.step > 0 { n > e } else { n < e }
+				(n == e && !self.inclusive) || dir
+			},
 			.none => false, # unbounded
 		}
-		if spent { return none }
-		n :: self.start
-		self.start = self.start + self.step
+		if spent do return none
+
+		self.start = n + self.step
 		n
 	}
 }

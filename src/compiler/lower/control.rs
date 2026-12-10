@@ -1877,7 +1877,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		// `mut self` without inline slots
 		let it = match (next.access[0] == Access::Mut, typ.slots().is_some()) {
 			(true, false) => self.frame_slots(&[val]),
-			(true, true) => {
+			(true, true) if !self.is_affine(&typ) => {
 				let copy = self.copy_bind(val, &typ);
 				self.temp(copy, &typ);
 				copy
@@ -2009,11 +2009,7 @@ impl<'a, M: Module> Translator<'a, M> {
 				access
 			}
 			(Access::Mut, Typ::Map(_, v)) if !v.is_unit() => {
-				let (slot, _, lent) = self.lend_mut(iter)?;
-				let map = self.ld_word(slot, 0);
-				val = self.rt_call("map_cow", &[map]).unwrap();
-				self.st(slot, 0, val);
-				self.reload_lent(&[(slot, lent)])?;
+				val = self.cow_map(iter)?;
 				access
 			}
 			_ => Access::Read,

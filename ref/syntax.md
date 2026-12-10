@@ -846,12 +846,12 @@ Iterator :: trait {
 	Item: type
 	next: fn(mut self) ?Item
 }
-Range :: struct { start: int, end: ?int, step: int }
+Range :: struct { start: int, end: ?int, step: int, inclusive: bool }
 Range : Iterator < {
 	Item :: int
 	next :: fn(mut self) ?int {
 		done := match self.end {
-			.some.(e) => (self.step > 0 && self.start >= e) || (self.step < 0 && self.start <= e),
+			.some.(e) => (self.start == e && !self.inclusive) || if self.step > 0 { self.start > e } else { self.start < e },
 			.none => false, # no end means unbounded
 		}
 		if done { return none }
@@ -1978,7 +1978,7 @@ main :: fn() {
 	user, err := repo.find_user(7)
 
 	# a trailing `?Error` slot makes any pack fallible, keeping a partial result beside its error
-	read :: fn(buf: []u8) (n: int, err: ?io.Error)
+	read :: fn(buf: []u8) (n: int, err: ?Error)
 	n, err := read(buf) # the bytes that landed before EOF
 	n := read(buf)? # `?` propagates err and yields n
 	# n := read(buf) # error, one binding would hide the error slot

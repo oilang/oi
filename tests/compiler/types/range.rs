@@ -1,16 +1,17 @@
 use crate::helpers::*;
-use indoc::indoc;
 
 #[test]
 fn ranges() {
-	let src = indoc! {r#"
-		grade :: fn(n: int) string { match n { ..18 => "minor", 18..=64 => "adult", 65.. => "elder" } }
+	let src = oi! {
+		grade :: fn(n: int) string {
+			match n { ..18 => "minor", 18..=64 => "adult", 65.. => "elder" }
+		}
 		xs :: [1, 2, 3, 4]
 		print(1..3, [..3], [..xs, 5])
 		print(grade(2), grade(64), grade(65))
 		print(xs[1..=2], xs[2..], xs[..])
 		loop i in 2..=3 { print(i) }
-	"#};
+	};
 	check(
 		src,
 		[
@@ -25,7 +26,7 @@ fn ranges() {
 
 #[test]
 fn stepped_ranges() {
-	let src = indoc! {"
+	let src = oi! {
 		loop i in 0..2..=4 { print(i) }
 		loop i in 3.. {
 			if i == 5 { break }
@@ -35,7 +36,7 @@ fn stepped_ranges() {
 			if i < 5 { break }
 			print(i)
 		}
-	"};
+	};
 	check(src, ["0", "2", "4", "3", "4", "9", "7", "5"]);
 }
 
@@ -58,14 +59,14 @@ fn spreads_into_an_array() {
 
 #[test]
 fn spreads_into_a_vararg() {
-	let src = indoc! {"
+	let src = oi! {
 		sum :: fn(xs: ..int) int {
 			t := 0
 			loop x in xs { t += x }
 			t
 		}
 		print(sum(..(1..=4)))
-	"};
+	};
 	check(src, "10");
 }
 
@@ -85,7 +86,7 @@ fn spread_rejections() {
 
 #[test]
 fn range_values() {
-	let src = indoc! {"
+	let src = oi! {
 		make :: fn(lo: int, hi: int) Range { lo..hi }
 		r :: 0..4
 		sum := 0
@@ -94,7 +95,7 @@ fn range_values() {
 		}
 		loop i in r do sum += i
 		print(-4..4, 1 + 1..2 + 3, make(3, 7), sum)
-	"};
+	};
 	check(src, "-4..4 2..5 3..7 12");
 }
 
@@ -106,4 +107,14 @@ fn range_bound_must_be_int() {
 #[test]
 fn range_operators_stop_at_newline() {
 	check(["x :: 1", "y :: 5", "print(x)", "..y", "print(x)"], ["1", "1"]);
+}
+
+#[test]
+fn inclusive_ranges_keep_their_end() {
+	let src = oi! {
+		xs :: [1 2 3 4]
+		r := 1..=-1
+		print(r, xs[r], 3 in 1..=3, 3 in 1..3, (3..2..=-1).collect())
+	};
+	check(src, "1..=-1 [2, 3, 4] true false [3, 2, 1, 0, -1]");
 }

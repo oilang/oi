@@ -28,6 +28,7 @@ fn div_by_zero() {
 	fail_rt("a := 0; 1 / a", "division by zero");
 	fail_rt("a: u8 = 0; 1 % a", "division by zero");
 	fail_rt("use math.{BigInt}; BigInt.from(1) % BigInt.from(0)", "division by zero");
+	fail_rt("a := int.min; b := -1; a / b", "division overflow");
 }
 
 #[test]

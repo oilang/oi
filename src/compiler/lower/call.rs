@@ -700,6 +700,16 @@ impl<'a, M: Module> Translator<'a, M> {
 		Ok((slot, typ, entry))
 	}
 
+	// Clone the map at a place before a write if it's shared.
+	pub(super) fn cow_map(&mut self, place: &Spanned<Expr>) -> Result<Value, Diagnostic> {
+		let (slot, _, lent) = self.lend_mut(place)?;
+		let map = self.ld_word(slot, 0);
+		let map = self.rt_call("map_cow", &[map]).unwrap();
+		self.st(slot, 0, map);
+		self.reload_lent(&[(slot, lent)])?;
+		Ok(map)
+	}
+
 	// After a call, reload a binding.
 	pub(super) fn reload_lent(&mut self, lent: &[(Value, Lent)]) -> Result<(), Diagnostic> {
 		for (slot, entry) in lent {

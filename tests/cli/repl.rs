@@ -33,7 +33,7 @@ fn help_topic_prints_docs_and_signature() {
 		err.contains("## Square root.\npub sqrt[T] :: fn(n: T) float {"),
 		"{err}"
 	);
-	assert!(err.contains("## First n characters.\nfirst :: fn(self"), "{err}");
+	assert!(err.contains("## First n runes.\nfirst :: fn(self"), "{err}");
 }
 
 #[test]

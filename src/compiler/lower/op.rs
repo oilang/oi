@@ -781,6 +781,14 @@ impl<'a, M: Module> Translator<'a, M> {
 			return Ok((self.rt_call("div_wide", &[lv, rv, signed, rem]).unwrap(), lt));
 		}
 
+		if op == BinOp::Div && matches!(kind, NumKind::Int) {
+			let bits = self.b.func.dfg.value_type(lv).bits();
+			let min = self.b.ins().icmp_imm_s(IntCC::Equal, lv, i64::MIN >> (64 - bits));
+			let neg = self.b.ins().icmp_imm_s(IntCC::Equal, rv, -1);
+			let overflow = self.b.ins().band(min, neg);
+			self.trap_if(overflow, "division overflow", span)?;
+		}
+
 		let b = self.b.ins();
 		let out = match (op, kind) {
 			(BinOp::Pow, _) => pow.unwrap(),

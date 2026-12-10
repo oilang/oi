@@ -415,7 +415,9 @@ pub(super) fn check_impls<'p>(
 			if (decl.body.is_empty() || !defaults.contains_key(&key))
 				&& let Some(f) = others.iter().find(|f| f.key == fn_key)
 			{
-				same_sig(name, sig(&f.params, &f.ret)?, sig(params, ret)?, span)?;
+				if decl.body.is_empty() {
+					same_sig(name, sig(&f.params, &f.ret)?, sig(params, ret)?, span)?;
+				}
 				continue;
 			}
 

@@ -415,6 +415,8 @@ impl<'a, M: Module> Translator<'a, M> {
 		let end = self.intcast(end, self.int, true);
 		let len = self.array_len(ptr);
 		let (lo, end) = (self.count_back(lo, len), self.count_back(end, len));
+		let inclusive = self.ld_word(range, 32);
+		let end = self.b.ins().iadd(end, inclusive);
 		let hi = self.b.ins().select(open, len, end);
 		if typ == Typ::Str {
 			return Ok((self.rt_call("str_slice", &[ptr, lo, hi]).unwrap(), Typ::Str));

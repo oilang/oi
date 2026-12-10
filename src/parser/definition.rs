@@ -703,7 +703,7 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 	}
 	.map(ast::OpRef::Binary)
 	.or(just(Token::Not).to(ast::OpRef::Not))
-	.then_ignore(one_of([Token::Comma, Token::RParen, Token::RBracket, Token::Pipeline]).rewind())
+	.then_ignore(one_of([Token::Comma, Token::RParen, Token::RBracket, Token::RBrace, Token::Pipeline]).rewind())
 	.map_with(|op, ex| (Expr::OpRef(op), ex.span()));
 
 	// atoms
@@ -1007,7 +1007,13 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 		flow(inner).with_ctx(trails).boxed()
 	};
 
-	header_expr.define(level(None, Trails::Off));
+	// trailing fns in headers
+	let plain = none_of([Token::LBrace, Token::RBrace]).ignored();
+	let braces = recursive(|braces| brace(plain.or(braces).repeated()));
+	let body = p.same_line.clone().then(one_of([Token::LBrace, Token::Do]));
+	let body_next = plain.repeated().then(braces).then(body).rewind();
+	let header_trail = body_next.ignore_then(trail_only.clone()).boxed();
+	header_expr.define(level(Some(header_trail), Trails::Off));
 
 	let lead = p
 		.same_line

@@ -694,7 +694,7 @@ pub fn lex_at(src: &str, base: usize) -> Vec<(Token, SimpleSpan)> {
 	let raw = raw_lex(src, base);
 	let text = |from: usize, to: usize| &src[from - base..to - base];
 	let mut out = Vec::with_capacity(raw.len() + 4);
-	let mut fused = false;
+	let (mut fused, mut braces, mut block) = (false, vec![], false);
 	for i in 0..raw.len() {
 		let (tok, span) = &raw[i];
 		if std::mem::take(&mut fused) {
@@ -718,7 +718,8 @@ pub fn lex_at(src: &str, base: usize) -> Vec<(Token, SimpleSpan)> {
 			}
 			Token::Dot if i > 0 => {
 				let gap = text(raw[i - 1].1.end, span.start);
-				let spaced = !gap.is_empty() && (!gap.contains('\n') || line_binds(&raw[i..], src, base));
+				let fresh = (block && raw[i - 1].0 == Token::RBrace) || line_binds(&raw[i..], src, base);
+				let spaced = !gap.is_empty() && (!gap.contains('\n') || fresh);
 				out.push((if spaced { Token::SpaceDot } else { Token::Dot }, *span));
 			}
 			// asymmetric spacing is a sign
@@ -747,6 +748,19 @@ pub fn lex_at(src: &str, base: usize) -> Vec<(Token, SimpleSpan)> {
 			Token::String(s) => out.extend(expand_string(s, *span, text(span.start, span.end))),
 			Token::RawString(s) => out.push((Token::String(*s), *span)),
 			_ => out.push((*tok, *span)),
+		}
+
+		// make braces belong to the block statement that opens them
+		if i == 0 || text(raw[i - 1].1.end, span.start).contains(['\n', ';']) {
+			block = matches!(
+				tok,
+				Token::If | Token::Loop | Token::Match | Token::Unsafe | Token::LBrace
+			);
+		}
+		match tok {
+			Token::LBrace => braces.push(block),
+			Token::RBrace => block = braces.pop().unwrap_or(false),
+			_ => {}
 		}
 	}
 	out

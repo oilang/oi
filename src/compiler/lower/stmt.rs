@@ -416,6 +416,13 @@ impl<'a, M: Module> Translator<'a, M> {
 						continue;
 					}
 
+					// shared maps
+					if let Expr::Index { collection, .. } = &place.0
+						&& let Ok(Typ::Map(..)) = self.type_of(collection)
+					{
+						self.cow_map(collection)?;
+					}
+
 					let (ptr, typ) = self.expr(&place_read(stmt).unwrap())?;
 					let elem = match &typ {
 						Typ::Array(e) => (**e).clone(),

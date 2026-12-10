@@ -867,15 +867,17 @@ impl<'a, M: Module> Translator<'a, M> {
 		start: Value,
 		end: Option<Value>,
 		step: Value,
+		inclusive: bool,
 		span: Span,
 	) -> Result<TypedVal, Diagnostic> {
 		let typ = self.types.resolve(&TypeExpr::Name(role::RANGE.path().into()), span)?;
-		let ptr = self.struct_slot(&typ, &[true; 3])?;
+		let ptr = self.struct_slot(&typ, &[true; 4])?;
 		let tag = self.b.ins().iconst(self.int, end.is_some() as i64);
 		let end = end.map_or(tag, |v| self.intcast(v, types::I64, true));
 		let start = self.intcast(start, types::I64, true);
 		let step = self.intcast(step, types::I64, true);
-		self.store_slots(ptr, &[start, tag, end, step]);
+		let inclusive = self.b.ins().iconst(types::I64, inclusive as i64);
+		self.store_slots(ptr, &[start, tag, end, step, inclusive]);
 		self.temp(ptr, &typ);
 		Ok((ptr, typ))
 	}
@@ -894,7 +896,7 @@ impl<'a, M: Module> Translator<'a, M> {
 
 	pub(super) fn upto(&mut self, n: Value, span: Span) -> Result<TypedVal, Diagnostic> {
 		let (zero, one) = (self.b.ins().iconst(types::I64, 0), self.b.ins().iconst(types::I64, 1));
-		self.make_range(zero, Some(n), one, span)
+		self.make_range(zero, Some(n), one, false, span)
 	}
 
 	pub(super) fn range_value(
@@ -943,13 +945,8 @@ impl<'a, M: Module> Translator<'a, M> {
 			}
 			None => self.b.ins().iconst(types::I64, 1),
 		};
-		let end = end
-			.map(|e| {
-				let v = self.int_value(e, "range end")?;
-				Ok(if inclusive { self.b.ins().iadd(v, step) } else { v })
-			})
-			.transpose()?;
-		self.make_range(start_val, end, step, span)
+		let end = end.map(|end| self.int_value(end, "range end")).transpose()?;
+		self.make_range(start_val, end, step, inclusive, span)
 	}
 
 	pub(super) fn range_pattern(

@@ -186,6 +186,12 @@ fn operator_fns() {
 	};
 	check(src, ["5 -1 [-4] [false]", "1 [4]", "-6 7 false"]);
 	fail("x := (+)", "an operator is a value only where a fn is expected");
+
+	let src = oi! {
+		Opts :: struct { order: fn(int, int) bool = < }
+		print(Opts.{}.order(1, 2), Opts.{ order = > }.order(1, 2))
+	};
+	check(src, "true false");
 }
 
 #[test]

@@ -345,6 +345,24 @@ fn custom_iterators() {
 }
 
 #[test]
+fn line_after_a_block_starts_fresh() {
+	let src = oi! {
+		o := Ordering.equal
+		loop i in 0..1 { print(i) }
+		.equal == o
+	};
+	check(src, ["0", "true"]);
+	check(
+		oi! {
+			xs := [1, 2].map { $ * 2 }
+			.filter { $ > 2 }
+			xs
+		},
+		"[4]",
+	);
+}
+
+#[test]
 fn loop_match() {
 	let src = indoc! {"
 		a := 0..2

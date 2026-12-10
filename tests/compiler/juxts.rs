@@ -45,6 +45,17 @@ fn trailing_fn_chains() {
 }
 
 #[test]
+fn trailing_fn_in_a_header() {
+	check(
+		oi! {
+			xs := [1 2]
+			if xs.all { $ > 0 } { print("all") }
+		},
+		"all",
+	);
+}
+
+#[test]
 fn trailing_fn_on_fn_value() {
 	let src = indoc! {"
 		fs := [fn(g: fn(int) int) int { g(1) }]

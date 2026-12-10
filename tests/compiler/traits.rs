@@ -107,6 +107,21 @@ fn default_methods() {
 }
 
 #[test]
+fn own_method_shadows_default() {
+	let src = oi! {
+		Animal :: trait {
+			speak : fn(self) string
+			shout :: fn(self) string { self.speak() + "!" }
+		}
+		Dog :: struct {}
+		Dog :< { shout :: fn(self; times: int) string { "WOOF" } }
+		Dog : Animal < { speak :: fn(self) string { "woof" } }
+		Dog.{}.shout(2)
+	};
+	check(src, "WOOF");
+}
+
+#[test]
 fn default_methods_name_trait_params() {
 	let src = oi! {
 		Source[T] :: trait {
