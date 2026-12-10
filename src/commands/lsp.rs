@@ -118,17 +118,13 @@ fn run() -> Result<(), Box<dyn Error + Sync + Send>> {
 							(hover.at..=end).contains(&at) && src.get(hover.at..end) == Some(&hover.name)
 						});
 
-						let def = || {
-							let (program, name) = program_at(&docs, &req.params)?;
-							Some(program.map.header(definition(&program, &name)?))
-						};
+						let def = || def_at(&docs, &req.params).map(|(program, span)| program.map.header(span));
 						let found = found.map(|hover| hover.text.clone()).or_else(def);
 						let hover = |text| json!({ "contents": { "kind": "markdown", "value": format!("```oi\n{text}\n```") } });
 						Response::new_ok(req.id, found.map(hover))
 					}
 					"textDocument/definition" => {
-						let found = program_at(&docs, &req.params).and_then(|(program, name)| {
-							let span = definition(&program, &name)?;
+						let found = def_at(&docs, &req.params).and_then(|(program, span)| {
 							let (file, ..) = program.map.locate_span(span.into_range());
 							let at = |offset| position(program.map.before(offset));
 							let range = json!({ "start": at(span.start), "end": at(span.end) });
@@ -346,13 +342,14 @@ fn position(before: &str) -> Value {
 	json!({ "line": before.matches('\n').count(), "character": column.encode_utf16().count() })
 }
 
-/// Load the program around the request's file, with the dotted name under its cursor.
-fn program_at(docs: &HashMap<PathBuf, String>, params: &Value) -> Option<(Program, String)> {
+/// Load the program around the request's file and find the definition of the dotted name under its cursor.
+fn def_at(docs: &HashMap<PathBuf, String>, params: &Value) -> Option<(Program, SimpleSpan)> {
 	let file = file_path(params["textDocument"]["uri"].as_str()?)?;
 	let src = docs.get(&file)?;
 	let (mut toks, at) = (lex_at(src, 0), cursor(src, params));
 	toks.extend(comment_code(src));
 	toks.sort_by_key(|(_, span)| span.start);
+
 	let end = toks
 		.iter()
 		.position(|(tok, span)| matches!(tok, Token::Ident(_)) && (span.start..=span.end).contains(&at))?;
@@ -364,8 +361,21 @@ fn program_at(docs: &HashMap<PathBuf, String>, params: &Value) -> Option<(Progra
 	// `load` reads modules from disk, so only the entry can be an open buffer
 	let main = entry(&file);
 	let text = docs.get(&main).cloned().or_else(|| std::fs::read_to_string(&main).ok())?;
-	let program = load(vec![(main.display().to_string(), text)], root(&main), false).ok()?;
-	Some((program, src[toks[start].1.start..toks[end].1.end].into()))
+	let sources = vec![(main.display().to_string(), text)];
+
+	// a panic would kill the server
+	let program = std::panic::catch_unwind(|| load(sources, root(&main), false)).ok()?.ok()?;
+	let (path, word) = (file.to_str()?, &src[toks[start].1.start..toks[end].1.end]);
+	let in_file = |span: &SimpleSpan| program.map.locate_span(span.into_range()).0 == path;
+	let owner = program
+		.modules
+		.iter()
+		.find(|module| module.items.iter().any(|(_, span)| in_file(span)));
+
+	// module items are named under their module
+	let own = owner.and_then(|module| definition(&program, &format!("{}.{word}", module.name)));
+	let span = own.or_else(|| definition(&program, word))?;
+	Some((program, span))
 }
 
 /// Find the byte offset of the request's cursor in `src`.

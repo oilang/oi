@@ -1,7 +1,9 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::process::Stdio;
 
-use crate::common::oi;
+use serde_json::json;
+
+use crate::common::{Project, oi};
 
 /// Run `msgs` through an `oi lsp` session, returning its stdout.
 fn session(msgs: &[&str]) -> String {
