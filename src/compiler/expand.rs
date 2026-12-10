@@ -91,10 +91,10 @@ fn simple(name: &str) -> String {
 }
 
 // Collects the dead library functions.
-fn dead_fns(program: &mut Program, roots: &[String], extra: &mut [Spanned<Expr>]) -> [FxHashSet<String>; 2] {
+fn dead_fns(program: &mut Program, roots: &[String], pin: bool, extra: &mut [Spanned<Expr>]) -> [FxHashSet<String>; 2] {
 	let (mut queue, mut fns, mut named) = (vec![], FxHashMap::<_, Vec<_>>::default(), FxHashSet::default());
 	for m in &mut program.modules {
-		let pinned = m.name == "main" || program.core_origin.contains(&m.name);
+		let pinned = pin || m.name == "main" || program.core_origin.contains(&m.name);
 		for item in &mut m.items {
 			let items = if let (Expr::Claim(Claim { traits: [], fills, fields, .. }), _) = item {
 				queue.extend(fields.iter_mut().filter_map(|f| f.default.as_mut()).map(|d| &mut d.0));
@@ -151,11 +151,11 @@ fn dead_fns(program: &mut Program, roots: &[String], extra: &mut [Spanned<Expr>]
 }
 
 // Drops library fns not named by any kept code.
-pub(super) fn prune(program: &mut Program, roots: &[String]) -> Result<bool, Diagnostic> {
-	let [dead, named] = dead_fns(program, roots, &mut []);
+pub(super) fn prune(program: &mut Program, roots: &[String], check: bool) -> Result<bool, Diagnostic> {
+	let [dead, named] = dead_fns(program, roots, check, &mut []);
 	program.needed.extend(named);
 	if program.fill()? {
-		return prune(program, roots).map(|_| true);
+		return prune(program, roots, check).map(|_| true);
 	}
 	let live = |e: &Spanned<Expr>| fn_name(e).is_none_or(|n| !dead.contains(&simple(n)));
 	for m in &mut program.modules {
@@ -351,7 +351,7 @@ impl Expander {
 
 	// Compile every macro body as a real fn, in one synthetic program, and grab their pointers.
 	fn compile_stage0(&mut self, program: &mut Program, roots: Vec<String>) -> Result<(), Diagnostic> {
-		let [mut dead, named] = dead_fns(program, &roots, &mut self.defs);
+		let [mut dead, named] = dead_fns(program, &roots, false, &mut self.defs);
 		if program.held.values().any(|f| f.fires(&named)) {
 			dead.clear();
 		}

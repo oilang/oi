@@ -1160,7 +1160,7 @@ impl<M: Module> Compiler<M> {
 			(program.modules.iter_mut())
 				.for_each(|m| m.comptime = m.items.extract_if(.., |(e, _)| comptime_only(e)).collect());
 		}
-		let filled = expand::prune(&mut program, &self.out.roots)?;
+		let filled = expand::prune(&mut program, &self.out.roots, self.check)?;
 		self.world.publics = program.publics.clone();
 		self.world.module_scopes = (program.modules.iter()).map(|m| (m.name.clone(), m.scope.clone())).collect();
 		if filled {
