@@ -449,8 +449,52 @@ ScanIter[I, T, U] : Iterator[U] < {
 		self.iter().count(predicate)
 	}
 
-	any :: fn(self; predicate: fn(V) bool) bool { self.iter().any(predicate) }
-	all :: fn(self; predicate: fn(V) bool) bool { self.iter().all(predicate) }
+	any :: fn(self; predicate: fn(V) bool) bool {
+		loop v in self {
+			if predicate(v) do return true
+		}
+		false
+	}
+
+	all :: fn(self; predicate: fn(V) bool) bool {
+		loop v in self {
+			if !predicate(v) do return false
+		}
+		true
+	}
+
+	first :: fn(self) ?V { self.iter().first() }
+	last :: fn(self) ?V { self.iter().last() }
+
+	## The first item `predicate` holds for.
+	find :: fn(self; predicate: fn(V) bool) ?V {
+		loop v in self {
+			if predicate(v) do break v
+		}
+	}
+
+	## The items `predicate` holds for.
+	filter :: fn(self; predicate: fn(V) bool) []V {
+		loop v in self {
+			if !predicate(v) do continue
+			v
+		}
+	}
+
+	## Key of the first item `predicate` holds for.
+	position :: fn(self; predicate: fn(V) bool) ?K {
+		loop v, k in self {
+			if predicate(v) do break k
+		}
+	}
+
+	## Keys of the items `predicate` holds for.
+	positions :: fn(self; predicate: fn(V) bool) []K {
+		loop v, k in self {
+			if !predicate(v) do continue
+			k
+		}
+	}
 
 	partition :: fn(self; predicate: fn(V) bool) (pass: []V, fail: []V) {
 		self.iter().partition(predicate)

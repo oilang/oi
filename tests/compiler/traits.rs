@@ -119,6 +119,21 @@ fn own_method_shadows_default() {
 		Dog.{}.shout(2)
 	};
 	check(src, "WOOF");
+
+	let src = oi! {
+		Animal :: trait {
+			speak : fn(self) string
+			shout :: fn(self) string { self.speak() + "!" }
+		}
+		Pup[T] :: struct {}
+		Pup[T] :< { shout :: fn(self) string { "YIP" } }
+		Pup[T] : Animal < { speak :: fn(self) string { "yip" } }
+		Cub[T] :: struct {}
+		Cub[T] : Animal < { speak :: fn(self) string { "grr" } }
+		Cub[T] :< { shout :: fn(self) string { "GRR" } }
+		Pup[int].{}.shout() + Cub[int].{}.shout()
+	};
+	check(src, "YIPGRR");
 }
 
 #[test]

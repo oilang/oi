@@ -21,6 +21,11 @@ test! "grid" {
 
 	assert! Grid[u4].parse("12\n34")?.sum() == 10 && Grid[int].parse("1x") is .err
 	assert! Grid[Tile].parse("#.")?.cells == [.wall .floor]
+
+	maze :: Grid.parse("@.#\n#.S")?
+	assert! maze.position { $ == 'S' } == (2 1) && maze.positions { $ == '#' } == [(2 0) (0 1)]
+	assert! maze.filter { $ != '.' }.len() == 4 && maze.find { $ > '@' } == 'S' && maze.last() == 'S'
+	assert! ["a" = 1, "b" = 2].position { $ == 2 } == "b"
 }
 
 test! "heap" {

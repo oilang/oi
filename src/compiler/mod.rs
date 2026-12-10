@@ -982,6 +982,18 @@ impl<M: Module> Compiler<M> {
 				false => format!("{typ}.{name}"),
 			};
 
+			// type method shadow trait defaults
+			let own = others.iter().any(|f| f.key == key);
+			match self.world.generic_fns.get(&key).map(|def| def.default) {
+				None if !own => {}
+				Some(false) | None if claim.default => continue,
+				Some(true) if !claim.default => {
+					self.world.generic_fns.remove(&key);
+					self.annotations.remove(&key);
+				}
+				_ => return fail(format!("duplicate fill `{key}`"), m.1, "one fill per name"),
+			}
+
 			self.annotations
 				.entry(key.clone())
 				.or_default()
@@ -990,10 +1002,6 @@ impl<M: Module> Compiler<M> {
 			// visibility
 			if !public && claim.decls.is_empty() && typ.starts_with(&format!("{}::", scope.module)) {
 				self.world.privates.entry(typ.to_string()).or_default().insert(name.clone());
-			}
-			if others.iter().any(|f| f.key == key) || self.world.generic_fns.contains_key(&key) {
-				let msg = format!("duplicate fill `{key}`");
-				return fail(msg, m.1, "one fill per name");
 			}
 			let (mut params, params_tuple, ret) = match claim.decls.iter().find(|d| d.name == *name) {
 				// trait args name the trait's params, not the fill's
