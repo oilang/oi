@@ -1,6 +1,9 @@
 use std::borrow::Cow;
 
+use logos::Logos;
+
 use super::*;
+use crate::lexer::Token;
 
 impl<'a, M: Module> Translator<'a, M> {
 	// The scope of the file a fn was written in.
@@ -264,6 +267,20 @@ impl<'a, M: Module> Translator<'a, M> {
 		}
 	}
 
+	// Records hover text for the first name in `span`.
+	pub(crate) fn hover(&self, span: Range<usize>, name: &str, text: impl FnOnce(&str) -> String) {
+		let Some(hovers) = &self.world.hovers else { return };
+		let core = self.world.core_origin.contains(&self.types.scope.module);
+		let name = name.split('#').next().unwrap_or(name).rsplit(['.', ':']).next().unwrap_or(name);
+		let src = self.world.map.before(span.end);
+		let src = &src[src.len().saturating_sub(span.len())..];
+		let first = Token::lexer(src).spanned().find(|(tok, _)| matches!(tok, Ok(Token::Ident(_))));
+		if let Some((_, at)) = first.filter(|(_, at)| !core && src[at.clone()] == *name) {
+			let at = span.start + at.start..span.start + at.end;
+			hovers.borrow_mut().entry(at).or_insert_with(|| text(name));
+		}
+	}
+
 	// Look up a variable.
 	pub(super) fn local(&self, name: &str, span: Range<usize>) -> Result<Local, Diagnostic> {
 		if self.slots.iter().any(|s| s == name) {
@@ -295,14 +312,7 @@ impl<'a, M: Module> Translator<'a, M> {
 			}
 		})?;
 
-		// record reads of the name as written
-		if let Some(locals) = &self.world.locals
-			&& span.len() == name.len()
-			&& self.world.map.before(span.end).ends_with(name)
-		{
-			locals.borrow_mut().entry(span.clone()).or_insert_with(|| local.typ.to_string());
-		}
-
+		self.hover(span.clone(), name, |name| format!("{name}: {}", local.typ));
 		if local.stat {
 			self.require_pure(name, span)?;
 		}

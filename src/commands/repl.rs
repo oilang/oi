@@ -95,22 +95,13 @@ fn help_topic(name: &str, session: &Loader) {
 	let Ok(program) = session.clone().line(src) else {
 		return;
 	};
-	let docs = lookup(&program, name).unwrap_or_else(|| format!("no docs for `{name}`"));
-	eprintln!("{docs}");
+	let docs = definition(&program, name).map(|span| program.map.header(span));
+	eprintln!("{}", docs.unwrap_or_else(|| format!("no docs for `{name}`")));
 }
 
 // Finds the span of the last definition at a dotted path.
 pub fn definition(program: &Program, name: &str) -> Option<Span> {
 	program.modules.iter().rev().find_map(|m| find_def(&m.items, "", name))
-}
-
-// Finds the docs and signature of the last definition at a dotted path.
-pub fn lookup(program: &Program, name: &str) -> Option<String> {
-	let span = definition(program, name)?;
-	let (.., text) = program.map.locate_span(span.into_range());
-	let (_, indent) = program.map.before(span.start).rsplit_once('\n').unwrap_or_default();
-	let docs: String = program.map.docs(span.start).iter().map(|doc| format!("## {doc}\n")).collect();
-	Some(docs + indent.trim_start() + text.lines().next().unwrap_or_default())
 }
 
 // The last definition at the given dotted path.

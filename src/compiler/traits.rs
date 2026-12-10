@@ -475,7 +475,7 @@ pub(super) fn check_impls<'p>(
 			let scope = if default { home } else { scope };
 			others.push(FnItem {
 				default,
-				..FnItem::new(fn_key, scope, (params, decl.params_tuple, ret), body)
+				..FnItem::new(fn_key, scope, (params, decl.params_tuple, ret), (body, t.1))
 			});
 		}
 	}

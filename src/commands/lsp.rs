@@ -16,15 +16,15 @@ use oi::lexer::{Token, lex_at};
 use oi::loader::{Program, load, scan};
 use serde_json::{Value, json};
 
-use super::repl::{definition, lookup};
+use super::repl::definition;
 use super::run::root;
 
-/// A local variable read reported by a check.
+/// A name's hover text reported by a check.
 #[derive(serde::Deserialize)]
-struct Read {
+struct Hover {
 	at: usize,
 	name: String,
-	typ: String,
+	text: String,
 }
 
 const LEGEND: [&str; 9] = [
@@ -55,9 +55,9 @@ fn run() -> Result<(), Box<dyn Error + Sync + Send>> {
 	}))?;
 
 	let docs = Arc::new(Mutex::new(HashMap::<PathBuf, String>::new()));
-	let locals = Arc::new(Mutex::new(HashMap::<PathBuf, Vec<Read>>::new()));
+	let hovers = Arc::new(Mutex::new(HashMap::<PathBuf, Vec<Hover>>::new()));
 	let (checks, requests) = mpsc::channel::<PathBuf>();
-	let (sender, unsaved, checked) = (conn.sender.clone(), docs.clone(), locals.clone());
+	let (sender, unsaved, checked) = (conn.sender.clone(), docs.clone(), hovers.clone());
 	let checker = std::thread::spawn(move || {
 		let (mut queue, mut published) = (vec![], HashMap::new());
 		while let Some(entry) = queue.pop().or_else(|| requests.recv().ok()) {
@@ -85,11 +85,11 @@ fn run() -> Result<(), Box<dyn Error + Sync + Send>> {
 			};
 
 			let stderr = stderr + &more;
-			let locals = |line| serde_json::from_str::<Value>(line).ok()?["locals"].as_object().cloned();
-			for (file, reads) in stderr.lines().filter_map(locals).flatten() {
+			let hovers = |line| serde_json::from_str::<Value>(line).ok()?["hovers"].as_object().cloned();
+			for (file, found) in stderr.lines().filter_map(hovers).flatten() {
 				let path = entry.with_file_name(file).components().collect();
-				let reads = serde_json::from_value(reads).unwrap_or_default();
-				checked.lock().unwrap().insert(path, reads);
+				let found = serde_json::from_value(found).unwrap_or_default();
+				checked.lock().unwrap().insert(path, found);
 			}
 			for msg in check(&entry, &stderr, &mut published) {
 				sender.send(msg).ok();
@@ -111,15 +111,18 @@ fn run() -> Result<(), Box<dyn Error + Sync + Send>> {
 					"textDocument/semanticTokens/full" => Response::new_ok(req.id, json!({ "data": highlight(src) })),
 					"textDocument/documentSymbol" => Response::new_ok(req.id, symbols(src)),
 					"textDocument/hover" => {
-						let (index, at) = (locals.lock().unwrap(), cursor(src, &req.params));
-						let mut reads = file.and_then(|file| index.get(&file)).into_iter().flatten();
-						let read = reads.find(|read| {
-							let end = read.at + read.name.len();
-							(read.at..=end).contains(&at) && src.get(read.at..end) == Some(&read.name)
+						let (index, at) = (hovers.lock().unwrap(), cursor(src, &req.params));
+						let mut found = file.and_then(|file| index.get(&file)).into_iter().flatten();
+						let found = found.find(|hover| {
+							let end = hover.at + hover.name.len();
+							(hover.at..=end).contains(&at) && src.get(hover.at..end) == Some(&hover.name)
 						});
 
-						let def = || program_at(&docs, &req.params).and_then(|(program, name)| lookup(&program, &name));
-						let found = read.map(|read| format!("{}: {}", read.name, read.typ)).or_else(def);
+						let def = || {
+							let (program, name) = program_at(&docs, &req.params)?;
+							Some(program.map.header(definition(&program, &name)?))
+						};
+						let found = found.map(|hover| hover.text.clone()).or_else(def);
 						let hover = |text| json!({ "contents": { "kind": "markdown", "value": format!("```oi\n{text}\n```") } });
 						Response::new_ok(req.id, found.map(hover))
 					}

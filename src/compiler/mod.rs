@@ -72,10 +72,12 @@ struct FnItem<'a> {
 	ret: TypeSlot,
 	body: &'a [Spanned<Expr>],
 	default: bool,
+	span: Span,
 }
 
 impl<'a> FnItem<'a> {
-	fn new(key: String, scope: &'a Scope, (params, params_tuple, ret): FillSig, body: &'a [Spanned<Expr>]) -> Self {
+	fn new(key: String, scope: &'a Scope, sig: FillSig, (body, span): Spanned<&'a [Spanned<Expr>]>) -> Self {
+		let (params, params_tuple, ret) = sig;
 		FnItem {
 			key,
 			scope,
@@ -84,6 +86,7 @@ impl<'a> FnItem<'a> {
 			ret,
 			body,
 			default: false,
+			span,
 		}
 	}
 }
@@ -112,6 +115,7 @@ pub(crate) struct FnSig {
 	pub unsafe_call: bool,
 	pub pure: bool,
 	pub default: bool,
+	pub span: Span,
 }
 
 impl FnSig {
@@ -651,7 +655,7 @@ struct World {
 	reexports: HashMap<String, String>,
 	statics: HashMap<String, (String, Typ)>,
 	extensions: HashMap<String, Vec<(String, bool, Span)>>,
-	locals: Option<RefCell<HashMap<Range<usize>, String>>>,
+	hovers: Option<RefCell<HashMap<Range<usize>, String>>>,
 }
 
 #[derive(Default)]
@@ -1022,7 +1026,7 @@ impl<M: Module> Compiler<M> {
 			Param::type_receiver(&mut params);
 
 			if type_params.is_empty() && fill.type_params.is_empty() && claim.recv.is_none() {
-				others.push(FnItem::new(key, scope, (params, params_tuple, ret), &fill.body));
+				others.push(FnItem::new(key, scope, (params, params_tuple, ret), (&fill.body, m.1)));
 				continue;
 			}
 
@@ -1110,7 +1114,8 @@ impl<M: Module> Compiler<M> {
 		self.world.core_origin = program.core_origin.clone();
 		self.world.reexports = program.reexports.clone();
 		self.world.map = program.map.clone();
-		self.world.locals = self.check.then(Default::default);
+		self.world.hovers = self.check.then(Default::default);
+
 		let scopes: HashMap<&str, &Scope> = program.modules.iter().map(|m| (m.name.as_str(), &m.scope)).collect();
 		let defs: HashMap<&str, &Scope> = program.items().filter_map(|(s, i)| Some((i.0.def_name()?, s))).collect();
 		let scope_of = |key: &str| {
@@ -1497,7 +1502,7 @@ impl<M: Module> Compiler<M> {
 					}
 
 					let sig = (params.clone(), func.params_tuple, ret.clone());
-					others.push(FnItem::new(name.clone(), scope, sig, &func.body))
+					others.push(FnItem::new(name.clone(), scope, sig, (&func.body, item.1)))
 				}
 				Expr::Doc(_) => {}
 				Expr::Bind {
@@ -1829,6 +1834,7 @@ impl<M: Module> Compiler<M> {
 			sig.unsafe_call = is_unsafe;
 			sig.pure = pure.is_some();
 			sig.default = item.default;
+			sig.span = item.span;
 			funcs.insert(item.key.clone(), sig);
 		}
 
@@ -2409,6 +2415,7 @@ impl<M: Module> Compiler<M> {
 			unsafe_call: linkage == Linkage::Import,
 			pure: false,
 			default: false,
+			span: Span::default(),
 		}
 	}
 
@@ -2601,7 +2608,8 @@ impl<M: Module> Compiler<M> {
 			let cl = trans.b.func.dfg.value_type(val);
 			let var = trans.b.declare_var(cl);
 			trans.b.def_var(var, val);
-			// a gathered `@c` struct is a fresh copy
+
+			// `@c` structs are fresh copies
 			let owned = *access == Access::Move || def.foreign && matches!(typ, Typ::Struct(..));
 			if owned || (def.decls.get(i).is_some_and(|p| p.mutable) && trans.is_affine(typ)) {
 				trans.own_local(var, typ);
@@ -2609,6 +2617,11 @@ impl<M: Module> Compiler<M> {
 					trans.linear.push((var, (name.clone(), p.span)));
 				}
 			}
+
+			if let Some(p) = def.decls.get(i) {
+				trans.hover(p.span.into_range(), name, |name| format!("{name}: {typ}"));
+			}
+
 			let mutable = *access == Access::Mut;
 			let local = Local {
 				boxed: mutable && !(i == 0 && def.self_type == Some(typ.key().as_str()) && typ.slots().is_some()),
@@ -2714,8 +2727,8 @@ impl Compiler {
 		}
 		let kept = (self.out.repl.clone(), self.out.anys.clone());
 		let built = self.build(program);
-		if let Some(locals) = &self.world.locals {
-			self.world.map.report_locals(&locals.borrow());
+		if let Some(hovers) = &self.world.hovers {
+			self.world.map.report_hovers(&hovers.borrow());
 		}
 
 		let id = built.inspect_err(|_| {

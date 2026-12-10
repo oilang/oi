@@ -104,11 +104,11 @@ fn hover_under_cursor() {
 }
 
 #[test]
-fn hover_shows_local_types() {
+fn hover_shows_local_and_method_types() {
 	let open = r#"{
 		"jsonrpc":"2.0",
 		"method":"textDocument/didOpen",
-		"params":{"textDocument":{"uri":"file:///a.oi","text":"main :: fn() {\n\tn := [2]\n\tprint(n)\n\tx: int = \"s\"\n}"}}
+		"params":{"textDocument":{"uri":"file:///a.oi","text":"main :: fn() {\n\tn := [2].map { $ }\n\tprint(n)\n\tx: int = \"s\"\n}"}}
 	}"#;
 	let hover = r#"{
 		"jsonrpc":"2.0",
@@ -116,8 +116,16 @@ fn hover_shows_local_types() {
 		"method":"textDocument/hover",
 		"params":{"textDocument":{"uri":"file:///a.oi"},"position":{"line":2,"character":7}}
 	}"#;
-	let stdout = session_with(&[(&[open], "publishDiagnostics"), (&[hover], r#""id":2"#)], &[]);
+	let method = r#"{
+		"jsonrpc":"2.0",
+		"id":4,
+		"method":"textDocument/hover",
+		"params":{"textDocument":{"uri":"file:///a.oi"},"position":{"line":1,"character":12}}
+	}"#;
+	let stdout = session_with(&[(&[open], "publishDiagnostics"), (&[hover, method], r#""id":4"#)], &[]);
+	let map = r#"map[U] :: fn(self; f: fn(T) U) []U {\nmap: fn([]int, fn(int) int) []int"#;
 	assert!(stdout.contains(r#""value":"```oi\nn: []int\n```""#), "{stdout}");
+	assert!(stdout.contains(map), "{stdout}");
 }
 
 #[test]

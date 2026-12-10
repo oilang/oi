@@ -196,6 +196,7 @@ impl<'a, M: Module> Translator<'a, M> {
 					let linear = self.is_linear(&typ);
 
 					// `:=` always declares a fresh binding, shadowing any earlier ones
+					self.hover(stmt.1.into_range(), name, |name| format!("{name}: {typ}"));
 					self.bind_local(name, final_val, typ, *mutable);
 					if linear {
 						self.linear.push((self.vars[name].var, (name.clone(), stmt.1)));

@@ -85,17 +85,17 @@ impl SourceMap {
 		}
 	}
 
-	// Print the local reads by file as a JSON line, under `--error-format json`.
-	pub fn report_locals(&self, locals: &HashMap<Range<usize>, String>) {
+	// Print the hover texts of names by file as a JSON line, under `--error-format json`.
+	pub fn report_hovers(&self, hovers: &HashMap<Range<usize>, String>) {
 		let mut files = HashMap::<_, Vec<_>>::new();
-		for (span, typ) in locals {
+		for (span, text) in hovers {
 			let (file, local) = self.locate(span);
-			let read = json!({ "at": local.start, "name": &file.src[local], "typ": typ });
-			files.entry(&file.name).or_default().push(read);
+			let hover = json!({ "at": local.start, "name": &file.src[local], "text": text });
+			files.entry(&file.name).or_default().push(hover);
 		}
 
 		if ERROR_FORMAT.get() == Some(&ErrorFormat::Json) {
-			eprintln!("{}", json!({ "locals": files }));
+			eprintln!("{}", json!({ "hovers": files }));
 		}
 	}
 
@@ -122,6 +122,14 @@ impl SourceMap {
 	pub fn before(&self, at: usize) -> &str {
 		let (file, local) = self.locate(&(at..at));
 		&file.src[..local.start]
+	}
+
+	// Get the doc comments and first line of the definition at `span`.
+	pub fn header(&self, span: Span) -> String {
+		let (.., text) = self.locate_span(span.into_range());
+		let (_, indent) = self.before(span.start).rsplit_once('\n').unwrap_or_default();
+		let docs: String = self.docs(span.start).iter().map(|doc| format!("## {doc}\n")).collect();
+		docs + indent.trim_start() + text.lines().next().unwrap_or_default()
 	}
 
 	// The `##` block before a given line.

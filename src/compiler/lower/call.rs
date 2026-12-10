@@ -247,6 +247,9 @@ impl<'a, M: Module> Translator<'a, M> {
 		if let Some(want) = &sig.ctx {
 			self.check_ctx(name, want, span)?;
 		}
+		if let Some(recv) = recv_expr {
+			self.hover(recv.1.end..span.end, name, |_| self.world.map.header(sig.span));
+		}
 		let self_n = recv.is_some() as usize;
 		// `@params`
 		let synth;

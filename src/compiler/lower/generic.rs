@@ -250,6 +250,11 @@ impl<'a, M: Module> Translator<'a, M> {
 		}
 
 		let sig = self.declare_instance(name, def, infer.subst)?;
+		if let Some((_, recv)) = &recv {
+			let header = |method: &str| format!("{}\n{method}: {}", self.world.map.header(def.span), sig.value_typ());
+			self.hover(recv.1.end..span.end, name, header);
+		}
+
 		let params = sig.value_params();
 		let access: Vec<Access> = params[self_n..].iter().map(|p| self.param_access(p)).collect();
 		self.check_args(&access, None, &slots)?;
@@ -392,6 +397,7 @@ impl<'a, M: Module> Translator<'a, M> {
 			unsafe_call: false,
 			pure: def.pure || has_ann(self.types.consts.anns, name, role::PURE.path()),
 			default: def.default,
+			span: def.span,
 		};
 		self.out.mono.insert(sym.clone(), fn_sig.clone());
 		self.out.pending.push((sym, def.clone(), subst));
