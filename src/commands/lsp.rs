@@ -7,6 +7,7 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use chumsky::span::SimpleSpan;
 use logos::Logos;
 use lsp_server::{Connection, ErrorCode, Message, Notification, Response};
 use oi::Reported;
@@ -182,16 +183,19 @@ fn highlight(src: &str) -> Vec<u32> {
 	let utf16 = |text: &str| text.encode_utf16().count() as u32;
 	let (mut data, mut last, mut prev) = (vec![], 0, None);
 
-	let mut toks = vec![];
+	let (mut toks, mut comments) = (vec![], comment_code(src).into_iter().peekable());
 	for (tok, span) in Token::lexer(src).spanned() {
 		let (tok, mut from) = (tok.ok(), span.start);
-		if let Some(Token::String(_)) = tok {
-			let code = lex_at(&src[span.clone()], from).into_iter();
-			let code = code.filter(|(_, at)| src.as_bytes()[at.start] != b'{');
-			for (inner, at) in code.filter(|(_, at)| at.into_range().len() < span.len()) {
-				toks.extend([(tok, from..at.start), (Some(inner), at.into_range())]);
-				from = at.end;
+		let code: Vec<_> = match tok {
+			Some(Token::String(_)) => {
+				let code = lex_at(&src[span.clone()], from).into_iter();
+				code.filter(|(_, at)| src.as_bytes()[at.start] != b'{').collect()
 			}
+			_ => std::iter::from_fn(|| comments.next_if(|(_, at)| at.start < span.end)).collect(),
+		};
+		for (inner, at) in code.into_iter().filter(|(_, at)| at.into_range().len() < span.len()) {
+			toks.extend([(tok, from..at.start), (Some(inner), at.into_range())]);
+			from = at.end;
 		}
 
 		if tok == Some(Token::Not)
@@ -233,6 +237,37 @@ fn highlight(src: &str) -> Vec<u32> {
 	}
 
 	data
+}
+
+/// Lex the code in comments, backticked spans and lines inside ``` fences.
+fn comment_code(src: &str) -> Vec<(Token, SimpleSpan)> {
+	let (mut code, mut fenced) = (vec![], false);
+	for (tok, span) in Token::lexer(src).spanned() {
+		let comment = matches!(tok, Ok(Token::Comment | Token::Doc(_) | Token::BlockComment));
+		fenced &= comment;
+
+		let mut start = span.start;
+		for (row, line) in src[span].split('\n').enumerate().filter(|_| comment) {
+			// the first line leads with `#`, `##` or `#{`
+			let body = line.trim_start_matches(|ch| row == 0 && "#{".contains(ch));
+			let at = start + line.len() - body.len();
+
+			if body.trim_start().starts_with("```") {
+				fenced = !fenced;
+			} else if fenced {
+				code.extend(lex_at(body, at));
+			} else {
+				// an unpaired backtick is prose
+				let ticks: Vec<_> = body.match_indices('`').map(|(idx, _)| idx + 1).collect();
+				for [open, close] in ticks.as_chunks().0 {
+					code.extend(lex_at(&body[*open..close - 1], at + open));
+				}
+			}
+
+			start += line.len() + 1;
+		}
+	}
+	code
 }
 
 /// Blank all but the bodies of `oi! { .. }` calls, keeping every position.
@@ -288,10 +323,9 @@ fn position(before: &str) -> Value {
 fn program_at(docs: &HashMap<PathBuf, String>, params: &Value) -> Option<(Program, String)> {
 	let file = file_path(params["textDocument"]["uri"].as_str()?)?;
 	let src = docs.get(&file)?;
-	let [row, column] = ["line", "character"].map(|key| params["position"][key].as_u64().unwrap_or_default() as usize);
-	let line = src.split_inclusive('\n').take(row).map(str::len).sum::<usize>();
-	let before: String = char::decode_utf16(src[line..].encode_utf16().take(column)).flatten().collect();
-	let (toks, at) = (lex_at(src, 0), line + before.len());
+	let (mut toks, at) = (lex_at(src, 0), cursor(src, params));
+	toks.extend(comment_code(src));
+	toks.sort_by_key(|(_, span)| span.start);
 	let end = toks
 		.iter()
 		.position(|(tok, span)| matches!(tok, Token::Ident(_)) && (span.start..=span.end).contains(&at))?;
