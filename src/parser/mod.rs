@@ -110,7 +110,8 @@ fn lines<'token, I: Tokens<'token>>(
 		.validate(move |stmts: Vec<Spanned<Expr>>, _, emitter| {
 			for pair in stmts.windows(2) {
 				let gap = src.get(pair[0].1.end - origin..pair[1].1.start - origin);
-				if !gap.is_none_or(|gap| gap.contains(['\n', ';'])) {
+				let skipped = matches!(&pair[1].0, Expr::Ident(name) if name.is_empty());
+				if !skipped && !gap.is_none_or(|gap| gap.contains(['\n', ';'])) {
 					emitter.emit(I::fault(
 						pair[1].1,
 						"consecutive statements on a line must be separated by `;`",
@@ -620,5 +621,12 @@ where
 	};
 	expr.define(definition::definition(&p, header_expr, header_cond, juxt_expr));
 	stmt::stmt(&p, stmt, do_stmt, place, bind);
-	lines(item::item(&p, item, attr_macro, anon_fields, use_decl), src, origin).then_ignore(end())
+
+	// a broken item skips to the next, so each reports its own error
+	let column0 = gap_guard(|gap| gap.is_some_and(|gap| gap.ends_with('\n')), "");
+	let opener = column0.then(none_of([Token::RBrace, Token::RParen, Token::RBracket]));
+	let skip = any().then(any().and_is(opener.not()).repeated());
+	let skip = skip.map_with(|_, ex| (Expr::Ident(String::new()), ex.span()));
+	let item = item::item(&p, item, attr_macro, anon_fields, use_decl).recover_with(via_parser(skip));
+	lines(item, src, origin).then_ignore(end())
 }

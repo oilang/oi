@@ -58,6 +58,13 @@ fn unexpected_token() {
 }
 
 #[test]
+fn every_broken_item() {
+	let err = fail("foo :: fn() {\n\t]\n}\nbar :: fn() {\n\t)\n}", "<stdin>:2:");
+	assert!(err.contains("<stdin>:5:"), "{err}");
+	assert_eq!(err.matches("Error:").count(), 2, "{err}");
+}
+
+#[test]
 fn bad_assign() {
 	fail("x = 5", "cannot assign to undefined variable");
 	fail(["x := 1", "x = 2.5"], "truncated");
