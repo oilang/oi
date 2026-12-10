@@ -355,11 +355,8 @@ impl Expander {
 		if program.held.values().any(|f| f.fires(&named)) {
 			dead.clear();
 		}
+
 		let scopes: HashMap<&str, &Scope> = program.modules.iter().map(|m| (m.name.as_str(), &m.scope)).collect();
-		for e in &mut self.defs {
-			let scope = scopes[owner(e)].at(e.1);
-			direct_calls(&mut e.0, &self.macros, scope, false);
-		}
 		let defs = std::mem::take(&mut self.defs);
 		let mut synthetic = lend(program, &dead, |module, items| {
 			let scope = &scopes[module];
@@ -374,14 +371,21 @@ impl Expander {
 				lent && !self.calls_macro(e, scope.at(*span))
 			});
 			items.extend(defs.iter().filter(|d| owner(d) == module).cloned());
+
+			for (e, span) in items {
+				direct_calls(e, &self.macros, scope.at(*span), false);
+			}
 		});
 		synthetic.annotations.retain(|k, _| k.contains("::"));
+
 		let compiler = self.stage0.get_or_insert_with(Compiler::default);
 		compiler.run_stage0(synthetic, roots.clone())?;
+
 		super::comp::seen(compiler);
 		for name in roots {
 			self.macros.get_mut(&name).unwrap().1 = compiler.finalized(&name);
 		}
+
 		Ok(())
 	}
 
@@ -628,13 +632,14 @@ pub fn expand(mut out: Program) -> Result<(Program, Option<Compiler>), Diagnosti
 	for attrs in [true, false] {
 		ex.attrs = attrs;
 		let defs = out.items().filter_map(|(scope, item)| {
+			let (call_notes, _, item) = Expr::peel_meta(item);
 			let item = match &item.0 {
 				Expr::MacroCall { args, .. } => args.first()?,
 				_ => item,
 			};
 			let (notes, _, def) = Expr::peel_meta(item);
 			let name = def.0.def_name()?.to_string();
-			let mut notes = [notes, out.annotations.get(&name).map_or(&[], Vec::as_slice)].concat();
+			let mut notes = [call_notes, notes, out.annotations.get(&name).map_or(&[], Vec::as_slice)].concat();
 			notes.iter_mut().for_each(|note| resolve(note, scope));
 			let def = if notes.is_empty() {
 				def.clone()
@@ -685,7 +690,8 @@ pub fn expand(mut out: Program) -> Result<(Program, Option<Compiler>), Diagnosti
 		for m in &mut out.modules {
 			for item in std::mem::take(&mut m.items) {
 				let def = |a: &Spanned<Expr>| Expr::peel_meta(a).2.0.def_name().is_some();
-				if attrs && !matches!(&item.0, Expr::MacroCall { args, .. } if args.first().is_some_and(def)) {
+				let bare = &Expr::peel_meta(&item).2.0;
+				if attrs && !matches!(bare, Expr::MacroCall { args, .. } if args.first().is_some_and(def)) {
 					m.items.push(item);
 					continue;
 				}

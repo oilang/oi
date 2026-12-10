@@ -1140,16 +1140,26 @@ impl<M: Module> Compiler<M> {
 				if anns.is_empty() && !public {
 					continue;
 				}
-				if let Some(name) = inner.0.def_name()
+
+				let name = match &inner.0 {
+					Expr::Bind {
+						name, value: Some((Expr::Foreign, _)), ..
+					} => Some(name.as_str()),
+					e => e.def_name(),
+				};
+
+				if let Some(name) = name
 					&& !anns.is_empty()
 				{
 					let anns = qualify_anns(m.scope.at(inner.1), anns);
 					program.annotations.entry(name.into()).or_default().extend(anns.clone());
 					self.annotations.entry(name.into()).or_default().extend(anns);
 				}
+
 				*item = (inner.0.clone(), item.1);
 			}
 		}
+
 		// fold `comp` expressions to literals
 		let t = Instant::now();
 		if !self.stage0 {
@@ -1895,7 +1905,7 @@ impl<M: Module> Compiler<M> {
 					None => lib.clone(),
 				};
 
-				if lib.ends_with(".a") && !self.aot {
+				if lib.ends_with(".a") && !self.aot && !self.stage0 {
 					return fail(format!("`{lib}` needs `oi build`"), a.1, "cannot load a static library");
 				}
 

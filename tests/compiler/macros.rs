@@ -399,11 +399,33 @@ fn quote_reaches_own_submodule() {
 }
 
 #[test]
+fn helper_quote_resolves_at_def_site() {
+	Project::new()
+		.main(["mm :: use m", "mm.go!()", "print(g())"])
+		.lib(
+			"m",
+			[
+				"pub f :: fn(x: int) int { x + 1 }",
+				"pub go! :: fn() Ast { v := wrap(`2`); `g :: fn() int { %v }` }",
+				"wrap :: fn(v: Ast) Ast { `m.f(%v)` }",
+			],
+		)
+		.check("3");
+}
+
+#[test]
 fn imported_macro_called_bare() {
 	Project::new()
 		.file("main.oi", ["module main", "use util.{ answer }", "print(answer!())"])
 		.file("util/lib.oi", ["module util", "pub answer! :: fn() Ast { `42` }"])
 		.check("42");
+}
+
+#[test]
+fn quoted_foreign_decl_keeps_link() {
+	let ext =
+		r#"pub ext! :: fn() Ast { f := ident("magnitude"); `@link.{ name = "abs" } %f : fn(x: i32) i32 : foreign` }"#;
+	Project::foreign(["cext.ext!()", "print(unsafe magnitude(-5))"], ext).check("5");
 }
 
 #[test]
@@ -624,6 +646,20 @@ fn attr_macro_sees_fills() {
 			P :< { pub g :: fn(self) int { 3 } }
 		"#},
 		["f", "1", "g", "1"],
+	);
+
+	// a note before the macro keeps the def visible
+	check(
+		oi! {
+			probe! :: fn(input: Ast) Ast {
+				print(def(input.name).items.len())
+				input
+			}
+			mark :: ()
+			@mark @probe! P :: struct { x: int }
+			@probe! P :< { g :: fn(self) int do 3 }
+		},
+		["1", "1"],
 	);
 }
 

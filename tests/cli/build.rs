@@ -117,10 +117,13 @@ fn link_annotation_accepts_a_file_path() {
 
 #[test]
 fn link_annotation_takes_a_static_archive_under_build_only() {
-	let src = [r#"@link.{"s7"}"#, "seven : fn() int : foreign", "print(unsafe seven())"];
-	let dir = Project::new()
-		.file("dep.c", "long seven(void) { return 7; }")
-		.file("main.oi", src);
+	let decls = [
+		r#"@link.{"s7"}"#,
+		"seven : fn() int : foreign",
+		"pub get :: fn() int { unsafe seven() }",
+		"pub twice! :: fn(x: Ast) Ast { `%x * 2` }",
+	];
+	let dir = Project::foreign("print(cext.twice!(cext.get()))", decls).file("dep.c", "long seven(void) { return 7; }");
 	let ar = Command::new("sh")
 		.args(["-c", "cc -c dep.c && ar rcs libs7.a dep.o"])
 		.current_dir(&dir)
@@ -128,7 +131,7 @@ fn link_annotation_takes_a_static_archive_under_build_only() {
 	assert!(ar.unwrap().success());
 
 	dir.ok(&["build"]);
-	assert_eq!(trim(&bin(dir.as_ref().join("main")).stdout), "7");
+	assert_eq!(trim(&bin(dir.as_ref().join("main")).stdout), "14");
 	assert!(stderr(&dir.oi(&["run", "main.oi"])).contains("needs `oi build`"));
 }
 
