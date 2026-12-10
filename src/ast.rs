@@ -1084,19 +1084,29 @@ pub fn string_pattern(pat: &Spanned<Expr>) -> Option<(Vec<String>, Vec<Spanned<E
 	binds.then_some((seps, holes))
 }
 
-// Lists the names a pattern binds.
-pub fn bound_names(pat: &Spanned<Expr>) -> Vec<String> {
+// Lists the names a pattern binds, with their spans.
+pub fn bound_spans(pat: &Spanned<Expr>) -> Vec<Spanned<String>> {
 	let subs = match (&pat.0, string_pattern(pat)) {
-		(Expr::Ident(name) | Expr::Bind { name, value: None, .. }, _) => return vec![name.clone()],
+		(Expr::Ident(name) | Expr::Bind { name, value: None, .. }, _) => return vec![(name.clone(), pat.1)],
+		(Expr::Binary(BinOp::BitOr, first, _), _) => return bound_spans(first),
 		(_, Some((_, holes))) => holes,
 		(pat, None) => pattern_slots(&mut pat.clone()).into_iter().map(|slot| slot.clone()).collect(),
 	};
-	subs.iter().flat_map(bound_names).filter(|name| name != "_").collect()
+	subs.iter().flat_map(bound_spans).filter(|(name, _)| name != "_").collect()
+}
+
+// Lists the names a pattern binds.
+pub fn bound_names(pat: &Spanned<Expr>) -> Vec<String> {
+	bound_spans(pat).into_iter().map(|(name, _)| name).collect()
 }
 
 // Whether a generator's pattern can miss an item.
 pub fn refutable(pat: &Spanned<Expr>) -> bool {
-	matches!(pat.0, Expr::EnumShorthand { .. } | Expr::Quote(_)) || string_pattern(pat).is_some()
+	match &pat.0 {
+		Expr::Tuple(slots) => slots.iter().any(|(_, slot)| refutable(slot)),
+		Expr::Binary(BinOp::BitOr, lhs, rhs) => refutable(lhs) || refutable(rhs),
+		_ => matches!(pat.0, Expr::EnumShorthand { .. } | Expr::Quote(_)) || string_pattern(pat).is_some(),
+	}
 }
 
 // Desugars `x is P` into a one-arm match.

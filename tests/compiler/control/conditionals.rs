@@ -201,6 +201,24 @@ fn bind_or_and() {
 }
 
 #[test]
+fn bind_as_value() {
+	let src = oi! {
+		E :: enum { a(int) b(int) }
+		f :: fn(o: ?string) { "v{n}" := o and print(n) }
+		f("v2")
+		print(("{x},{y}" := "1,2"), ("v{_}" := "q"), ("v{n: int}" := "v3" and n + $))
+
+		if "{x: int}" := "q" or 7 do print(x)
+		.a.(m) | .b.(m) := E.b.(4) or return
+		.some.(k) :: ?int.(m) or return
+		print(m, k)
+	};
+	check(src, ["2", r#"some.(("1", "2")) false some.(6)"#, "7", "4 4"]);
+	fail(["pt := (\"{x}\" := \"1\")", "print(x)"], "undefined variable `x`");
+	fail(["\"{x}\" :: \"1\" or return", "x = \"2\""], "immutable `x`");
+}
+
+#[test]
 fn header_bind_scoped_to_body() {
 	let src = indoc! {"
 		Coin :: enum { quarter(int) penny }

@@ -16,6 +16,19 @@ pub(super) fn field_binds<'a>(
 		.collect()
 }
 
+// Rejects a pattern that binds one name twice.
+pub(super) fn unique_names(pat: &Spanned<Expr>) -> Result<(), Diagnostic> {
+	let (names, mut seen) = (crate::ast::bound_spans(pat), HashSet::new());
+	match names.iter().find(|(name, _)| !seen.insert(name)) {
+		Some((name, span)) => fail(
+			format!("`{name}` is bound twice in one pattern"),
+			*span,
+			"already bound",
+		),
+		None => Ok(()),
+	}
+}
+
 // A struct pattern's field bindings.
 pub(super) fn struct_pattern(
 	fdefs: &[FieldDef],

@@ -203,13 +203,13 @@ impl<'a, M: Module> Translator<'a, M> {
 				}
 
 				// pattern bindings
-				Expr::PatBind { pat, value, mutable: Some(_) }
+				Expr::PatBind { pat, value, mutable: mutable @ Some(_) }
 					if let Expr::Tuple(slots) = &pat.0
 						&& let [(_, bind), (_, (Expr::Ident(flag), _))] = &slots[..]
 						&& crate::ast::refutable(bind)
 						&& !matches!(self.type_of(value)?, Typ::Tuple(_)) =>
 				{
-					let (pat, value, mutable) = (Box::new(bind.clone()), value.clone(), Some(true));
+					let (pat, value, mutable) = (Box::new(bind.clone()), value.clone(), *mutable);
 					let guard = (Expr::PatBind { pat, value, mutable }, stmt.1);
 					let kept = control::kept_binds(&guard, None, &crate::ast::bound_names(bind), Some(flag));
 					return self.block_tail(&[kept, stmts[i + 1..].to_vec()].concat(), tail);

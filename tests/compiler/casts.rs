@@ -38,9 +38,9 @@ fn struct_casts() {
 		indoc! {"
 			P :: struct { x: int, y: float }
 			t := (3, 4.5)
-			print(P.(1, 2), P.((1, 2.5)), P.(t))
+			print(P.(1, 2), P.((1, 2.5)), P.(t), P.((y = 2.5, x = 1)).x)
 		"},
-		"P.{x = 1, y = 2.0} P.{x = 1, y = 2.5} P.{x = 3, y = 4.5}",
+		"P.{x = 1, y = 2.0} P.{x = 1, y = 2.5} P.{x = 3, y = 4.5} 1",
 	);
 }
 

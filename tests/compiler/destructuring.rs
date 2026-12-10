@@ -27,6 +27,17 @@ fn fail_tuple_bind() {
 }
 
 #[test]
+fn name_binds_once() {
+	fail("(n, n) := (1, 2)", "`n` is bound twice");
+	fail("if \"{x} {x}\" := \"a a\" do print(x)", "`x` is bound twice");
+	fail("f :: fn(a: int, a: int) { }", "duplicate argument `a`");
+	check(
+		r#"print(("{x} {(x)}" := "a a"), ("{x} {(x)}" := "a b"))"#,
+		r#"some.("a") none"#,
+	);
+}
+
+#[test]
 fn tuple_reassign_struct_in_loop() {
 	let src = indoc! {r#"
 		Box :: struct { words: []string }

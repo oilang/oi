@@ -1592,6 +1592,8 @@ main :: fn() {
 	# as a statement it binds for the rest of the block
 	.quarter.(state) := coin or return
 	.quarter.(state) := coin and print($) or print("not a quarter")
+	# as a value it is the Option of its names
+	state := (.quarter.(s) := coin) # ?atom
 
 	# binding a `?T` or `!T` unwraps it
 	if v := maybe do print(v)

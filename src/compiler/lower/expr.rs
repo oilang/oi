@@ -1114,6 +1114,9 @@ impl<'a, M: Module> Translator<'a, M> {
 			Expr::Pipe { value, step } => self.pipe(value, step, hint, expr.1),
 
 			Expr::OrElse { value, body } => self.or_else(value, body, expr.1, true),
+			Expr::AndThen { value, body } if let Expr::PatBind { pat, .. } = &value.0 => {
+				self.expr(&control::bind_value(value, pat, Some(body))?)
+			}
 			Expr::AndThen { value, body } => self.and_then(value, body, expr.1),
 			Expr::Propagate(value) => self.propagate(value, expr.1, hint),
 
@@ -1262,6 +1265,9 @@ impl<'a, M: Module> Translator<'a, M> {
 				Ok((addr, Typ::Annotated(names, Box::new(typ))))
 			}
 
+			Expr::PatBind { pat, mutable: Some(_), .. } if crate::ast::refutable(pat) => {
+				self.expr(&control::bind_value(expr, pat, None)?)
+			}
 			Expr::Bind { .. }
 			| Expr::Assign { .. }
 			| Expr::PatBind { .. }

@@ -307,18 +307,25 @@ impl<'a, M: Module> Translator<'a, M> {
 			return Ok((self.make_array(data, len, target), target.clone()));
 		}
 		if let (Typ::Struct(_, fs), Typ::Tuple(ts)) = (target, &typ)
-			&& fs.iter().map(|f| &f.typ).eq(ts.iter().map(|(_, t)| t))
+			&& fs.len() == ts.len()
+			&& let Some(slots) = (0..fs.len())
+				.map(|at| tuple_index(ts, &fs[at].name, value.1).ok().or(ts[at].0.is_none().then_some(at)))
+				.collect::<Option<Vec<_>>>()
+			&& slots.iter().zip(fs).all(|(&at, f)| f.typ == ts[at].1)
 		{
 			let from = self.types.layout(&typ).unwrap_or_default();
 			let to = self.types.layout(target).unwrap_or_default();
 			let ptr = self.stack_slot(to.size);
-			for (src, dst) in from.fields.iter().zip(&to.fields) {
+
+			for (src, dst) in slots.iter().map(|&at| &from.fields[at]).zip(&to.fields) {
 				let fv = self.ld_typ(val, src.off, &src.typ);
 				let fv = self.copy_in(fv, &src.typ);
 				self.st_field(ptr, dst, fv);
 			}
+
 			return Ok((ptr, target.clone()));
 		}
+
 		if let Typ::TupleStruct(_, [(_, ft)]) = target {
 			let (val, got) = self.coerce(val, &typ, ft, value.1)?;
 			if got == *ft {

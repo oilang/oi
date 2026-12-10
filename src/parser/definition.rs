@@ -349,7 +349,11 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 	let modded = (p.access.clone().then(name.clone()))
 		.map_with(|(a, e), ex| (Expr::ArgMod(a, Box::new(e)), ex.span()))
 		.or(name);
-	let slot = p.pat.clone().or(modded).map(Box::new);
+	let refutable_slot = select! { Token::String(_) | Token::LParen => () }
+		.rewind()
+		.ignore_then(header_expr.clone())
+		.filter(ast::refutable);
+	let slot = p.pat.clone().or(modded).or(refutable_slot).map(Box::new);
 	let loop_names = (slot.clone())
 		.then(just(Token::Comma).ignore_then(slot).or_not())
 		.map(|(pat, key)| {

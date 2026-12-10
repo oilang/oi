@@ -469,7 +469,7 @@ where
 			.collect::<Vec<_>>()
 			.then(just(Token::Comma).or_not()),
 	)
-	.map(|(groups, trailing)| {
+	.validate(|(groups, trailing), _, emitter| {
 		let params: Vec<Param> = groups
 			.into_iter()
 			.flat_map(|mut group| {
@@ -477,6 +477,13 @@ where
 				group
 			})
 			.collect();
+
+		for (at, slot) in params.iter().enumerate().filter(|(_, slot)| !["_", ""].contains(&&*slot.name)) {
+			if params[..at].iter().any(|prev| prev.name == slot.name) {
+				emitter.emit(I::fault(slot.span, format!("duplicate argument `{}`", slot.name)));
+			}
+		}
+
 		let tuple = params.len() != 1 || trailing.is_some();
 		(params, tuple)
 	})

@@ -30,6 +30,7 @@ pub(crate) struct Catch {
 fn infallible(cond: &Expr) -> bool {
 	match cond {
 		Expr::Bind { .. } => true,
+		Expr::PatBind { pat, .. } if crate::ast::refutable(pat) => false,
 		Expr::PatBind { pat, .. } => matches!(pat.0, Expr::Tuple(_) | Expr::Array(_) | Expr::StructLit { .. }),
 		Expr::Binary(BinOp::And, lhs, rhs) => infallible(&lhs.0) && infallible(&rhs.0),
 		Expr::Block(stmts) => !stmts.is_empty() && stmts.iter().all(|stmt| infallible(&stmt.0)),
@@ -92,7 +93,11 @@ pub(super) fn kept_binds(
 	names: &[String],
 	flag: Option<&String>,
 ) -> Vec<Spanned<Expr>> {
-	let span = guard.1;
+	let (span, mutable) = (guard.1, !matches!(guard.0, Expr::PatBind { mutable: Some(false), .. }));
+	let bind = |name: &str, value| {
+		let (name, typ, value) = (name.into(), None, Some(Box::new(value)));
+		(Expr::Bind { mutable, name, typ, value }, span)
+	};
 	let hit = flag.map(|_| (Expr::Bool(true), span));
 	let caps: Vec<_> = names.iter().map(|name| place(name, None, span)).chain(hit).collect();
 	if let ([name], [cap]) = (names, &caps[..]) {
@@ -117,23 +122,57 @@ pub(super) fn bind_and(stmt: &Spanned<Expr>) -> Result<Option<Spanned<Expr>>, Di
 	if let Expr::AndThen { value, body } = &and.0
 		&& let Expr::PatBind { pat, .. } = &value.0
 	{
-		let names = crate::ast::bound_names(pat);
-		let slot = |name: &String| (Some(name.clone()), place(name, None, pat.1));
-		let dollar = match &names[..] {
-			[name] => Expr::Ident(name.clone()),
-			_ => Expr::Tuple(names.iter().map(slot).collect()),
-		};
-
-		let mut then = body.clone();
-		for (stmt, at) in &mut then {
-			if crate::ast::rebind_dollar(stmt, &dollar) && names.is_empty() {
-				return fail("`$` has nothing to name", *at, "the bind names nothing");
-			}
-		}
+		let then = bind_then(pat, body)?;
 		return Ok(Some((clause_if((**value).clone(), &then, els), stmt.1)));
 	}
 
 	Ok(None)
+}
+
+// Rebinds `$` in a pattern bind's bodies to its names.
+fn bind_then(pat: &Spanned<Expr>, body: &[Spanned<Expr>]) -> Result<Vec<Spanned<Expr>>, Diagnostic> {
+	let names = crate::ast::bound_names(pat);
+	let dollar = names_pack(&names, pat.1);
+	let mut then = body.to_vec();
+	for (stmt, at) in &mut then {
+		if crate::ast::rebind_dollar(stmt, &dollar) && names.is_empty() {
+			return fail("`$` has nothing to name", *at, "the bind names nothing");
+		}
+	}
+	Ok(then)
+}
+
+// Packs a pattern's names into one value.
+fn names_pack(names: &[String], span: Span) -> Expr {
+	let slot = |name: &String| (Some(name.clone()), place(name, None, span));
+	match names {
+		[name] => Expr::Ident(name.clone()),
+		_ => Expr::Tuple(names.iter().map(slot).collect()),
+	}
+}
+
+// Lowers a pattern bind as a value, the Option of its names or a `bool` when it names none.
+pub(super) fn bind_value(
+	bind: &Spanned<Expr>,
+	pat: &Spanned<Expr>,
+	body: Option<&[Spanned<Expr>]>,
+) -> Result<Spanned<Expr>, Diagnostic> {
+	let (names, span) = (crate::ast::bound_names(pat), bind.1);
+	// an `and` body reads the names in place, so its hit carries none
+	let payload = body.map_or_else(|| names_pack(&names, span), |_| Expr::Tuple(vec![]));
+	let recv = Box::new((Expr::Ident(role::OPTION.path().into()), span));
+	let (method, type_args, args) = ("some".into(), vec![], vec![(payload, span)]);
+	let mut hit = match names.is_empty() {
+		true => Expr::Bool(true),
+		false => Expr::MethodCall { recv, method, type_args, args },
+	};
+
+	if let Some(body) = body {
+		let (value, body) = (Box::new((hit, span)), bind_then(pat, body)?);
+		hit = Expr::AndThen { value, body };
+	}
+
+	Ok((clause_if(bind.clone(), &[(hit, span)], None), span))
 }
 
 // Labels the inner levels of a `;` nest.
@@ -230,6 +269,13 @@ impl<'a, M: Module> Translator<'a, M> {
 
 	// Chains a header block's binds and tests as clauses, and its other statements just run.
 	fn clauses(&mut self, h: &Spanned<Expr>) -> Result<Spanned<Expr>, Diagnostic> {
+		if let Expr::OrElse { value, body } = &h.0
+			&& let Expr::PatBind { pat, .. } = &value.0
+		{
+			let kept = kept_binds(value, Some(body), &crate::ast::bound_names(pat), None);
+			return self.clauses(&(Expr::Block(kept), h.1));
+		}
+
 		let mut pat = h.clone();
 		if let Expr::PatBind { value, .. } = &mut pat.0
 			&& infallible(&h.0)
@@ -310,10 +356,10 @@ impl<'a, M: Module> Translator<'a, M> {
 			return Ok(flow);
 		}
 
-		if let Expr::PatBind { pat, value, .. } = &cond.0 {
+		if let Expr::PatBind { pat, value, mutable } = &cond.0 {
 			let arm = MatchArm {
-				mutable: true,
-				patterns: vec![(**pat).clone()],
+				mutable: *mutable != Some(false),
+				patterns: crate::ast::alts((**pat).clone()),
 				body: then.to_vec(),
 				..Default::default()
 			};
@@ -694,9 +740,12 @@ impl<'a, M: Module> Translator<'a, M> {
 			for (j, pat) in arm.patterns.iter().enumerate() {
 				let last = j + 1 == arm.patterns.len();
 				let next = if last { miss } else { self.b.create_block() };
+				unique_names(pat)?;
+
 				let (hit, found) = self.pat_test(pat, (sv, &st), alone, next)?;
 				binds = found;
 				self.b.ins().brif(hit, arm_body, &[], next, &[]);
+
 				if !last {
 					self.b.seal_block(next);
 					self.b.switch_to_block(next);
@@ -969,17 +1018,30 @@ impl<'a, M: Module> Translator<'a, M> {
 		if let Some((base, binds)) = found {
 			let (hidden, named): (Vec<_>, _) = binds.into_iter().partition(|(name, ..)| name.starts_with("$sub"));
 			out.push((base.clone(), named));
+			self.vars.mark();
+
 			for ((_, field_typ, off), sub) in hidden.iter().zip(subs) {
 				let holds = self.b.create_block();
 				self.b.ins().brif(hit, holds, &[], miss, &[]);
 				self.b.seal_block(holds);
 				self.b.switch_to_block(holds);
+
+				// a pin compares against the names bound to its left
+				for ((seen_base, seen_typ), list) in out.iter().filter(|_| crate::ast::bound_names(sub).is_empty()) {
+					for (name, typ, off) in list {
+						let seen = self.load_bind(*seen_base, seen_typ, typ, *off, sub.1);
+						self.hidden_local(name.clone(), seen, typ.clone());
+					}
+				}
 				let field = self.load_bind(base.0, &base.1, field_typ, *off, sub.1);
 				let (sub_hit, sub_binds) = self.pat_test(sub, (field, field_typ), alone, miss)?;
 				hit = sub_hit;
 				out.extend(sub_binds);
 			}
+
+			self.vars.undo();
 		}
+
 		Ok((hit, if alone { out } else { vec![] }))
 	}
 
@@ -1602,15 +1664,6 @@ impl<'a, M: Module> Translator<'a, M> {
 					}
 					s.block(body)
 				}
-				(Some((Expr::PatBind { pat, value, .. }, sp)), _) => {
-					let arm = MatchArm {
-						mutable: true,
-						patterns: vec![(**pat).clone()],
-						body: body.to_vec(),
-						..Default::default()
-					};
-					s.match_expr(value, &[arm], None, Some(&end(*sp)), None, *sp)
-				}
 				(Some(c), _) if zipped || chained(&c.0) => {
 					s.conditional(&(clause_if(c.clone(), body, Some(&end(c.1))), c.1), None)
 				}
@@ -2184,6 +2237,8 @@ impl<'a, M: Module> Translator<'a, M> {
 		typ: &Typ,
 		mutable: Option<bool>,
 	) -> Result<(), Diagnostic> {
+		unique_names(pat)?;
+
 		// two names on a propagator split the payload from its ok flag or error
 		if let Expr::Tuple([(_, value_pat), (_, flag_pat)]) = &pat.0
 			&& let Some((inner, err)) = self.fallible_split(typ).filter(|_| self.trailing(typ).is_none())

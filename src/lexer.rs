@@ -675,7 +675,7 @@ pub fn splice_raw(
 	Ok(out)
 }
 
-// Whether the given line binds with a `:=` outside brackets.
+// Whether the given line binds with a `:=` or `::` outside brackets.
 fn line_binds(toks: &[(Token, SimpleSpan)], src: &str, base: usize) -> bool {
 	let rest = &src[toks[0].1.start - base..];
 	let eol = toks[0].1.start + rest.find(['\n', ';']).unwrap_or(rest.len());
@@ -683,7 +683,7 @@ fn line_binds(toks: &[(Token, SimpleSpan)], src: &str, base: usize) -> bool {
 	toks.iter().take_while(|(_, span)| span.start < eol).any(|(tok, _)| {
 		depth += i32::from(matches!(tok, Token::LParen | Token::LBracket | Token::LBrace));
 		depth -= i32::from(matches!(tok, Token::RParen | Token::RBracket | Token::RBrace));
-		depth == 0 && *tok == Token::Bind
+		depth == 0 && matches!(tok, Token::Bind | Token::DoubleColon)
 	})
 }
 
