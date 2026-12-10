@@ -695,6 +695,7 @@ pub struct Compiler<M: Module = JITModule> {
 	aot: bool,
 	pub(crate) emit_clif: bool,
 	pub(crate) include_tests: bool,
+	pub(crate) check: bool,
 	pub(crate) stage0: bool,
 	link_libs: Vec<String>,
 	exports: HashMap<String, String>,
@@ -925,6 +926,7 @@ impl<M: Module> Compiler<M> {
 			aot: false,
 			emit_clif: false,
 			include_tests: false,
+			check: false,
 			stage0: false,
 			link_libs: Vec::new(),
 			exports: HashMap::new(),
@@ -1921,10 +1923,12 @@ impl<M: Module> Compiler<M> {
 			.map(|(i, item)| (funcs[&item.key].id, i))
 			.filter(|(id, _)| !self.defined.contains(id))
 			.collect();
+		let checked = |item: &&FnItem| self.check && !self.world.core_origin.contains(&item.scope.module);
 		self.out.wanted.extend(
 			(self.exports.keys())
 				.filter(|_| !self.stage0)
 				.chain(self.out.roots.iter())
+				.chain(others.iter().filter(checked).map(|item| &item.key))
 				.filter_map(|key| funcs.get(key).map(|sig| sig.id)),
 		);
 

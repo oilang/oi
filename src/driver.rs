@@ -59,6 +59,7 @@ pub fn run_source(entry: Entry, root: &Path, args: &[String], opts: DebugOpts) -
 	let mut compiler = Compiler::default();
 	compiler.emit_clif = opts.emit == Some(Emit::Clif);
 	compiler.include_tests = opts.test;
+	compiler.check = opts.check;
 
 	if opts.emit == Some(Emit::Tokens) {
 		for (name, src) in &entry {

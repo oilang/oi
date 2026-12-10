@@ -85,7 +85,8 @@ fn check_type_checks_without_running() {
 	assert_eq!(dir.ok(&["run", "--check"]), "");
 	assert_eq!(dir.ok(&["check"]), "");
 
-	let dir = Project::new().file("main.oi", "x + 1");
+	// nothing calls `f`
+	let dir = Project::new().file("main.oi", "f :: fn() { x + 1 }");
 	let out = dir.oi(&["run", "--check"]);
 	assert!(!out.status.success());
 
