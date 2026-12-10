@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::fmt::Display;
 use std::io::IsTerminal;
 use std::ops::Range;
@@ -81,6 +82,20 @@ impl SourceMap {
 		if ERROR_FORMAT.get() == Some(&ErrorFormat::Json) {
 			let names: Vec<_> = self.files.iter().map(|file| &file.name).collect();
 			eprintln!("{}", json!({ "files": names }));
+		}
+	}
+
+	// Print the local reads by file as a JSON line, under `--error-format json`.
+	pub fn report_locals(&self, locals: &HashMap<Range<usize>, String>) {
+		let mut files = HashMap::<_, Vec<_>>::new();
+		for (span, typ) in locals {
+			let (file, local) = self.locate(span);
+			let read = json!({ "at": local.start, "name": &file.src[local], "typ": typ });
+			files.entry(&file.name).or_default().push(read);
+		}
+
+		if ERROR_FORMAT.get() == Some(&ErrorFormat::Json) {
+			eprintln!("{}", json!({ "locals": files }));
 		}
 	}
 

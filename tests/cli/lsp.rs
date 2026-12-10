@@ -10,11 +10,11 @@ fn session(msgs: &[&str]) -> String {
 
 /// Starts a session and shuts down only once stdout mentions `until`.
 fn session_until(msgs: &[&str], until: &str) -> String {
-	session_with(msgs, until, &[])
+	session_with(&[(msgs, until)], &[])
 }
 
 /// Starts a session with extra environment variables.
-fn session_with(msgs: &[&str], until: &str, env: &[(&str, &str)]) -> String {
+fn session_with(steps: &[(&[&str], &str)], env: &[(&str, &str)]) -> String {
 	let frame = |msgs: &[&str]| -> String {
 		let frame = |msg: &&str| format!("Content-Length: {}\r\n\r\n{msg}", msg.len());
 		msgs.iter().map(frame).collect()
@@ -36,12 +36,15 @@ fn session_with(msgs: &[&str], until: &str, env: &[(&str, &str)]) -> String {
 		.unwrap();
 	let mut stdin = lsp.stdin.take().unwrap();
 	let mut stdout = BufReader::new(lsp.stdout.take().unwrap());
-	stdin.write_all(frame(&[&init, msgs].concat()).as_bytes()).unwrap();
+	stdin.write_all(frame(&init).as_bytes()).unwrap();
 
 	let mut seen = vec![];
-	while !String::from_utf8_lossy(&seen).contains(until) {
-		let read = stdout.read_until(b'}', &mut seen).unwrap();
-		assert_ne!(read, 0, "{}", String::from_utf8_lossy(&seen));
+	for (msgs, until) in steps {
+		stdin.write_all(frame(msgs).as_bytes()).unwrap();
+		while !String::from_utf8_lossy(&seen).contains(until) {
+			let read = stdout.read_until(b'}', &mut seen).unwrap();
+			assert_ne!(read, 0, "{}", String::from_utf8_lossy(&seen));
+		}
 	}
 
 	stdin.write_all(frame(&exit).as_bytes()).unwrap();
@@ -101,6 +104,23 @@ fn hover_under_cursor() {
 }
 
 #[test]
+fn hover_shows_local_types() {
+	let open = r#"{
+		"jsonrpc":"2.0",
+		"method":"textDocument/didOpen",
+		"params":{"textDocument":{"uri":"file:///a.oi","text":"main :: fn() {\n\tn := [2]\n\tprint(n)\n\tx: int = \"s\"\n}"}}
+	}"#;
+	let hover = r#"{
+		"jsonrpc":"2.0",
+		"id":2,
+		"method":"textDocument/hover",
+		"params":{"textDocument":{"uri":"file:///a.oi"},"position":{"line":2,"character":7}}
+	}"#;
+	let stdout = session_with(&[(&[open], "publishDiagnostics"), (&[hover], r#""id":2"#)], &[]);
+	assert!(stdout.contains(r#""value":"```oi\nn: []int\n```""#), "{stdout}");
+}
+
+#[test]
 fn semantic_tokens_come_from_the_lexer() {
 	let stdout = session(&[
 		r#"{
@@ -144,6 +164,6 @@ fn diagnostics_publish_a_timeout() {
 		"method":"textDocument/didOpen",
 		"params":{"textDocument":{"uri":"file:///a.oi","text":"x :: comp { n := 0; loop { if n < 0 { break } }; n }"}}
 	}"#;
-	let stdout = session_with(&[open], "publishDiagnostics", &[("OI_CHECK_TIMEOUT", "0")]);
+	let stdout = session_with(&[(&[open], "publishDiagnostics")], &[("OI_CHECK_TIMEOUT", "0")]);
 	assert!(stdout.contains(r#""message":"check timed out""#), "{stdout}");
 }

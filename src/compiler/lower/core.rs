@@ -294,6 +294,15 @@ impl<'a, M: Module> Translator<'a, M> {
 				}
 			}
 		})?;
+
+		// record reads of the name as written
+		if let Some(locals) = &self.world.locals
+			&& span.len() == name.len()
+			&& self.world.map.before(span.end).ends_with(name)
+		{
+			locals.borrow_mut().entry(span.clone()).or_insert_with(|| local.typ.to_string());
+		}
+
 		if local.stat {
 			self.require_pure(name, span)?;
 		}

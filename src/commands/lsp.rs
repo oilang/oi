@@ -19,6 +19,14 @@ use serde_json::{Value, json};
 use super::repl::{definition, lookup};
 use super::run::root;
 
+/// A local variable read reported by a check.
+#[derive(serde::Deserialize)]
+struct Read {
+	at: usize,
+	name: String,
+	typ: String,
+}
+
 const LEGEND: [&str; 9] = [
 	"comment",
 	"keyword",
@@ -47,8 +55,9 @@ fn run() -> Result<(), Box<dyn Error + Sync + Send>> {
 	}))?;
 
 	let docs = Arc::new(Mutex::new(HashMap::<PathBuf, String>::new()));
+	let locals = Arc::new(Mutex::new(HashMap::<PathBuf, Vec<Read>>::new()));
 	let (checks, requests) = mpsc::channel::<PathBuf>();
-	let (sender, unsaved) = (conn.sender.clone(), docs.clone());
+	let (sender, unsaved, checked) = (conn.sender.clone(), docs.clone(), locals.clone());
 	let checker = std::thread::spawn(move || {
 		let (mut queue, mut published) = (vec![], HashMap::new());
 		while let Some(entry) = queue.pop().or_else(|| requests.recv().ok()) {
@@ -75,7 +84,14 @@ fn run() -> Result<(), Box<dyn Error + Sync + Send>> {
 				continue;
 			};
 
-			for msg in check(&entry, &(stderr + &more), &mut published) {
+			let stderr = stderr + &more;
+			let locals = |line| serde_json::from_str::<Value>(line).ok()?["locals"].as_object().cloned();
+			for (file, reads) in stderr.lines().filter_map(locals).flatten() {
+				let path = entry.with_file_name(file).components().collect();
+				let reads = serde_json::from_value(reads).unwrap_or_default();
+				checked.lock().unwrap().insert(path, reads);
+			}
+			for msg in check(&entry, &stderr, &mut published) {
 				sender.send(msg).ok();
 			}
 		}
@@ -90,12 +106,20 @@ fn run() -> Result<(), Box<dyn Error + Sync + Send>> {
 				}
 
 				let file = req.params["textDocument"]["uri"].as_str().and_then(file_path);
-				let src = file.and_then(|file| docs.get(&file)).map_or("", String::as_str);
+				let src = file.as_ref().and_then(|file| docs.get(file)).map_or("", String::as_str);
 				let resp = match req.method.as_str() {
 					"textDocument/semanticTokens/full" => Response::new_ok(req.id, json!({ "data": highlight(src) })),
 					"textDocument/documentSymbol" => Response::new_ok(req.id, symbols(src)),
 					"textDocument/hover" => {
-						let found = program_at(&docs, &req.params).and_then(|(program, name)| lookup(&program, &name));
+						let (index, at) = (locals.lock().unwrap(), cursor(src, &req.params));
+						let mut reads = file.and_then(|file| index.get(&file)).into_iter().flatten();
+						let read = reads.find(|read| {
+							let end = read.at + read.name.len();
+							(read.at..=end).contains(&at) && src.get(read.at..end) == Some(&read.name)
+						});
+
+						let def = || program_at(&docs, &req.params).and_then(|(program, name)| lookup(&program, &name));
+						let found = read.map(|read| format!("{}: {}", read.name, read.typ)).or_else(def);
 						let hover = |text| json!({ "contents": { "kind": "markdown", "value": format!("```oi\n{text}\n```") } });
 						Response::new_ok(req.id, found.map(hover))
 					}
@@ -339,6 +363,14 @@ fn program_at(docs: &HashMap<PathBuf, String>, params: &Value) -> Option<(Progra
 	let text = docs.get(&main).cloned().or_else(|| std::fs::read_to_string(&main).ok())?;
 	let program = load(vec![(main.display().to_string(), text)], root(&main), false).ok()?;
 	Some((program, src[toks[start].1.start..toks[end].1.end].into()))
+}
+
+/// Find the byte offset of the request's cursor in `src`.
+fn cursor(src: &str, params: &Value) -> usize {
+	let [row, column] = ["line", "character"].map(|key| params["position"][key].as_u64().unwrap_or_default() as usize);
+	let line = src.split_inclusive('\n').take(row).map(str::len).sum::<usize>();
+	let before: String = char::decode_utf16(src[line..].encode_utf16().take(column)).flatten().collect();
+	line + before.len()
 }
 
 /// Find the program a given file belongs to.

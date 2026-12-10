@@ -2,6 +2,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::env::consts::{DLL_PREFIX, DLL_SUFFIX};
 use std::ffi::CString;
+use std::ops::Range;
 use std::path::{MAIN_SEPARATOR, Path};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -650,6 +651,7 @@ struct World {
 	reexports: HashMap<String, String>,
 	statics: HashMap<String, (String, Typ)>,
 	extensions: HashMap<String, Vec<(String, bool, Span)>>,
+	locals: Option<RefCell<HashMap<Range<usize>, String>>>,
 }
 
 #[derive(Default)]
@@ -1108,6 +1110,7 @@ impl<M: Module> Compiler<M> {
 		self.world.core_origin = program.core_origin.clone();
 		self.world.reexports = program.reexports.clone();
 		self.world.map = program.map.clone();
+		self.world.locals = self.check.then(Default::default);
 		let scopes: HashMap<&str, &Scope> = program.modules.iter().map(|m| (m.name.as_str(), &m.scope)).collect();
 		let defs: HashMap<&str, &Scope> = program.items().filter_map(|(s, i)| Some((i.0.def_name()?, s))).collect();
 		let scope_of = |key: &str| {
@@ -2710,7 +2713,12 @@ impl Compiler {
 			repl.retain(|(_, cell, _)| unsafe { *(*cell as *const i64) } != *cell);
 		}
 		let kept = (self.out.repl.clone(), self.out.anys.clone());
-		let id = (self.build(program)).inspect_err(|_| {
+		let built = self.build(program);
+		if let Some(locals) = &self.world.locals {
+			self.world.map.report_locals(&locals.borrow());
+		}
+
+		let id = built.inspect_err(|_| {
 			// a failed build half defines the JIT, so a repl moves to a fresh one
 			if kept.0.is_some() {
 				let old = std::mem::take(self);
