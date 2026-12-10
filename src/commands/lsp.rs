@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::error::Error;
 use std::io::Write as _;
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
@@ -11,9 +12,10 @@ use chumsky::span::SimpleSpan;
 use logos::Logos;
 use lsp_server::{Connection, ErrorCode, Message, Notification, Response};
 use oi::Reported;
+use oi::ast::{Access, Expr, Param, Spanned, TypeExpr, bound_names};
 use oi::driver::fail;
 use oi::lexer::{Token, lex_at};
-use oi::loader::{Program, load, scan};
+use oi::loader::{Program, Scope, load, parse_file, scan};
 use serde_json::{Value, json};
 
 use super::repl::definition;
@@ -27,7 +29,7 @@ struct Hover {
 	text: String,
 }
 
-const LEGEND: [&str; 9] = [
+const LEGEND: [&str; 18] = [
 	"comment",
 	"keyword",
 	"string",
@@ -37,7 +39,26 @@ const LEGEND: [&str; 9] = [
 	"decorator",
 	"parameter",
 	"macro",
+	"function",
+	"variable",
+	"property",
+	"method",
+	"type",
+	"struct",
+	"enum",
+	"interface",
+	"namespace",
 ];
+
+const MODIFIERS: [&str; 4] = ["declaration", "readonly", "mutable", "comptime"];
+const DECLARATION: u32 = 1;
+const READONLY: u32 = 2;
+const MUTABLE: u32 = 4;
+const COMPTIME: u32 = 8;
+
+/// A legend type name and its modifier bits.
+type Style = (&'static str, u32);
+type Table = HashMap<String, Style>;
 
 /// Serve the language server over stdio.
 pub fn serve() -> Result<(), Reported> {
@@ -48,7 +69,7 @@ fn run() -> Result<(), Box<dyn Error + Sync + Send>> {
 	let (conn, io) = Connection::stdio();
 	conn.initialize(json!({
 		"textDocumentSync": { "openClose": true, "change": 1, "save": true },
-		"semanticTokensProvider": { "legend": { "tokenTypes": LEGEND, "tokenModifiers": [] }, "full": true },
+		"semanticTokensProvider": { "legend": { "tokenTypes": LEGEND, "tokenModifiers": MODIFIERS }, "full": true },
 		"documentSymbolProvider": true,
 		"hoverProvider": true,
 		"definitionProvider": true,
@@ -108,7 +129,11 @@ fn run() -> Result<(), Box<dyn Error + Sync + Send>> {
 				let file = req.params["textDocument"]["uri"].as_str().and_then(file_path);
 				let src = file.as_ref().and_then(|file| docs.get(file)).map_or("", String::as_str);
 				let resp = match req.method.as_str() {
-					"textDocument/semanticTokens/full" => Response::new_ok(req.id, json!({ "data": highlight(src) })),
+					"textDocument/semanticTokens/full" => {
+						let program = file.as_ref().and_then(|file| load_around(&docs, file));
+						let path = file.as_deref().and_then(Path::to_str).unwrap_or_default();
+						Response::new_ok(req.id, json!({ "data": highlight(src, program.as_ref(), path) }))
+					}
 					"textDocument/documentSymbol" => Response::new_ok(req.id, symbols(src)),
 					"textDocument/hover" => {
 						let (index, at) = (hovers.lock().unwrap(), cursor(src, &req.params));
@@ -181,8 +206,8 @@ fn run() -> Result<(), Box<dyn Error + Sync + Send>> {
 	Ok(())
 }
 
-/// Classify a token as an index into `LEGEND`.
-fn kind(tok: Token, text: &str, prev: Option<Token>) -> Option<usize> {
+/// Classify a token as a name in `LEGEND`.
+fn kind(tok: Token, text: &str, prev: Option<Token>) -> Option<&'static str> {
 	use Token::*;
 	let name = match tok {
 		Ident(_) if prev == Some(At) => "decorator",
@@ -198,13 +223,14 @@ fn kind(tok: Token, text: &str, prev: Option<Token>) -> Option<usize> {
 		_ if text.starts_with(char::is_alphabetic) => "keyword",
 		_ => "operator",
 	};
-	LEGEND.iter().position(|legend| *legend == name)
+	Some(name)
 }
 
 /// Lex `src` into semantic tokens, one per line a lexeme spans.
-fn highlight(src: &str) -> Vec<u32> {
+fn highlight(src: &str, program: Option<&Program>, path: &str) -> Vec<u32> {
 	let utf16 = |text: &str| text.encode_utf16().count() as u32;
 	let (mut data, mut last, mut prev) = (vec![], 0, None);
+	let names = Names::new(src, program, path);
 
 	let (mut toks, mut comments) = (vec![], comment_code(src).into_iter().peekable());
 	for (tok, span) in Token::lexer(src).spanned() {
@@ -232,11 +258,16 @@ fn highlight(src: &str) -> Vec<u32> {
 		toks.push((tok, from..span.end));
 	}
 
-	for (tok, span) in toks {
-		if let Some(ty) = tok.and_then(|tok| kind(tok, &src[span.clone()], prev)) {
+	for (at, (tok, span)) in toks.iter().enumerate() {
+		let plain = tok.and_then(|tok| kind(tok, &src[span.clone()], prev)).map(|name| (name, 0));
+		if let Some((name, mods)) = plain.or_else(|| names.style(src, &toks, at))
+			&& let Some(ty) = LEGEND.iter().position(|legend| *legend == name)
+		{
+			let comptime = names.comps.iter().any(|comp| comp.contains(&span.start));
+			let mods = mods | if comptime { COMPTIME } else { 0 };
 			let mut start = span.start;
 
-			for line in src[span].split('\n') {
+			for line in src[span.clone()].split('\n') {
 				if !line.trim().is_empty() {
 					let gap = &src[last..start];
 					let column = gap.rsplit('\n').next().unwrap_or_default();
@@ -246,7 +277,7 @@ fn highlight(src: &str) -> Vec<u32> {
 						utf16(column),
 						utf16(line),
 						ty as u32,
-						0,
+						mods,
 					]);
 
 					last = start;
@@ -256,10 +287,135 @@ fn highlight(src: &str) -> Vec<u32> {
 			}
 		}
 
-		prev = tok;
+		prev = *tok;
 	}
 
 	data
+}
+
+/// Styles of a buffer's names, from its parse and the program around it.
+struct Names<'a> {
+	tables: Vec<(Range<usize>, Table)>,
+	comps: Vec<Range<usize>>,
+	members: Table,
+	scope: Option<&'a Scope>,
+}
+
+/// Name the definition `def` binds, with its style.
+fn defined(def: &Expr) -> Option<(String, Style)> {
+	let (name, style) = match def {
+		Expr::Bind { name, mutable, .. } => (name, ("variable", if *mutable { MUTABLE } else { READONLY })),
+		Expr::Fn(func) => (&func.name, ("function", 0)),
+		Expr::StructDef(def) => (&def.name, ("struct", 0)),
+		Expr::EnumDef(def) => (&def.name, ("enum", 0)),
+		Expr::TraitDef(def) => (&def.name, ("interface", 0)),
+		Expr::TypeAlias { name, .. } => (name, ("type", 0)),
+		_ => return None,
+	};
+	Some((name.clone(), style))
+}
+
+/// Record the names an expr introduces into `table`, and the span it runs at comptime into `comps`.
+fn introduce(expr: &mut Expr, table: &mut Table, comps: &mut Vec<Range<usize>>) {
+	for ty in expr.types() {
+		ty.walk_mut(&mut |ty| {
+			if let TypeExpr::Name(name) | TypeExpr::Generic(name, _) = ty {
+				table.entry(name.clone()).or_insert(("type", 0));
+			}
+		});
+	}
+	table.extend(defined(expr));
+
+	let style = |kind, mutable| (kind, if mutable { MUTABLE } else { 0 });
+	let param = |param: &Param| {
+		let mutable = param.mutable || param.access == Access::Mut;
+		(param.name.clone(), style("parameter", mutable))
+	};
+
+	let bound = |pat: &Spanned<Expr>, mutable| {
+		let mut names = HashSet::from_iter(bound_names(pat));
+		// slotless
+		if let Expr::Quote(_) | Expr::ArgMod(..) = pat.0 {
+			pat.0.idents(&mut names);
+		}
+		names.into_iter().map(move |name| (name, style("variable", mutable)))
+	};
+
+	match expr {
+		Expr::Fn(func) | Expr::MacroDef(func) => {
+			table.extend(func.type_params.iter().map(|ty| (ty.name.clone(), ("type", 0))));
+			table.extend(func.params.iter().map(param));
+		}
+		Expr::AnonFn { params, .. } => table.extend(params.iter().map(param)),
+		Expr::StructDef(def) => table.extend(def.fields.iter().map(|field| (field.name.clone(), ("property", 0)))),
+		Expr::PatBind { pat, mutable: Some(mutable), .. } => table.extend(bound(pat, *mutable)),
+		Expr::Gen { pat, .. } => table.extend(bound(pat, false)),
+		Expr::Match { arms, .. } => {
+			let pats = arms.iter().flat_map(|arm| arm.patterns.iter().map(|pat| (pat, arm.mutable)));
+			table.extend(pats.flat_map(|(pat, mutable)| bound(pat, mutable)));
+		}
+		// control forms only run headers at comptime
+		Expr::Comp(inner) => comps.push(match &inner.0 {
+			Expr::If { then: body, .. } | Expr::Loop { body, .. } if let Some(first) = body.first() => {
+				inner.1.start..first.1.start
+			}
+			_ => inner.1.into_range(),
+		}),
+		_ => {}
+	}
+}
+
+impl<'a> Names<'a> {
+	/// Parse `src` and read its names, only the program's on a parse error.
+	fn new(src: &str, program: Option<&'a Program>, path: &str) -> Self {
+		let mut parsed = parse_file("", src, 0, &HashSet::new()).unwrap_or_default();
+		let top = |item| defined(&Expr::peel_meta(item).2.0);
+		let members = program.into_iter().flat_map(Program::items);
+		let members = members.filter_map(|(_, item)| top(item)).collect();
+		let own: Table = parsed.iter().filter_map(top).collect();
+
+		let (mut tables, mut comps) = (vec![], vec![]);
+		for (expr, span) in &mut parsed {
+			let mut table = HashMap::new();
+			expr.walk(&mut |expr| introduce(expr, &mut table, &mut comps));
+			table.retain(|name, (kind, _)| *kind != "type" || !own.contains_key(name));
+			tables.push((span.into_range(), table));
+		}
+		tables.push((0..src.len(), own));
+
+		let scope = program.and_then(|program| file_scope(program, path));
+		Names { tables, comps, members, scope }
+	}
+
+	/// Style the identifier at `toks[at]` from its context.
+	fn style(&self, src: &str, toks: &[(Option<Token>, Range<usize>)], at: usize) -> Option<Style> {
+		let (Some(Token::Ident(_)), span) = &toks[at] else {
+			return None;
+		};
+
+		let mut start = at;
+		while let [.., (Some(Token::Ident(_)), _), (Some(Token::Dot), _)] = &toks[..start] {
+			start -= 2;
+		}
+
+		let path = &src[toks[start].1.start..span.end];
+		let next = toks.get(at + 1).and_then(|(tok, _)| *tok);
+		let call = next == Some(Token::LParen);
+		let global = || {
+			let module = self.scope?.visible.contains_key(path).then_some(("namespace", 0));
+			module.or_else(|| self.members.get(&self.scope?.qualify_name(path)).copied())
+		};
+		if let [.., (Some(Token::Dot), _)] = &toks[..at] {
+			let member = (if call { "method" } else { "property" }, 0);
+			return Some((start < at).then(global).flatten().unwrap_or(member));
+		}
+
+		let mut tables = self.tables.iter().filter(|(range, _)| range.contains(&span.start));
+		let local = tables.find_map(|(_, table)| table.get(path).copied());
+		let (kind, mods) = local.or_else(global).or(call.then_some(("function", 0)))?;
+		let declared = matches!(next, Some(Token::Colon | Token::DoubleColon | Token::Bind | Token::In));
+		Some((kind, mods | if declared { DECLARATION } else { 0 }))
+	}
 }
 
 /// Lex the code in comments, backticked spans and lines inside ``` fences.
@@ -358,24 +514,30 @@ fn def_at(docs: &HashMap<PathBuf, String>, params: &Value) -> Option<(Program, S
 		start -= 2;
 	}
 
+	let program = load_around(docs, &file)?;
+	let (path, word) = (file.to_str()?, &src[toks[start].1.start..toks[end].1.end]);
+
+	// module items are named under their module
+	let own = file_scope(&program, path).and_then(|scope| definition(&program, &format!("{}.{word}", scope.module)));
+	let span = own.or_else(|| definition(&program, word))?;
+	Some((program, span))
+}
+
+/// Load the program around `file`, reading its entry from the open buffer.
+fn load_around(docs: &HashMap<PathBuf, String>, file: &Path) -> Option<Program> {
 	// `load` reads modules from disk, so only the entry can be an open buffer
-	let main = entry(&file);
+	let main = entry(file);
 	let text = docs.get(&main).cloned().or_else(|| std::fs::read_to_string(&main).ok())?;
 	let sources = vec![(main.display().to_string(), text)];
 
 	// a panic would kill the server
-	let program = std::panic::catch_unwind(|| load(sources, root(&main), false)).ok()?.ok()?;
-	let (path, word) = (file.to_str()?, &src[toks[start].1.start..toks[end].1.end]);
-	let in_file = |span: &SimpleSpan| program.map.locate_span(span.into_range()).0 == path;
-	let owner = program
-		.modules
-		.iter()
-		.find(|module| module.items.iter().any(|(_, span)| in_file(span)));
+	std::panic::catch_unwind(|| load(sources, root(&main), false)).ok()?.ok()
+}
 
-	// module items are named under their module
-	let own = owner.and_then(|module| definition(&program, &format!("{}.{word}", module.name)));
-	let span = own.or_else(|| definition(&program, word))?;
-	Some((program, span))
+/// Find the scope of the file at `path`.
+fn file_scope<'a>(program: &'a Program, path: &str) -> Option<&'a Scope> {
+	let in_file = |span: &SimpleSpan| program.map.locate_span(span.into_range()).0 == path;
+	program.items().find_map(|(scope, (_, span))| in_file(span).then_some(scope))
 }
 
 /// Find the byte offset of the request's cursor in `src`.

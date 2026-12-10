@@ -138,7 +138,7 @@ impl Scope {
 	}
 
 	// Resolve a bare name through this module's env, qualifying a miss into its own module.
-	pub(crate) fn qualify_name(&self, name: &str) -> String {
+	pub fn qualify_name(&self, name: &str) -> String {
 		if let Some((m, t)) = name.rsplit_once('.') {
 			return match self.visible.get(m) {
 				Some(vis) => {

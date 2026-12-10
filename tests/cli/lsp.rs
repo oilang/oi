@@ -129,12 +129,12 @@ fn hover_shows_local_and_method_types() {
 }
 
 #[test]
-fn semantic_tokens_come_from_the_lexer() {
+fn semantic_tokens_come_from_the_lexer_parser_and_scope() {
 	let stdout = session(&[
 		r#"{
 			"jsonrpc":"2.0",
 			"method":"textDocument/didOpen",
-			"params":{"textDocument":{"uri":"file:///a.oi","text":"@test\nf :: fn() { # é\n\t:ok\n}\nx! \"a{1}b\"\n# a `fn`"}}
+			"params":{"textDocument":{"uri":"file:///a.oi","text":"use math\n@test\nf :: fn(p: P) { # é\n\tn := math.sqrt(p.x)\n\tcomp if n { :ok }\n}\nP :: struct { x: int }\nx! \"a{1}b\"\n# a `fn`"}}
 		}"#,
 		r#"{
 			"jsonrpc":"2.0",
@@ -144,8 +144,11 @@ fn semantic_tokens_come_from_the_lexer() {
 		}"#,
 	]);
 
-	// decorator `@` `test`, operator `::`, keyword `fn`, utf-16 comment `# é`, atom `:ok`, macro `x!`, interpolated `1`, backticked `fn`
-	let data = "[0,0,1,6,0,0,1,4,6,0,1,2,2,4,0,0,3,2,1,0,0,7,3,0,0,1,1,3,5,0,2,0,2,8,0,0,3,3,2,0,0,3,1,3,0,0,1,3,2,0,1,0,5,0,0,0,5,2,1,0,0,2,1,0,0]";
+	// TODO: come up with a better way to convey this. it was fine when I had a few symbols but now it's really hard to work with
+	// namespace `math`, decorator `@test`, declared fn `f` and param `p`, struct `P`, utf-16 comment `# é`, mutable `n`,
+	// imported fn `sqrt`, property `.x`, comptime `if n` but not its body, atom `:ok`, declared field `x`, type `int`,
+	// macro `x!`, interpolated `1`, backticked `fn`
+	let data = "[0,0,3,1,0,0,4,4,17,0,1,0,1,6,0,0,1,4,6,0,1,0,1,9,1,0,2,2,4,0,0,3,2,1,0,0,3,1,7,1,0,3,1,14,0,0,5,3,0,0,1,1,1,10,5,0,2,2,4,0,0,3,4,17,0,0,5,4,9,0,0,5,1,7,0,0,2,1,11,0,1,1,4,1,0,0,5,2,1,8,0,3,1,10,12,0,4,3,5,0,2,0,1,14,1,0,2,2,4,0,0,3,6,1,0,0,9,1,11,1,0,3,3,13,0,1,0,2,8,0,0,3,3,2,0,0,3,1,3,0,0,1,3,2,0,1,0,5,0,0,0,5,2,1,0,0,2,1,0,0]";
 	assert!(stdout.contains(data), "{stdout}");
 }
 
