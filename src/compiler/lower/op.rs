@@ -166,12 +166,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		let parts: Vec<(Value, Typ)> = match typ {
 			typ if let Some(inner) = typ.newtype() => return self.emit_hash(val, inner),
 			Typ::Str => return self.rt_call("str_hash", &[val]).unwrap(),
-			Typ::FixedArray(elem, n) => {
-				let stride = self.elem_stride(elem) as i32;
-				let part = |at| (self.load_elem(val, at * stride, elem), (**elem).clone());
-				(0..*n as i32).map(part).collect()
-			}
-			Typ::Float(_) | Typ::Error | Typ::Ast | Typ::Any => vec![],
+			Typ::Float(_) | Typ::Error | Typ::Ast | Typ::Any | Typ::Array(_) | Typ::FixedArray(..) => vec![],
 			typ if self.types.nullable(typ).is_some() => vec![],
 			typ if typ.is_enumish() && enum_boxed(&self.variants_of(typ)) && self.types.opt_niche(typ).is_none() => {
 				return self.enum_tag(typ, val);
@@ -183,13 +178,22 @@ impl<'a, M: Module> Translator<'a, M> {
 			}
 		};
 
-		let zero = self.b.ins().iconst(self.int, 0);
-		parts.into_iter().fold(zero, |hash, (part, typ)| {
-			let part = self.emit_hash(part, &typ);
-			let hash = self.b.ins().rotl_imm_u(hash, 5);
-			let hash = self.b.ins().bxor(hash, part);
-			self.b.ins().imul_imm_u(hash, 0x517c_c1b7_2722_0a95)
-		})
+		let (hash, zero) = (self.b.declare_var(self.int), self.b.ins().iconst(self.int, 0));
+		self.b.def_var(hash, zero);
+
+		let mix = |s: &mut Self, part, typ: &Typ| {
+			let (acc, part) = (s.b.use_var(hash), s.emit_hash(part, typ));
+			let acc = s.b.ins().rotl_imm_u(acc, 5);
+			let acc = s.b.ins().bxor(acc, part);
+			let acc = s.b.ins().imul_imm_u(acc, 0x517c_c1b7_2722_0a95);
+			s.b.def_var(hash, acc);
+		};
+		if let Typ::Array(elem) | Typ::FixedArray(elem, _) = typ {
+			self.each_elem(val, typ, |s, _, ev| mix(s, ev, elem));
+		}
+
+		parts.into_iter().for_each(|(part, typ)| mix(self, part, &typ));
+		self.b.use_var(hash)
 	}
 
 	// Hash the key in `env[0]` or compare it with `env[1]`, writing the result back to `env[0]`.

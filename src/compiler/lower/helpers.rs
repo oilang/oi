@@ -130,17 +130,15 @@ pub(super) fn array_elem(typ: &Typ) -> &Typ {
 	}
 }
 
-// The runtime tag used to hash a map key.
-pub(super) fn map_key_tag(typ: &Typ) -> Option<runtime::Tag> {
+// The runtime tag of a scalar, `Key` for a compound.
+pub(super) fn map_key_tag(typ: &Typ) -> runtime::Tag {
 	match typ {
-		Typ::Bool => Some(runtime::Tag::Bool),
-		Typ::Int(_) | Typ::ISize => Some(runtime::Tag::Int),
-		Typ::UInt(_) | Typ::USize | Typ::Rune => Some(runtime::Tag::UInt),
-		Typ::Float(_) => Some(runtime::Tag::Float),
-		Typ::Str => Some(runtime::Tag::Str),
-		Typ::Atom => Some(runtime::Tag::Str),
-		_ if typ.slots().is_some() || matches!(typ, Typ::FixedArray(..)) => Some(runtime::Tag::Key),
-		_ => None,
+		Typ::Bool => runtime::Tag::Bool,
+		Typ::Int(_) | Typ::ISize => runtime::Tag::Int,
+		Typ::UInt(_) | Typ::USize | Typ::Rune | Typ::CStr => runtime::Tag::UInt,
+		Typ::Float(_) => runtime::Tag::Float,
+		Typ::Str | Typ::Atom => runtime::Tag::Str,
+		_ => runtime::Tag::Key,
 	}
 }
 

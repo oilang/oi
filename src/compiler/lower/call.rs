@@ -1210,10 +1210,10 @@ impl<'a, M: Module> Translator<'a, M> {
 
 	// The runtime tag hashing a `key_typ` key.
 	pub(super) fn key_tag(&mut self, key_typ: &Typ, span: Span) -> Result<runtime::Tag, Diagnostic> {
-		let label = match map_key_tag(key_typ).or(self.enum_box(key_typ).then_some(runtime::Tag::Key)) {
-			Some(runtime::Tag::Key) if !self.has_eq(key_typ, false) => "a custom `Eq` has no hash to match",
-			Some(tag) => return Ok(tag),
-			None => "unsupported key type",
+		let label = match (self.has_eq(key_typ, false), self.has_eq(key_typ, true)) {
+			(true, _) => return Ok(map_key_tag(key_typ)),
+			(_, true) => "a custom `Eq` has no hash to match",
+			_ => "its values don't compare with `==`",
 		};
 		fail(format!("{key_typ} cannot be used as a map key"), span, label)
 	}

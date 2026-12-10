@@ -1385,7 +1385,8 @@ fn method_owner(typ: &Typ) -> Option<String> {
 		Typ::Fn(..) | Typ::Closure(..) => "fn".into(),
 		t if matches!(t, Typ::Map(..)) || t.keyed().is_some() => "map".into(),
 		Typ::Int(_) | Typ::UInt(_) | Typ::Float(_) | Typ::Bool | Typ::ISize | Typ::USize => typ.to_string(),
-		Typ::Rune | Typ::Str | Typ::CStr | Typ::Ast | Typ::Atom | Typ::Tuple(_) => typ.to_string(),
+		Typ::Rune | Typ::Str | Typ::CStr | Typ::Ast | Typ::Atom => typ.to_string(),
+		Typ::Tuple(_) | Typ::FixedArray(..) | Typ::Any => typ.to_string(),
 		_ => return None,
 	})
 }

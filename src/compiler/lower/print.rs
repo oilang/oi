@@ -251,10 +251,7 @@ impl<'a, M: Module> Translator<'a, M> {
 			}
 
 			_ => {
-				let tag = match typ {
-					Typ::CStr => runtime::Tag::UInt,
-					_ => map_key_tag(typ).expect("handled above"),
-				};
+				let tag = map_key_tag(typ);
 				// floats print at their own width, so f16/f32 travel unpromoted
 				let (bits, float_width) = match typ {
 					Typ::Float(128) => panic!("f128 printing not yet supported by the JIT backend"),

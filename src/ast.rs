@@ -849,8 +849,7 @@ pub fn pin(place: &mut Spanned<Expr>) -> Vec<Spanned<Expr>> {
 	}
 
 	if let Expr::Index { index, .. } = &mut place.0
-		&& !matches!(index.0, Expr::Ident(_) | Expr::Int(_) | Expr::String(_) | Expr::Atom(_))
-		&& !matches!(&index.0, Expr::EnumShorthand { args: [], .. })
+		&& !pure(&index.0)
 	{
 		let name = format!("$i{}_{}", index.1.start, index.1.end);
 		let ident = (Expr::Ident(name.clone()), index.1);
@@ -858,6 +857,17 @@ pub fn pin(place: &mut Spanned<Expr>) -> Vec<Spanned<Expr>> {
 	}
 
 	binds
+}
+
+// Whether evaluating an expr twice is the same as once.
+fn pure(e: &Expr) -> bool {
+	match e {
+		Expr::Ident(_) | Expr::EnumShorthand { args: [], .. } => true,
+		Expr::Array(items) | Expr::DotArray(_, items) | Expr::DotTuple(items) => items.iter().all(|item| pure(&item.0)),
+		Expr::Tuple(fields) | Expr::StructLit { fields, .. } => fields.iter().all(|(_, field)| pure(&field.0)),
+		Expr::Map(pairs) => pairs.iter().all(|(key, value)| pure(&key.0) && pure(&value.0)),
+		_ => crate::loader::is_literal(e),
+	}
 }
 
 // Assignment for a field/index chain off a binding.

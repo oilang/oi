@@ -102,10 +102,25 @@ fn compound_keys() {
 		visited: [(int, int)]()
 		visited << (1, 2) << (1, 2)
 		print(m, n.len(), s, e[E.a.(1)], visited, (1, 2) in visited, (2, 1) in visited)
+
+		arrays: [[]int]int
+		k := [1, 2]
+		arrays[k] = 1
+		k[0] = 9
+		arrays[[]] += 2
+		seen: [[2][]u8]()
+		seen << .[[1], []] << .[[1], []]
+		maps: [[string]?string]any
+		maps[["a" = none]] = 1
+		maps[["a" = "b"]] = "c"
+		print(arrays, seen, maps, maps[["a" = none]])
 	};
 	check(
 		src,
-		r#"[("a", 1) = 6] 2 [S.{name = "x", at = (1, 2)} = b.("y")] 3 {(1, 2)} true false"#,
+		[
+			r#"[("a", 1) = 6] 2 [S.{name = "x", at = (1, 2)} = b.("y")] 3 {(1, 2)} true false"#,
+			r#"[[1, 2] = 1, [] = 2] {[[1], []]} [["a" = none] = 1, ["a" = some.("b")] = "c"] 1"#,
+		],
 	);
 	assert_clean(src);
 }
