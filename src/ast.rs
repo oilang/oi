@@ -1070,6 +1070,11 @@ pub fn pattern_slots(pat: &mut Expr) -> Vec<&mut Spanned<Expr>> {
 	}
 }
 
+// Whether a pattern is a comparison rather than a binding.
+pub fn pinned(pat: &Spanned<Expr>) -> bool {
+	matches!(&pat.0, Expr::Ident(name) if pat.1.into_range().len() == name.len() + 2 && !name.starts_with('$'))
+}
+
 // Splits a string with binds into the literals and pattern in each hole.
 pub fn string_pattern(pat: &Spanned<Expr>) -> Option<(Vec<String>, Vec<Spanned<Expr>>)> {
 	let (mut terms, mut seps, mut holes) = (vec![pat], vec![String::new()], vec![]);
@@ -1082,6 +1087,7 @@ pub fn string_pattern(pat: &Spanned<Expr>) -> Option<(Vec<String>, Vec<Spanned<E
 			Expr::String(text) => seps.last_mut()?.push_str(text),
 			Expr::MethodCall { recv, method, args, .. } if method == "str" && args.is_empty() => {
 				let bare = matches!(recv.0, Expr::Ident(_) | Expr::Bind { value: None, .. })
+					&& !pinned(recv)
 					&& recv.1.into_range() == (term.1.start + 1..term.1.end - 1);
 				holes.push(if bare { (**recv).clone() } else { term.clone() });
 				seps.push(String::new());
@@ -1097,6 +1103,7 @@ pub fn string_pattern(pat: &Spanned<Expr>) -> Option<(Vec<String>, Vec<Spanned<E
 // Lists the names a pattern binds, with their spans.
 pub fn bound_spans(pat: &Spanned<Expr>) -> Vec<Spanned<String>> {
 	let subs = match (&pat.0, string_pattern(pat)) {
+		_ if pinned(pat) => return vec![],
 		(Expr::Ident(name) | Expr::Bind { name, value: None, .. }, _) => return vec![(name.clone(), pat.1)],
 		(Expr::Binary(BinOp::BitOr, first, _), _) => return bound_spans(first),
 		(_, Some((_, holes))) => holes,
@@ -1115,6 +1122,7 @@ pub fn refutable(pat: &Spanned<Expr>) -> bool {
 	match &pat.0 {
 		Expr::Tuple(slots) => slots.iter().any(|(_, slot)| refutable(slot)),
 		Expr::Binary(BinOp::BitOr, lhs, rhs) => refutable(lhs) || refutable(rhs),
+		Expr::Ident(_) => pinned(pat),
 		_ => matches!(pat.0, Expr::EnumShorthand { .. } | Expr::Quote(_)) || string_pattern(pat).is_some(),
 	}
 }

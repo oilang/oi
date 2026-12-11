@@ -46,6 +46,17 @@ fn control_binds() {
 }
 
 #[test]
+fn pattern_binds() {
+	let src = oi! {
+		P :: struct { x, y: int }
+		o: ?P = P.{ 5, 6 }
+		with .some.(q) := o or return
+		print(x * y)
+	};
+	check(src, ["30"]);
+}
+
+#[test]
 fn multi_generator_headers() {
 	let src = indoc! {"
 		P :: struct { x: int }

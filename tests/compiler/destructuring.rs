@@ -35,6 +35,10 @@ fn name_binds_once() {
 		r#"print(("{x} {(x)}" := "a a"), ("{x} {(x)}" := "a b"))"#,
 		r#"some.("a") none"#,
 	);
+
+	let pins = "print(match (1, 5) { (_, (n)) => 1, _ => 0 }, ((a, (a)) := (1, 1)), ((a, (a)) := (1, 2)))";
+	check(["n := 5", pins], "1 some.(1) none");
+	fail(r#"print(("{(y)} {y}" := "a a"))"#, "undefined variable `y`");
 }
 
 #[test]

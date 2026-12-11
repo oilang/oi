@@ -213,7 +213,7 @@ fn bind_as_value() {
 		.some.(k) :: ?int.(m) or return
 		print(m, k)
 	};
-	check(src, ["2", r#"some.(("1", "2")) false some.(6)"#, "7", "4 4"]);
+	check(src, ["2", r#"some.((x = "1", y = "2")) false some.(6)"#, "7", "4 4"]);
 	fail(["pt := (\"{x}\" := \"1\")", "print(x)"], "undefined variable `x`");
 	fail(["\"{x}\" :: \"1\" or return", "x = \"2\""], "immutable `x`");
 }

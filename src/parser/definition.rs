@@ -31,6 +31,15 @@ fn open_bound(bound: &Spanned<Expr>, body: &mut Vec<Spanned<Expr>>) -> bool {
 	true
 }
 
+// Lists the names a pattern bind declares, through its `and`/`or` tail.
+fn bind_names(bind: &Expr) -> Vec<String> {
+	match bind {
+		Expr::PatBind { pat, .. } => ast::bound_names(pat),
+		Expr::AndThen { value, .. } | Expr::OrElse { value, .. } => bind_names(&value.0),
+		_ => vec![],
+	}
+}
+
 // `with` opens the item of every generator in a header.
 fn open_gens(cond: &Spanned<Expr>, body: &mut Vec<Spanned<Expr>>) -> bool {
 	match &cond.0 {
@@ -260,7 +269,14 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 	});
 
 	// grouping before tuple rule to avoid making 1ples
-	let group = paren(p.place.clone().or(p.expr.clone()));
+	let group = just(Token::LParen)
+		.map_with(|_, ex| ex.span())
+		.then(p.place.clone().or(p.expr.clone()))
+		.then_ignore(just(Token::RParen))
+		.map_with(|(open, inner), ex| match inner.0 {
+			Expr::Ident(_) if open.into_range().len() == 1 => (inner.0, ex.span()),
+			_ => inner,
+		});
 
 	// tuple literals
 	let tuple = paren(loose_list(struct_field_entry)).map_with(|elems, ex| (Expr::Tuple(elems), ex.span()));
@@ -649,9 +665,14 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 		(Expr::Block(stmts), span)
 	});
 
+	let pat_bind = p.bind_test.clone().map(|(bind, span)| {
+		let names = bind_names(&bind).into_iter().map(|name| (Expr::Ident(name), span)).collect();
+		(Expr::Block(vec![(bind, span), (Expr::With(names), span)]), span)
+	});
+
 	// with expressions
 	let with_expr = just(Token::With)
-		.ignore_then(list1(override_.or(p.bind.clone()).or(subject)))
+		.ignore_then(list1(override_.or(pat_bind).or(p.bind.clone()).or(subject)))
 		.then(p.block.clone().or_not())
 		.map_with(|(subjects, body), ex| {
 			let with = (Expr::With(subjects), ex.span());

@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 
-use crate::ast::{bind, place};
+use crate::ast::{bind, pinned, place};
 use crate::compiler::expand;
 
 use super::*;
@@ -1016,11 +1016,16 @@ impl<'a, M: Module> Translator<'a, M> {
 		// test each sub-pattern's field once the outer pattern holds
 		let mut out = vec![];
 		if let Some((base, binds)) = found {
-			let (hidden, named): (Vec<_>, _) = binds.into_iter().partition(|(name, ..)| name.starts_with("$sub"));
-			out.push((base.clone(), named));
+			out.push((base.clone(), vec![]));
 			self.vars.mark();
 
-			for ((_, field_typ, off), sub) in hidden.iter().zip(subs) {
+			let mut subs = subs.iter().peekable();
+			for (name, field_typ, off) in binds {
+				let Some(sub) = subs.next_if(|_| name.starts_with("$sub")) else {
+					out[0].1.push((name, field_typ, off));
+					continue;
+				};
+
 				let holds = self.b.create_block();
 				self.b.ins().brif(hit, holds, &[], miss, &[]);
 				self.b.seal_block(holds);
@@ -1033,8 +1038,8 @@ impl<'a, M: Module> Translator<'a, M> {
 						self.hidden_local(name.clone(), seen, typ.clone());
 					}
 				}
-				let field = self.load_bind(base.0, &base.1, field_typ, *off, sub.1);
-				let (sub_hit, sub_binds) = self.pat_test(sub, (field, field_typ), alone, miss)?;
+				let field = self.load_bind(base.0, &base.1, &field_typ, off, sub.1);
+				let (sub_hit, sub_binds) = self.pat_test(sub, (field, &field_typ), alone, miss)?;
 				hit = sub_hit;
 				out.extend(sub_binds);
 			}
@@ -2409,7 +2414,7 @@ pub(crate) fn place_key(e: &Expr) -> Option<String> {
 fn split_subs(pat: &Spanned<Expr>) -> (Spanned<Expr>, Vec<Spanned<Expr>>) {
 	let (mut pat, mut subs) = (pat.clone(), vec![]);
 	let slots = crate::ast::pattern_slots(&mut pat.0);
-	for slot in slots.into_iter().filter(|e| !matches!(e.0, Expr::Ident(_))) {
+	for slot in slots.into_iter().filter(|e| !matches!(e.0, Expr::Ident(_)) || pinned(e)) {
 		let hidden = (Expr::Ident(format!("$sub{}", subs.len())), slot.1);
 		subs.push(std::mem::replace(slot, hidden));
 	}

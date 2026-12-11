@@ -381,7 +381,10 @@ impl Typ {
 	pub fn key(&self) -> String {
 		let keys = |ts: &mut dyn Iterator<Item = &Typ>| ts.map(Typ::key).collect::<Vec<_>>().join(", ");
 		match self {
-			Typ::Tuple(fields) => format!("({})", keys(&mut fields.iter().map(|(_, t)| t))),
+			Typ::Tuple(fields) => {
+				let slot = |(n, t): &(Option<String>, Typ)| n.as_ref().map_or(t.key(), |n| format!("{n}: {}", t.key()));
+				format!("({})", fields.iter().map(slot).collect::<Vec<_>>().join(", "))
+			}
 			Typ::Array(e) => format!("[]{}", e.key()),
 			Typ::FixedArray(e, n) => format!("[{n}]{}", e.key()),
 			Typ::Map(k, v) => format!("[{}]{}", k.key(), v.key()),
