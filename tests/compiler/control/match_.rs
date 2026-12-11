@@ -429,6 +429,7 @@ fn string_patterns() {
 fn typed_holes() {
 	let src = oi! {
 		P :: struct { x: int, y: int }
+		Cmp : rune : enum { lt = '<', gt = '>' }
 		P : TryFrom[string] < {
 			try_from :: fn(s: string) !Self {
 				"{x: int},{y: int}" := s or return error("not a point")
@@ -442,10 +443,11 @@ fn typed_holes() {
 				"at {s: string}" => s,
 				"{a: int}-{b: int}{unit}" => "{a - b}{unit}",
 				"{a: int} {op: rune} {b: int}" => "{op}{a + b}",
+				"{a: int}{cmp: Cmp}{b: int}" => "{cmp}",
 				_ => "miss",
 			}
 		}
-		print(say("add 21"), say("add x"), say("at 3,4"), say("at 3,x"), say("-1-2kg"), say("1 + 2"))
+		print(say("add 21"), say("add x"), say("at 3,4"), say("at 3,x"), say("-1-2kg"), say("1 + 2"), say("1<2"), say("1=2"))
 	};
-	check(src, ["42 miss 7 3,x -3kg +3"]);
+	check(src, ["42 miss 7 3,x -3kg +3 lt miss"]);
 }

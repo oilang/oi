@@ -471,6 +471,13 @@ impl<'a, M: Module> Translator<'a, M> {
 					if matches!(method.as_str(), "from" | "try_from") {
 						return self.enum_from(&instance, args, expr.1);
 					}
+					if method == "scan"
+						&& let Some(raw) = self.scan_backing(&typ)
+					{
+						let type_args = [instance, raw.to_string()].map(|tn| (TypeExpr::Name(tn), expr.1)).into();
+						let name = role::SCAN_BACKED.path().into();
+						return self.expr(&(Expr::Call { name, type_args, args: args.clone() }, expr.1));
+					}
 					return self.construct_variant(&instance, method, args, expr.1);
 				}
 				if let Some((n, d)) = self.generic_variant(recv, method) {

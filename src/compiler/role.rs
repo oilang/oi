@@ -99,6 +99,7 @@ pub(crate) const SINK: Role = Role("Sink");
 
 // fns
 pub(crate) const ZERO: Role = Role("zero");
+pub(crate) const SCAN_BACKED: Role = Role("scan_backed");
 pub(crate) const ALLOC_SHIM: Role = Role("alloc_shim");
 pub(crate) const STR_CONTAINS: &str = "string.contains";
 pub(crate) const ORIGIN: Role = Role("origin");

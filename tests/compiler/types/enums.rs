@@ -382,9 +382,10 @@ fn string_backed_raws() {
 			print(Suit.hearts == Suit.hearts)
 			a :: [Suit.spades, Suit.hearts]
 			print(string.(a[1]))
-			match Suit.spades { .spades => "s", _ => "?" }
+			print(match Suit.spades { .spades => "s", _ => "?" })
+			match "a ♠" { "a {suit: Suit}" => suit.str() }
 		"#},
-		["♠", "♥", "spades", "1", "true", "♥", "s"],
+		["♠", "♥", "spades", "1", "true", "♥", "s", "spades"],
 	);
 	check(["S : string : enum { a b }", "string.(S.b)"], "b");
 }

@@ -940,6 +940,7 @@ impl<'a, M: Module> Translator<'a, M> {
 			let typ = self.types.resolve(&TypeExpr::Name(tn.to_string()), pat.1);
 			typ.is_ok_and(|typ| self.claims(&typ, role::SCAN.path()))
 		});
+
 		let rest = |lead: &str, from: usize| {
 			let add = |lhs, rhs| at(Expr::Binary(BinOp::Add, Box::new(lhs), Box::new(rhs)));
 			let terms = holes[from..].iter().zip(&seps[from + 1..]);
@@ -1555,7 +1556,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		let mut result = self.make_enum(&target_variants, 1, &[err]);
 		for v in &variants {
 			let want = match at {
-				Typ::Str => self.str_const(&v.name),
+				Typ::Str => self.str_const(v.raw.as_ref().unwrap_or(&v.name)),
 				Typ::Atom => self.atom_const(&v.name),
 				_ => self.b.ins().iconst(cl_type(&at, self.int), v.disc),
 			};

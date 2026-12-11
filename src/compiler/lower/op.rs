@@ -263,6 +263,7 @@ impl<'a, M: Module> Translator<'a, M> {
 				&& (tn != role::ORDINAL.path() || self.types.assoc_int(&typ.to_string(), "count").is_some())
 			|| (tn == role::ISOLATED_TRAIT.path() && self.types.unisolated(typ, &mut Vec::new()).is_none())
 			|| ((tn == role::ORDINAL.path() || tn == role::TRY_FROM.path()) && self.plain_enum(typ))
+			|| (tn == role::SCAN.path() && self.scan_backing(typ).is_some())
 	}
 
 	// Compare two heap blocks field by field, from byte `base`.

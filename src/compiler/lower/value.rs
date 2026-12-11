@@ -522,6 +522,12 @@ impl<'a, M: Module> Translator<'a, M> {
 		matches!(typ, Typ::Enum(_)) && !enum_boxed(&self.variants_of(typ))
 	}
 
+	// Backed enums claim `Scan` through their backing, when it scans.
+	pub(super) fn scan_backing(&self, typ: &Typ) -> Option<Typ> {
+		let raw = self.variants_of(typ).first()?.backing.clone()?;
+		self.claims(&raw, role::SCAN.path()).then_some(raw)
+	}
+
 	// Get an enum value from a given index.
 	pub(super) fn enum_from_index(&mut self, typ: Typ, args: &[Spanned<Expr>]) -> Result<TypedVal, Diagnostic> {
 		let index = self.check_typed(&args[0], &Typ::Int(64), "not an int")?;

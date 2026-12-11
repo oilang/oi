@@ -391,6 +391,12 @@ rune : Scan < {
 	}
 }
 
+## Read a backed enum's raw value off the front of the text.
+@lang scan_backed[T, Raw: Scan] :: fn(text: string) ?(T, string) {
+	raw, rest :: Raw.scan(text)?
+	(T.try_from(raw) or return, rest)
+}
+
 string : TryFrom[string] < { try_from :: fn(s: string) !Self do s }
 rune : TryFrom[rune] < { try_from :: fn(c: rune) !Self do c }
 
