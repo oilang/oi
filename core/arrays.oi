@@ -100,7 +100,7 @@ module core
 	## Remove and return the last element.
 	pop :: fn(mut self) ?T {
 		last := self.last() or return none
-		self = self[..(self.len() - 1)]
+		__truncate(mut self, self.len() - 1)
 		last
 	}
 

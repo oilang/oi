@@ -1,6 +1,6 @@
 use crate::compiler::{comp, role};
 
-use super::*;
+use super::{call::arg_inner, *};
 
 impl<'a, M: Module> Translator<'a, M> {
 	// Dispatch a call to a compiler builtin.
@@ -77,6 +77,21 @@ impl<'a, M: Module> Translator<'a, M> {
 				let val = self.unshare(val, &typ);
 				self.temp(val, &typ);
 				Ok(Some((val, typ)))
+			}
+
+			// shrinks in place like `<<` grows, releasing the dropped tail
+			"core::__truncate" => {
+				let (arr, typ) = self.expr(arg_inner(&args[0]))?;
+				let elem = array_elem(&typ);
+				let len = self.check_typed(&args[1], &Typ::Int(64), "not an int")?;
+				self.cow_array(arr, elem);
+
+				let dropped = self.array_len(arr);
+				let dropped = self.b.ins().isub(dropped, len);
+				self.elems_rc(arr, len, dropped, elem, false);
+				self.st(arr, 8, len);
+
+				Ok(Some(self.unit_value()))
 			}
 
 			// `fmt` and `debug` defaults
