@@ -139,6 +139,17 @@ fn match_sub_patterns() {
 		}
 	"#};
 	check(src, ["b", "near 7"]);
+	check(
+		oi! {
+			o: ?(?int, int) = .some.((.none, 4))
+			match o {
+				.some.((.some.(a), b)) => a + b,
+				.some.((.none, b)) => b,
+				.none => 0,
+			}
+		},
+		"4",
+	);
 	fail(
 		"n: ?int = .none; match n { .some.(0) => 1, .none => 2 }",
 		"missing: some",

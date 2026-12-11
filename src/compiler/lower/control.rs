@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 
 use crate::ast::{bind, pinned, place};
 use crate::compiler::expand;
@@ -683,8 +684,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		}
 
 		let unguarded = || arms.iter().filter(|a| a.guard.is_none()).flat_map(|a| &a.patterns);
-		let pats = || unguarded().filter(|p| !refutable_subs(p));
-		let mut exhaustive = else_body.is_none() && pats().any(|p| matches!(&p.0, Expr::Ident("_")));
+		let mut exhaustive = else_body.is_none() && unguarded().any(|p| matches!(&p.0, Expr::Ident("_")));
 
 		// ensure match covers every variant when applicable
 		if st.is_enumish() {
@@ -696,15 +696,8 @@ impl<'a, M: Module> Translator<'a, M> {
 				));
 			}
 			if !catch_all {
-				let variants = self.variants_of(&st);
-				let covered = pats()
-					.map(|p| self.enum_pattern(&split_subs(p).0, &st).map(|(d, _)| d))
-					.collect::<Result<Vec<_>, _>>()?;
-				let missing: Vec<_> = variants
-					.iter()
-					.filter(|v| !covered.contains(&v.disc))
-					.map(|v| v.name.clone())
-					.collect();
+				let rows = unguarded().filter_map(|p| self.picks(p, &st, &[]).transpose());
+				let missing = self.uncovered(&rows.collect::<Result<Vec<_>, _>>()?, &[], &st);
 				exhaustive = missing.is_empty();
 				if !exhaustive {
 					if gap.is_none() {
@@ -2343,6 +2336,47 @@ impl<'a, M: Module> Translator<'a, M> {
 		Ok(())
 	}
 
+	// Lists the variant each enum under `place` must hold for a pattern to match, unless it can miss some other way.
+	fn picks(&self, pat: &Spanned<Expr>, typ: &Typ, place: &[i32]) -> Result<Option<Picks>, Diagnostic> {
+		let (shape, subs) = split_subs(&self.unpromote(pat, typ)?);
+		let (mut row, binds) = match (typ, &shape.0) {
+			_ if self.pat_view(pat)?.is_some() => return Ok(None),
+			(Typ::Enum(_) | Typ::Sum(..), _) => {
+				let (disc, binds) = self.enum_pattern(&shape, typ)?;
+				(Picks::from([(place.to_vec(), (typ.clone(), disc))]), binds)
+			}
+			(_, Expr::Tuple(_) | Expr::StructLit { .. }) => (Picks::new(), self.pat_binds(&shape, typ)?),
+			_ => return Ok(None),
+		};
+
+		let hidden = binds.iter().filter(|(name, ..)| name.starts_with("$sub"));
+		for ((_, typ, off), sub) in hidden.zip(&subs) {
+			let Some(below) = self.picks(sub, typ, &[place, &[*off]].concat())? else {
+				return Ok(None);
+			};
+			row.extend(below);
+		}
+
+		Ok(Some(row))
+	}
+
+	// Names the variants of a type at `place` that rows miss.
+	fn uncovered(&self, rows: &[Picks], place: &[i32], typ: &Typ) -> Vec<String> {
+		let open = |v: &VariantInfo| {
+			let rows = rows.iter().cloned().filter_map(|mut row| match row.remove(place) {
+				Some((_, disc)) if disc != v.disc => None,
+				_ => Some(row),
+			});
+			let rows: Vec<_> = rows.collect();
+			match rows.first().map(|row| row.first_key_value()) {
+				Some(Some((place, (typ, _)))) => !self.uncovered(&rows, place, typ).is_empty(),
+				Some(None) => false,
+				None => true,
+			}
+		};
+		self.variants_of(typ).into_iter().filter(open).map(|v| v.name).collect()
+	}
+
 	// The names a pattern binds, with their offsets into the subject.
 	// Tuple and struct offsets are in bytes, array offsets are element indices. I couldn't think of a nicer way to do it.
 	pub(super) fn pat_binds(&self, pat: &Spanned<Expr>, typ: &Typ) -> Result<Vec<Bind>, Diagnostic> {
@@ -2425,6 +2459,8 @@ impl<'a, M: Module> Translator<'a, M> {
 }
 
 type ArmBinds = (TypedVal, Vec<Bind>);
+// The enum variants a pattern needs, by their offset path into the subject.
+type Picks = BTreeMap<Vec<i32>, (Typ, i64)>;
 type Unwrapping = (String, Local, Typ);
 
 // A method call on `$`, and the pattern its result must match.
@@ -2459,12 +2495,6 @@ fn typed_hole(pat: &Spanned<Expr>) -> Option<(&String, &String)> {
 		Expr::Bind { name, typ: Some(typ), value: None, .. } if let TypeExpr::Name(tn) = &typ.0 => Some((name, tn)),
 		_ => None,
 	}
-}
-
-// Whether any sub-pattern can fail to match.
-fn refutable_subs(pat: &Spanned<Expr>) -> bool {
-	let destructures = |sub: &Spanned<Expr>| matches!(sub.0, Expr::Tuple(_) | Expr::StructLit { .. });
-	split_subs(pat).1.iter().any(|sub| !destructures(sub) || refutable_subs(sub))
 }
 
 fn falls(arm: &MatchArm) -> bool {
