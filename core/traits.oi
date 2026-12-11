@@ -93,7 +93,7 @@ pub ord[T: Ordinal] :: fn(x: T) int do x.ord()
 bool : Ordinal < {
 	count :: 2
 	index :: fn(self) int {
-		if self { 1 } else { 0 }
+		int.(self)
 	}
 	from_index :: fn(i: int) ?bool {
 		if i == 0 || i == 1 { i == 1 } else { none }
@@ -626,7 +626,7 @@ pub ParseError :: struct {
 	pub want: string,
 }
 ParseError : Error < {
-	message :: fn(self) string { "`{self.input}` is not a {self.want}" }
+	message :: fn(self) string { "`{self.input}` doesn't read as {self.want}" }
 }
 
 ## A source location, as `src!()` captures it.

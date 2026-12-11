@@ -87,7 +87,9 @@ test! "bigint" {
 	parsed :: BigInt.try_from(text)?
 	assert! parsed.str() == text && (-parsed).str() == text[1..] && (parsed - parsed).str() == "0"
 	assert! BigInt.from(-9223372036854775807 - 1).str() == "-9223372036854775808"
-	assert! BigInt.try_from("12a") == ParseError.{ input = "12a", want = "number" }
+	assert! BigInt.try_from("12a") == ParseError.{ input = "12a", want = "math::BigInt" }
+	"n={big: BigInt}!" := "n=-123456789012345678901!" or panic!("miss")
+	assert! big.str() == "-123456789012345678901"
 	assert! BigInt.from(999999999) + BigInt.from(1) - BigInt.from(1000000001) == BigInt.from(-1)
 	assert! parsed < BigInt.from(-1) && BigInt.from(-1) < BigInt.from(0) && -parsed < product
 

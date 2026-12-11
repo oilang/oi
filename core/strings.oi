@@ -333,11 +333,19 @@ is_space :: fn(x: u8) bool {
 	x == 32 || (x >= 9 && x <= 13)
 }
 
+## Read a `true` or `false` off the front of the text.
+bool : Scan < {
+	scan :: fn(text: string) ?(Self, string) {
+		if text.starts_with("true") do return (true, text[4..])
+		if text.starts_with("false") do return (false, text[5..])
+	}
+}
+
 ## Read a number off the front of the text.
 [T: Number] T : Scan < {
 	scan :: fn(text: string) ?(Self, string) {
 		neg :: text.starts_with("-")
-		start :: if neg || text.starts_with("+") do 1 else do 0
+		start :: int.(neg || text.starts_with("+"))
 		wraps :: T.(1) / T.(2) == 0 # only ints wrap on overflow
 		out: T = 0
 		end := start
@@ -364,11 +372,11 @@ is_space :: fn(x: u8) bool {
 	}
 }
 
-[T: Number] T : TryFrom[string] < {
+[T: Scan] T : TryFrom[string] < {
 	try_from :: fn(s: string) ParseError!Self {
 		match T.scan(s) {
 			(n, "") => n,
-			_ => return ParseError.{ input = s, want = "number" },
+			_ => return ParseError.{ input = s, want = "{T}" },
 		}
 	}
 }

@@ -76,10 +76,12 @@ test! "lines" {
 test! "parsing" {
 	assert! i8.try_from("-42") == -42
 	assert! int.try_from("+4") == 4
-	assert! u8.try_from("300") == ParseError.{ input = "300", want = "number" }
+	assert! u8.try_from("300") == ParseError.{ input = "300", want = "u8" }
 	assert! f32.try_from("-2.5") == -2.5
-	assert! float.try_from("2.") == ParseError.{ input = "2.", want = "number" }
-	assert! int.try_from("4x") == ParseError.{ input = "4x", want = "number" }
+	assert! float.try_from("2.") == ParseError.{ input = "2.", want = "float" }
+	assert! int.try_from("4x") == ParseError.{ input = "4x", want = "int" }
+	assert! bool.try_from("true") == true && bool.try_from("falsey") == ParseError.{ input = "falsey", want = "bool" }
+	assert! ParseError.{ input = "4x", want = "int" }.message() == "`4x` doesn't read as int"
 }
 
 test! "runes" {

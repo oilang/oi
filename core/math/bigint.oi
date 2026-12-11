@@ -62,17 +62,21 @@ BigInt : From[int] < {
 	}
 }
 
-BigInt : TryFrom[string] < {
-	try_from :: fn(s: string) !Self {
-		digits :: s.cut_prefix("-") or { s }
-		if digits == "" || !digits.runes().all({ $.is_digit() }) {
-			return ParseError.{ input = s, want = "number" }
-		}
+BigInt : Scan < {
+	scan :: fn(text: string) ?(Self, string) {
+		neg :: text.starts_with("-")
+		start :: int.(neg)
+		end := start
 
-		limbs :: loop chunk in digits.runes().reverse().chunks(9) {
-			int.try_from(string.(chunk.reverse()))?
+		loop end < text.len() && rune.(text[end]).is_digit() {
+			end += 1
 		}
-		trimmed(s.starts_with("-"), limbs)
+		if end == start do return
+
+		limbs :: loop chunk in text[start..end].runes().reverse().chunks(9) {
+			int.try_from(string.(chunk.reverse())) or return
+		}
+		(trimmed(neg, limbs), text[end..])
 	}
 }
 
