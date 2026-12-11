@@ -405,6 +405,21 @@ rune : Scan < {
 	(T.try_from(raw) or return, rest)
 }
 
+## Read the longest variant text off the front of the text, a string raw value or else the name.
+@lang scan_variants[T: Ordinal, Raw] :: fn(text: string) ?(T, string) {
+	found: ?(T, string)
+	longest := 0
+	loop i in 0..T.count {
+		variant :: T.from_index(i)?
+		spelled :: comp if Raw == string do string.(variant) else do variant.str()
+		if text.starts_with(spelled) && spelled.len() > longest {
+			longest = spelled.len()
+			found = (variant, text[longest..])
+		}
+	}
+	found
+}
+
 string : TryFrom[string] < { try_from :: fn(s: string) !Self do s }
 rune : TryFrom[rune] < { try_from :: fn(c: rune) !Self do c }
 

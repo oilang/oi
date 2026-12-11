@@ -517,15 +517,9 @@ impl<'a, M: Module> Translator<'a, M> {
 		Some(v.payload[0].clone())
 	}
 
-	// Fieldless enums claim `Ordinal` implicitly.
+	// Fieldless enums claim `Ordinal`, `TryFrom` and `Scan` implicitly.
 	pub(super) fn plain_enum(&self, typ: &Typ) -> bool {
 		matches!(typ, Typ::Enum(_)) && !enum_boxed(&self.variants_of(typ))
-	}
-
-	// Backed enums claim `Scan` through their backing, when it scans.
-	pub(super) fn scan_backing(&self, typ: &Typ) -> Option<Typ> {
-		let raw = self.variants_of(typ).first()?.backing.clone()?;
-		self.claims(&raw, role::SCAN.path()).then_some(raw)
 	}
 
 	// Get an enum value from a given index.

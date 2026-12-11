@@ -391,6 +391,20 @@ fn string_backed_raws() {
 }
 
 #[test]
+fn enum_scan_holes() {
+	check(
+		oi! {
+			Dir : string : enum { up = "U", down = "D", upper = "UP" }
+			Axis :: enum { x y }
+			match "U12" { "{dir: Dir}{n: int}" => print(dir.str(), n) }
+			match "UP7" { "{dir: Dir}{n: int}" => print(dir.str(), n) }
+			match "y3" { "{axis: Axis}{n: int}" => print(axis.str(), n) }
+		},
+		["up 12", "upper 7", "y 3"],
+	);
+}
+
+#[test]
 fn string_backed_errors() {
 	fail(["S : string : enum { a b }", "int.(S.a)"], "cannot cast string");
 	fail(r#"S :: enum { a = "x" }"#, "needs a string backing");
