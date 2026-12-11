@@ -23,7 +23,7 @@ use crate::compiler::{builtin, cache, place_key, role, sized};
 use crate::diagnostics::{Diagnostic, SourceMap};
 use crate::driver::fail;
 use crate::lexer::{Token, lex_at, prescan, splice_raw};
-use crate::manifest::{Dep, Manifest};
+use crate::manifest::{Dep, Manifest, installed};
 use crate::parser::parser;
 
 static CORE: Dir = include_dir!("$CARGO_MANIFEST_DIR/core");
@@ -430,15 +430,9 @@ pub fn read_src(path: &Path) -> Result<(String, String), Reported> {
 	Ok((path.display().to_string(), src))
 }
 
-fn walk_oi(dir: &Path) -> Vec<PathBuf> {
-	let mut files = vec![];
-	for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
-		let path = entry.path();
-		if path.extension().is_some_and(|x| x == "oi") {
-			files.push(path);
-		}
-	}
-	files
+pub fn walk_oi(dir: &Path) -> Vec<PathBuf> {
+	let paths = fs::read_dir(dir).into_iter().flatten().flatten().map(|entry| entry.path());
+	paths.filter(|path| path.extension().is_some_and(|x| x == "oi")).collect()
 }
 
 // Map `jobs` on one worker per core, biggest first.
@@ -1665,7 +1659,7 @@ pub fn open(entry: Entry, root: &Path, tests: bool) -> Result<Loader, Reported> 
 
 	// reserve core and its modules
 	if !matches!(name.as_str(), "" | "core") && !name.contains('.') && CORE.get_dir(&name).is_none() {
-		let same = |r: &&PathBuf| fs::canonicalize(r.join(&name)).ok() == fs::canonicalize(&dir).ok();
+		let same = |r: &&PathBuf| installed(&r.join(&name)).ok() == fs::canonicalize(&dir).ok();
 		let clash = loader.program.roots.iter().find(|r| loader.on_disk(r, &name) && !same(r));
 
 		// dir with no manifest

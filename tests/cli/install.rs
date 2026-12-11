@@ -23,15 +23,24 @@ fn installs_module_into_home() {
 }
 
 #[test]
-fn installs_binary_into_home() {
+fn installs_binary_and_lib_into_home() {
 	let home = Project::new();
 	let p = Project::new()
-		.file("oi.toml", ["[bins]", r#"hello = "src/main.oi""#])
-		.file("src/main.oi", [r#"main :: fn() { print("hi") }"#]);
-	ok(oi(&["install"]).current_dir(&p).env("OI_HOME", home.as_ref()).run(None));
+		.file(
+			"app.oi/oi.toml",
+			[r#"root = "src/app""#, "[bins]", r#"hi = "src/main.oi""#],
+		)
+		.file("app.oi/src/main.oi", ["use app", "main :: fn() { print(app.hi()) }"])
+		.file("app.oi/src/app/lib.oi", ["pub hi :: fn() int { 42 }"])
+		.file("app.oi/.git/x", "");
+	let run = |args: &[&str]| oi(args).current_dir(&p).env("OI_HOME", home.as_ref()).run(None);
+	ok(run(&["install", "app.oi"]));
+	// a copied lib doesn't clash with its own checkout
+	ok(run(&["install", "app.oi"]));
 
-	let bin = home.as_ref().join("bin/hello");
-	assert_eq!(ok(Command::new(bin).stdout(Stdio::piped()).run(None)), "hi");
+	let bin = home.as_ref().join("bin/hi");
+	assert_eq!(ok(Command::new(bin).stdout(Stdio::piped()).run(None)), "42");
+	assert!(home.as_ref().join("lib/app/lib.oi").exists() && !home.as_ref().join("lib/app/.git").exists());
 }
 
 #[test]

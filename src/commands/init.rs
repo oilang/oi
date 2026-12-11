@@ -3,6 +3,7 @@ use std::process::Command;
 
 use oi::Reported;
 use oi::driver::fail;
+use oi::manifest::Manifest;
 
 /// Scaffold a project in the current directory.
 pub fn init() -> Result<(), Reported> {
@@ -32,8 +33,7 @@ fn scaffold(dir: &Path) -> Result<(), Reported> {
 
 	let manifest = dir.join("oi.toml");
 	if !manifest.exists() {
-		let full = dir.canonicalize().unwrap_or_default();
-		let name = full.file_name().unwrap_or_default().to_string_lossy();
+		let name = Manifest::default().name(&dir.canonicalize().unwrap_or_default());
 		write(&manifest, &format!("name = \"{name}\"\nroot = \"src\"\n"))?;
 	}
 

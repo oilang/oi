@@ -92,8 +92,16 @@ impl Manifest {
 	}
 
 	// Name the package, defaulting to its dir leaf.
+	// Strips trailing `.oi` and `-oi`.
 	pub fn name(&self, dir: &Path) -> String {
-		let leaf = || dir.file_name().unwrap_or_default().to_string_lossy().into();
-		self.name.clone().unwrap_or_else(leaf)
+		let leaf = dir.file_name().unwrap_or_default().to_string_lossy();
+		let bare = leaf.trim_end_matches(".oi").trim_end_matches("-oi");
+		self.name.clone().unwrap_or_else(|| bare.into())
 	}
+}
+
+// Find the source of an installed package, a copy's `.source` or a link's target.
+pub fn installed(dest: &Path) -> std::io::Result<PathBuf> {
+	let source = std::fs::read_to_string(dest.join(".source"));
+	source.map(PathBuf::from).or_else(|_| dest.canonicalize())
 }
