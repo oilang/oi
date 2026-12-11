@@ -595,6 +595,11 @@ pub From[T] :: trait { from: fn(v: T) Self }
 ## Fieldless enums claim it implicitly.
 @lang pub TryFrom[T] :: trait { try_from: fn(v: T) !Self }
 
+## Reads a value off the front of the text, and returns it with the rest.
+@lang pub Scan :: trait {
+	scan: fn(text: string) ?(Self, string)
+}
+
 # errors
 
 @lang pub Error :: trait {

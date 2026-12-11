@@ -106,18 +106,6 @@ string :< {
 		if self.ends_with(suffix) do self[..(self.len() - suffix.len())]
 	}
 
-	## Text of each hole between the given separators.
-	cut_holes :: fn(self; seps: []string) ?[]string {
-		rest := self.cut_prefix(seps[0])?.cut_suffix(seps.last()?)?
-		holes: []string
-		loop sep in seps[1..(seps.len() - 1)] {
-			hole, after := rest.cut(sep)?
-			holes << hole
-			rest = after
-		}
-		holes << rest
-	}
-
 	## Trim whitespace from either side.
 	trim :: fn(self) string {
 		self.trim_start().trim_end()
@@ -345,35 +333,42 @@ is_space :: fn(x: u8) bool {
 	x == 32 || (x >= 9 && x <= 13)
 }
 
-## Accumulate decimal digits into `T`.
-digits[T] :: fn(s: string, neg: bool) ?T {
-	wraps :: T.(1) / T.(2) == 0 # only ints wrap on overflow
-	out: T = 0
-	point := s.len()
-	loop i in 0..s.len() {
-		if s[i] == '.' && !wraps && point == s.len() {
-			point = i
-			continue
-		}
-		d :: int.(s[i]) - '0'
-		if d < 0 || d > 9 { return }
-		n :: if neg { out * 10 - T.(d) } else { out * 10 + T.(d) }
-		if wraps && n / 10 != out { return }
-		out = n
-	}
-	if point == 0 || point == s.len() - 1 { return }
+## Read a number off the front of the text.
+[T: Number] T : Scan < {
+	scan :: fn(text: string) ?(Self, string) {
+		neg :: text.starts_with("-")
+		start :: if neg || text.starts_with("+") do 1 else do 0
+		wraps :: T.(1) / T.(2) == 0 # only ints wrap on overflow
+		out: T = 0
+		end := start
+		point := -1
 
-	if point < s.len() {
-		out / 10 ** T.(s.len() - point - 1)
-	} else do out
+		loop end < text.len() {
+			if text[end] == '.' && !wraps && point < 0 {
+				point = end
+			} else {
+				d :: int.(text[end]) - '0'
+				if d < 0 || d > 9 do break
+
+				n :: if neg { out * 10 - T.(d) } else { out * 10 + T.(d) }
+				if wraps && n / 10 != out { return }
+
+				out = n
+			}
+			end += 1
+		}
+
+		if end == start || point == start || point == end - 1 { return }
+
+		(if point < 0 do out else do out / 10 ** T.(end - point - 1), text[end..])
+	}
 }
 
 [T: Number] T : TryFrom[string] < {
 	try_from :: fn(s: string) ParseError!Self {
-		neg :: s.starts_with("-")
-		str :: if neg || s.starts_with("+") do s[1..] else do s
-		digits[T](str, neg) or {
-			return ParseError.{ input = s, want = "number" }
+		match T.scan(s) {
+			(n, "") => n,
+			_ => return ParseError.{ input = s, want = "number" },
 		}
 	}
 }
@@ -384,6 +379,15 @@ digits[T] :: fn(s: string, neg: bool) ?T {
 		T.(c.digit() or {
 			return ParseError.{ input = c.str(), want = "digit" }
 		})
+	}
+}
+
+## Read one rune off the front of the text.
+rune : Scan < {
+	scan :: fn(text: string) ?(Self, string) {
+		head :: text.first()
+		if head == "" do return
+		(head.at(0), text[head.len()..])
 	}
 }
 

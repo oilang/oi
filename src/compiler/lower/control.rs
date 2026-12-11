@@ -913,6 +913,52 @@ impl<'a, M: Module> Translator<'a, M> {
 		binds.unwrap_or_default().into_iter().flat_map(each).collect()
 	}
 
+	// Views a typed hole, or a string pattern's lead or first hole, through a call on `$`.
+	fn pat_view(&self, pat: &Spanned<Expr>) -> Result<Option<View>, Diagnostic> {
+		let at = |expr| (expr, pat.1);
+		let ident = |name: &String| at(Expr::Ident(name.clone()));
+		let text = |sep: &str| at(Expr::String(sep.into()));
+		let pair = |first, rest| at(Expr::Tuple(vec![(None, first), (None, rest)]));
+		let wrap = |variant: &str, arg| at(Expr::EnumShorthand { variant: variant.into(), args: vec![arg] });
+		let call = |recv, method: &str, arg| {
+			let (recv, method, type_args) = (Box::new(recv), method.into(), vec![]);
+			at(Expr::MethodCall { recv, method, type_args, args: vec![arg] })
+		};
+		let read = |tn, method| call(ident(tn), method, at(Expr::Dollar));
+		let cut = |method, sep: &str| call(at(Expr::Dollar), method, text(sep));
+
+		if let Some((name, tn)) = typed_hole(pat) {
+			let then = wrap("ok", ident(name));
+			return Ok(Some(View { call: read(tn, "try_from"), then }));
+		}
+		let Some((seps, holes)) = crate::ast::string_pattern(pat) else {
+			return Ok(None);
+		};
+
+		let hole = crate::ast::hole_pattern(holes[0]);
+		let scan = typed_hole(hole).filter(|(_, tn)| {
+			let typ = self.types.resolve(&TypeExpr::Name(tn.to_string()), pat.1);
+			typ.is_ok_and(|typ| self.claims(&typ, role::SCAN.path()))
+		});
+		let rest = |lead: &str, from: usize| {
+			let add = |lhs, rhs| at(Expr::Binary(BinOp::Add, Box::new(lhs), Box::new(rhs)));
+			let terms = holes[from..].iter().zip(&seps[from + 1..]);
+			terms.fold(text(lead), |out, (&hole, sep)| add(add(out, hole.clone()), text(sep)))
+		};
+
+		// a `Scan` hole reads its own text, and others run to the next separator
+		let (call, then) = match scan {
+			_ if !seps[0].is_empty() => (cut("cut_prefix", &seps[0]), rest("", 0)),
+			Some((name, tn)) => (read(tn, "scan"), pair(ident(name), rest(&seps[1], 1))),
+			None if holes.len() == 1 => (cut("cut_suffix", &seps[1]), hole.clone()),
+			None if seps[1].is_empty() => {
+				return fail("adjacent holes in a string pattern", pat.1, "no text between them");
+			}
+			None => (cut("cut", &seps[1]), pair(hole.clone(), rest("", 1))),
+		};
+		Ok(Some(View { call, then: wrap("some", then) }))
+	}
+
 	// Tests a pattern against the subject.
 	fn pat_test(
 		&mut self,
@@ -921,33 +967,12 @@ impl<'a, M: Module> Translator<'a, M> {
 		alone: bool,
 		miss: Block,
 	) -> Result<(Value, Vec<ArmBinds>), Diagnostic> {
-		// cut up string patterns and match holes
-		if let Some((seps, holes)) = crate::ast::string_pattern(pat) {
-			if seps[1..seps.len() - 1].iter().any(String::is_empty) {
-				return fail("adjacent holes in a string pattern", pat.1, "no text between them");
-			}
-
-			let seps = seps.into_iter().map(|sep| (Expr::String(sep), pat.1)).collect();
-			let cut = self.call_on((sv, st.clone()), "cut_holes", vec![(Expr::Array(seps), pat.1)], pat.1);
-			let ((parts, typ), args) = (self.expr(&cut)?, vec![(Expr::Array(holes), pat.1)]);
-			let some = (Expr::EnumShorthand { variant: "some".into(), args }, pat.1);
-			return self.pat_test(&some, (parts, &typ), alone, miss);
-		}
-
-		if let Expr::Bind { name, typ: Some(target), value: None, .. } = &pat.0
-			&& let TypeExpr::Name(target) = &target.0
-		{
-			// convert typed holes through `TryFrom[string]`
-			let recv = Box::new((Expr::Ident(target.clone()), pat.1));
-			let (method, type_args, args) = ("try_from".into(), vec![], vec![(Expr::Dollar, pat.1)]);
+		if let Some(View { call, then }) = self.pat_view(pat)? {
 			let outer = self.dollar.replace((sv, st.clone()));
-			let converted = self.expr(&(Expr::MethodCall { recv, method, type_args, args }, pat.1));
+			let viewed = self.expr(&call);
 			self.dollar = outer;
-
-			let (value, typ) = converted?;
-			let args = vec![(Expr::Ident(name.clone()), pat.1)];
-			let ok = (Expr::EnumShorthand { variant: "ok".into(), args }, pat.1);
-			return self.pat_test(&ok, (value, &typ), alone, miss);
+			let (value, typ) = viewed?;
+			return self.pat_test(&then, (value, &typ), alone, miss);
 		}
 
 		let yes = |s: &mut Self| s.b.ins().iconst(types::I8, 1);
@@ -1032,7 +1057,7 @@ impl<'a, M: Module> Translator<'a, M> {
 				self.b.switch_to_block(holds);
 
 				// a pin compares against the names bound to its left
-				for ((seen_base, seen_typ), list) in out.iter().filter(|_| crate::ast::bound_names(sub).is_empty()) {
+				for ((seen_base, seen_typ), list) in &out {
 					for (name, typ, off) in list {
 						let seen = self.load_bind(*seen_base, seen_typ, typ, *off, sub.1);
 						self.hidden_local(name.clone(), seen, typ.clone());
@@ -2401,6 +2426,12 @@ impl<'a, M: Module> Translator<'a, M> {
 type ArmBinds = (TypedVal, Vec<Bind>);
 type Unwrapping = (String, Local, Typ);
 
+// A method call on `$`, and the pattern its result must match.
+struct View {
+	call: Spanned<Expr>,
+	then: Spanned<Expr>,
+}
+
 // Field chain key.
 pub(crate) fn place_key(e: &Expr) -> Option<String> {
 	match e {
@@ -2419,6 +2450,14 @@ fn split_subs(pat: &Spanned<Expr>) -> (Spanned<Expr>, Vec<Spanned<Expr>>) {
 		subs.push(std::mem::replace(slot, hidden));
 	}
 	(pat, subs)
+}
+
+// Names a `{name: T}` hole and its type.
+fn typed_hole(pat: &Spanned<Expr>) -> Option<(&String, &String)> {
+	match &pat.0 {
+		Expr::Bind { name, typ: Some(typ), value: None, .. } if let TypeExpr::Name(tn) = &typ.0 => Some((name, tn)),
+		_ => None,
+	}
 }
 
 // Whether any sub-pattern can fail to match.

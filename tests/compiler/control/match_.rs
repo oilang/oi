@@ -419,8 +419,9 @@ fn string_patterns() {
 			}
 		}
 		loop "{k}={v}" in ["a=1", "b", "c=3"] do print(k + v)
+		if "{a}-{(a)}-{b}" := "3-3-x" do print(a, b)
 	};
-	check(src, ["two then 3", "miss", "p 1", "miss", "a1", "c3"]);
+	check(src, ["two then 3", "miss", "p 1", "miss", "a1", "c3", "3 x"]);
 	fail(r#"match "ab" { "{x}{y}" => 1, _ => 2 }"#, "adjacent holes");
 }
 
@@ -439,10 +440,12 @@ fn typed_holes() {
 				"add {n: int}" => (n * 2).str(),
 				"at {p: P}" => (p.x + p.y).str(),
 				"at {s: string}" => s,
+				"{a: int}-{b: int}{unit}" => "{a - b}{unit}",
+				"{a: int} {op: rune} {b: int}" => "{op}{a + b}",
 				_ => "miss",
 			}
 		}
-		print(say("add 21"), say("add x"), say("at 3,4"), say("at 3,x"))
+		print(say("add 21"), say("add x"), say("at 3,4"), say("at 3,x"), say("-1-2kg"), say("1 + 2"))
 	};
-	check(src, ["42 miss 7 3,x"]);
+	check(src, ["42 miss 7 3,x -3kg +3"]);
 }

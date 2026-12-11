@@ -1075,8 +1075,8 @@ pub fn pinned(pat: &Spanned<Expr>) -> bool {
 	matches!(&pat.0, Expr::Ident(name) if pat.1.into_range().len() == name.len() + 2 && !name.starts_with('$'))
 }
 
-// Splits a string with binds into the literals and pattern in each hole.
-pub fn string_pattern(pat: &Spanned<Expr>) -> Option<(Vec<String>, Vec<Spanned<Expr>>)> {
+// Splits a string with binds into its literals and the holes between them.
+pub fn string_pattern(pat: &Spanned<Expr>) -> Option<(Vec<String>, Vec<&Spanned<Expr>>)> {
 	let (mut terms, mut seps, mut holes) = (vec![pat], vec![String::new()], vec![]);
 	while let Expr::Binary(BinOp::Add, lhs, rhs) = &terms[0].0 {
 		terms.splice(0..1, [&**lhs, &**rhs]);
@@ -1085,28 +1085,39 @@ pub fn string_pattern(pat: &Spanned<Expr>) -> Option<(Vec<String>, Vec<Spanned<E
 	for term in terms {
 		match &term.0 {
 			Expr::String(text) => seps.last_mut()?.push_str(text),
-			Expr::MethodCall { recv, method, args, .. } if method == "str" && args.is_empty() => {
-				let bare = matches!(recv.0, Expr::Ident(_) | Expr::Bind { value: None, .. })
-					&& !pinned(recv)
-					&& recv.1.into_range() == (term.1.start + 1..term.1.end - 1);
-				holes.push(if bare { (**recv).clone() } else { term.clone() });
+			Expr::MethodCall { method, args, .. } if method == "str" && args.is_empty() => {
+				holes.push(term);
 				seps.push(String::new());
 			}
 			_ => return None,
 		}
 	}
 
-	let binds = holes.iter().any(|hole| matches!(hole.0, Expr::Ident(_) | Expr::Bind { .. }));
-	binds.then_some((seps, holes))
+	let binds = |hole: &&Spanned<Expr>| !matches!(hole_pattern(hole).0, Expr::MethodCall { .. });
+	holes.iter().any(binds).then_some((seps, holes))
+}
+
+// Unwraps a hole to the name it binds, or keeps it to compare.
+pub fn hole_pattern(term: &Spanned<Expr>) -> &Spanned<Expr> {
+	match &term.0 {
+		Expr::MethodCall { recv, .. }
+			if matches!(recv.0, Expr::Ident(_) | Expr::Bind { value: None, .. })
+				&& !pinned(recv)
+				&& recv.1.into_range() == (term.1.start + 1..term.1.end - 1) =>
+		{
+			recv
+		}
+		_ => term,
+	}
 }
 
 // Lists the names a pattern binds, with their spans.
 pub fn bound_spans(pat: &Spanned<Expr>) -> Vec<Spanned<String>> {
-	let subs = match (&pat.0, string_pattern(pat)) {
+	let subs: Vec<_> = match (&pat.0, string_pattern(pat)) {
 		_ if pinned(pat) => return vec![],
 		(Expr::Ident(name) | Expr::Bind { name, value: None, .. }, _) => return vec![(name.clone(), pat.1)],
 		(Expr::Binary(BinOp::BitOr, first, _), _) => return bound_spans(first),
-		(_, Some((_, holes))) => holes,
+		(_, Some((_, holes))) => holes.into_iter().map(hole_pattern).cloned().collect(),
 		(pat, None) => pattern_slots(&mut pat.clone()).into_iter().map(|slot| slot.clone()).collect(),
 	};
 	subs.iter().flat_map(bound_spans).filter(|(name, _)| name != "_").collect()

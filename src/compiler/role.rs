@@ -81,6 +81,7 @@ pub(crate) const LENGTH: Role = Role("Length");
 pub(crate) const WRITE: Role = Role("Write");
 pub(crate) const ORDINAL: Role = Role("Ordinal");
 pub(crate) const TRY_FROM: Role = Role("TryFrom");
+pub(crate) const SCAN: Role = Role("Scan");
 pub(crate) const ISOLATED_TRAIT: Role = Role("Isolated");
 pub(crate) const LINEAR: Role = Role("Linear");
 
