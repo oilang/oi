@@ -112,6 +112,7 @@ fn glob_import() {
 	};
 	check(src, ["9", "[1,2]"]);
 	check(["with s :: use sync.{ spawn }", "print(spawn!(4).wait())"], "4");
+	check("main :: fn() { with use math; print(max(1, 9)) }", "9");
 
 	fail("with use math.{ max }", "`with` needs a module import");
 	fail(

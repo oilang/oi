@@ -1088,7 +1088,7 @@ impl<M: Module> Compiler<M> {
 		let mut alias_items: Vec<(&str, TypeExpr)> = vec![];
 		let mut soft_aliases: Vec<(String, TypeExpr)> = vec![];
 		let mut slot_defaults: Vec<(String, TypeExpr)> = vec![];
-		let mut main_body: Option<&[Spanned<Expr>]> = None;
+		let mut main_body: Option<(&[Spanned<Expr>], &Scope)> = None;
 		let mut main_ret: Option<&Spanned<TypeExpr>> = None;
 		let mut others: Vec<FnItem> = vec![];
 		let mut loose_refs: Vec<&Spanned<Expr>> = vec![];
@@ -1475,7 +1475,7 @@ impl<M: Module> Compiler<M> {
 					self.register_fills(typ, type_params, fills, scope, &mut others, claim)?;
 				}
 				Expr::Fn(Func { name: "main", body, ret, .. }) => {
-					main_body = Some(if self.lib { &[] } else { body });
+					main_body = Some((if self.lib { &[] } else { body }, scope));
 					main_ret = ret.as_deref();
 				}
 				Expr::Fn(func) if !func.type_params.is_empty() => {
@@ -1987,8 +1987,8 @@ impl<M: Module> Compiler<M> {
 
 		// gather loose top-level statements
 		let loose: Vec<Spanned<Expr>>;
-		let entry: &[Spanned<Expr>] = match main_body {
-			Some(body) => {
+		let (entry, scope): (&[Spanned<Expr>], _) = match main_body {
+			Some((body, scope)) => {
 				if let Some(first) = loose_refs.first() {
 					return Err(Diagnostic::new(
 						"top-level statements are not allowed alongside `fn main`",
@@ -1997,15 +1997,16 @@ impl<M: Module> Compiler<M> {
 					.with_label("move this inside a function")
 					.with_note("`fn main` is the entrypoint, so loose statements have nowhere to run"));
 				}
-				body
+				(body, scope)
 			}
 			None => {
 				loose = loose_refs.into_iter().cloned().collect();
-				&loose
+				let first = loose.first().map_or_else(Span::default, |e| e.1);
+				(&loose, scopes["main"].at(first))
 			}
 		};
 
-		let types = base.with_scope(scopes["main"].at(entry.first().map_or_else(Span::default, |e| e.1)));
+		let types = base.with_scope(scope);
 		let ret = match main_ret {
 			Some((te, span)) => Some((types.resolve(te, *span)?, *span)),
 			None => None,
