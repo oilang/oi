@@ -1,0 +1,46 @@
+module scan
+
+## A run of ASCII letters.
+pub Alpha :: struct (string)
+
+## A run of ASCII letters, digits, and `_`.
+pub Word :: struct (string)
+
+## A run of ASCII whitespace.
+pub Space :: struct (string)
+
+## Read the longest run of runes that satisfy the predicate, if any.
+take[T] :: fn(
+	text: string,
+	keep: fn(c: rune) bool,
+	wrap: fn(run: string) T,
+) ?(T, string) {
+	end := 0
+	loop end < text.len() && keep(rune.(text[end])) do end += 1
+	if end > 0 do (wrap(text[..end]), text[end..])
+}
+
+Alpha : Scan, Display < {
+	scan :: fn(text: string) ?(Self, string) {
+		take(text, rune.is_alpha, { Alpha.($) })
+	}
+	str :: fn(self) string do self.0
+}
+
+Word : Scan, Display < {
+	scan :: fn(text: string) ?(Self, string) {
+		take(
+			text,
+			fn(c: rune) bool { c.is_alpha() || c.is_digit() || c == '_' },
+			{ Word.($) },
+		)
+	}
+	str :: fn(self) string do self.0
+}
+
+Space : Scan, Display < {
+	scan :: fn(text: string) ?(Self, string) {
+		take(text, rune.is_space, { Space.($) })
+	}
+	str :: fn(self) string do self.0
+}

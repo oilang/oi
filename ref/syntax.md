@@ -1695,6 +1695,7 @@ main :: fn() {
 	match line {
 		"noop" => tick(),
 		"addx {n: int}" => add(n),
+		"{dir: Dir}{n: int}" => step(dir, n),
 		"move {n} to {(home)}" => print("home by", n),
 		"move {n} to {at}" => shift(n, at),
 		_ => (),

@@ -1,0 +1,20 @@
+with use scan
+
+test! "alpha then number" {
+	"{op: Alpha}{n: int}" := "jmp12" or panic!("miss")
+	assert! "{op}" == "jmp" && n == 12
+}
+
+test! "word" {
+	"{name: Word} = {n: int}" := "x_1 = 4" or panic!("miss")
+	assert! "{name}" == "x_1" && n == 4
+}
+
+test! "space soaks uneven spacing" {
+	"{a: int}{_: Space}{b: int}" := "1 \t 2" or panic!("miss")
+	assert! a + b == 3
+}
+
+test! "empty run misses" {
+	assert! "12" !is "{_: Alpha}{n: int}" && "ab12" is "{_: Alpha}{n: int}"
+}
