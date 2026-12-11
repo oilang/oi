@@ -36,6 +36,24 @@ fn inout() {
 }
 
 #[test]
+fn inout_field_in_place() {
+	let src = oi! {
+		B :: struct { items: []string, m: [string]int }
+		reset :: fn(mut xs: []string) { xs = ["z"] }
+		setk :: fn(mut m: [string]int) { m["k"] = 1 }
+		b := B.{ items = ["a", "b"] }
+		kept := b.items
+		b.items.swap(0, 1)
+		setk(mut b.m)
+		print(kept, b.items.pop(), b.items, b.m)
+		reset(mut b.items)
+		print(b.items)
+	};
+	check(src, [r#"["a", "b"] some.("a") ["b"] ["k" = 1]"#, r#"["z"]"#]);
+	assert_clean(src);
+}
+
+#[test]
 fn inout_handles() {
 	check(
 		indoc! {r#"

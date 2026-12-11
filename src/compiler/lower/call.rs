@@ -87,6 +87,7 @@ pub(super) enum Lent {
 	Whole(Local),
 	Slice { parent: Local, lo: Value, len: Value },
 	Place(Local, Box<Spanned<Expr>>),
+	Field,
 	Object(Box<Lent>, Value, Typ, String, Span),
 }
 
@@ -668,6 +669,20 @@ impl<'a, M: Module> Translator<'a, M> {
 	}
 
 	pub(super) fn lend_mut(&mut self, inner: &Spanned<Expr>) -> Result<(Value, Typ, Lent), Diagnostic> {
+		// array/map fields of local structs
+		if let Expr::Field { tuple, field } = &inner.0
+			&& let Expr::Ident(name) = &tuple.0
+			&& let Some(peeled @ Typ::Struct(sname, fields)) = &self.vars.get(name).map(|l| self.peeled(&l.typ))
+			&& let Ok((path, idx, typ)) = self.struct_field(sname, fields, field, inner.1)
+			&& matches!(typ, Typ::Array(_) | Typ::Map(..))
+		{
+			let local = self.mutable_local(name, inner.1.into_range(), Mutation::FieldAssign)?;
+			let base = self.read_local(&local);
+			let (ptr, layout) = self.follow(base, peeled, &path);
+			let slot = self.b.ins().iadd_imm_s(ptr, layout.fields[idx].off as i64);
+			return Ok((slot, typ, Lent::Field));
+		}
+
 		let (cur, typ, entry) = match &inner.0 {
 			Expr::Slice { collection, range } => {
 				let Expr::Ident(name) = &collection.0 else {
@@ -723,7 +738,7 @@ impl<'a, M: Module> Translator<'a, M> {
 			}
 
 			let (Lent::Whole(local) | Lent::Slice { parent: local, .. } | Lent::Place(local, _)) = entry else {
-				unreachable!()
+				continue;
 			};
 
 			let val = self.ld_typ(*slot, 0, &local.typ);
@@ -733,7 +748,7 @@ impl<'a, M: Module> Translator<'a, M> {
 					self.write_local(tmp, val);
 					self.expr(back)?;
 				}
-				Lent::Object(..) => unreachable!("an object wraps a binding"),
+				Lent::Object(..) | Lent::Field => unreachable!("an object wraps a binding"),
 				Lent::Slice { parent, lo, len } => {
 					let elem = array_elem(&parent.typ).clone();
 					let base = self.read_local(parent);
