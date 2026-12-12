@@ -129,6 +129,24 @@ fn hover_shows_local_and_method_types() {
 }
 
 #[test]
+fn hover_shows_builtin_methods_and_loop_binds() {
+	let open = r#"{
+		"jsonrpc":"2.0",
+		"method":"textDocument/didOpen",
+		"params":{"textDocument":{"uri":"file:///a.oi","text":"main :: fn() {\n\txs := [1, 2]\n\tn := xs.len()\n\tloop x, i in xs do print(x + i + n)\n\tbad: int = \"s\"\n}"}}
+	}"#;
+	let hover = |id: u32, line: u32, character: u32| {
+		format!(
+			r#"{{"jsonrpc":"2.0","id":{id},"method":"textDocument/hover","params":{{"textDocument":{{"uri":"file:///a.oi"}},"position":{{"line":{line},"character":{character}}}}}}}"#
+		)
+	};
+	let (len, bind) = (hover(4, 2, 10), hover(5, 3, 6));
+	let stdout = session_with(&[(&[open], "publishDiagnostics"), (&[&len, &bind], r#""id":5"#)], &[]);
+	assert!(stdout.contains(r#"len: fn([]int) int"#), "{stdout}");
+	assert!(stdout.contains(r#""value":"```oi\nx: int\n```""#), "{stdout}");
+}
+
+#[test]
 fn semantic_tokens_come_from_the_lexer_parser_and_scope() {
 	let stdout = session(&[
 		r#"{

@@ -521,9 +521,14 @@ impl<'a, M: Module> Translator<'a, M> {
 						recv_typ,
 						Typ::Struct(..) | Typ::TupleStruct(..) | Typ::Enum(..) | Typ::Sum(..) | Typ::CStr | Typ::Rune
 					);
+
 					if matches!(method.as_str(), "str" | "repr") && args.is_empty() && !has_str_impl {
+						self.hover(recv.1.end..expr.1.end, method, |name| {
+							format!("{name}: fn({recv_typ}) str")
+						});
 						return Ok((self.derived_str(recv_val, &recv_typ, method == "repr"), Typ::Str));
 					}
+
 					if method == "len" && args.is_empty() {
 						let len = match &recv_typ {
 							Typ::Array(_) | Typ::FixedArray(..) | Typ::Str => {
@@ -533,15 +538,23 @@ impl<'a, M: Module> Translator<'a, M> {
 							t if let Some((_, arr)) = t.keyed() => Some(self.array_parts(recv_val, arr).1),
 							_ => None,
 						};
+
 						if let Some(len) = len {
+							self.hover(recv.1.end..expr.1.end, method, |name| {
+								format!("{name}: fn({recv_typ}) int")
+							});
 							return Ok((self.intcast(len, types::I64, true), Typ::Int(64)));
 						}
 					}
+
 					if matches!(method.as_str(), "index" | "ord")
 						&& args.is_empty()
 						&& self.plain_enum(&recv_typ)
 						&& method_owner(&recv_typ).is_none_or(|o| !self.funcs.contains_key(&format!("{o}.{method}")))
 					{
+						self.hover(recv.1.end..expr.1.end, method, |name| {
+							format!("{name}: fn({recv_typ}) int")
+						});
 						let tag = self.enum_tag(&recv_typ, recv_val);
 						let mut tag = self.intcast(tag, types::I64, true);
 						if method == "index" {
@@ -549,6 +562,7 @@ impl<'a, M: Module> Translator<'a, M> {
 						}
 						return Ok((tag, Typ::Int(64)));
 					}
+
 					if let Typ::Trait(tn) = &recv_typ {
 						let key = format!("{}.{method}", rc::base_name(tn));
 						if self.world.generic_fns.contains_key(&key)

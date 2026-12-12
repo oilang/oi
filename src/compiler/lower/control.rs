@@ -807,6 +807,7 @@ impl<'a, M: Module> Translator<'a, M> {
 							true => s.take_boxed(*base, field, typ),
 							false => s.copy_bind(field, typ),
 						};
+						s.hover(arm.patterns[0].1.into_range(), name, |name| format!("{name}: {typ}"));
 						s.bind_local(name, field, typ.clone(), arm.mutable);
 					}
 				}
@@ -2330,6 +2331,7 @@ impl<'a, M: Module> Translator<'a, M> {
 			};
 
 			let v = self.copy_bind(v, &ftyp);
+			self.hover(pat.1.into_range(), &name, |name| format!("{name}: {ftyp}"));
 			self.bind_local(&name, v, ftyp, mutable);
 		}
 

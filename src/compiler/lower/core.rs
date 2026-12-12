@@ -267,15 +267,17 @@ impl<'a, M: Module> Translator<'a, M> {
 		}
 	}
 
-	// Records hover text for the first name in `span`.
+	// Records hover text for the first `name` in `span`.
 	pub(crate) fn hover(&self, span: Range<usize>, name: &str, text: impl FnOnce(&str) -> String) {
 		let Some(hovers) = &self.world.hovers else { return };
 		let core = self.world.core_origin.contains(&self.types.scope.module);
 		let name = name.split('#').next().unwrap_or(name).rsplit(['.', ':']).next().unwrap_or(name);
 		let src = self.world.map.before(span.end);
 		let src = &src[src.len().saturating_sub(span.len())..];
-		let first = Token::lexer(src).spanned().find(|(tok, _)| matches!(tok, Ok(Token::Ident(_))));
-		if let Some((_, at)) = first.filter(|(_, at)| !core && src[at.clone()] == *name) {
+		let first = Token::lexer(src)
+			.spanned()
+			.find(|(tok, at)| matches!(tok, Ok(Token::Ident(_))) && src[at.clone()] == *name);
+		if let Some((_, at)) = first.filter(|_| !core) {
 			let at = span.start + at.start..span.start + at.end;
 			hovers.borrow_mut().entry(at).or_insert_with(|| text(name));
 		}
