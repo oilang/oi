@@ -1317,3 +1317,14 @@ fn macro_built_type() {
 	};
 	check(src, ["2", "[1,2]"]);
 }
+
+#[test]
+fn quoted_index_assign_keeps_rhs_writes() {
+	let src = oi!(r#"
+		m: [int]int
+		put :: fn() int { m[1] = 1; 2 }
+		set! :: fn(map: Ast) Ast { `%map[0] = put()` }
+		main :: fn() { set!(m); print(m) }
+	"#);
+	check(src, "[1 = 1, 0 = 2]");
+}

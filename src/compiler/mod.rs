@@ -2593,6 +2593,7 @@ impl<M: Module> Compiler<M> {
 			appending: None,
 			reinit: None,
 			eq_path: vec![],
+			statics: vec![],
 		};
 
 		(trans, block)
@@ -2604,9 +2605,12 @@ impl<M: Module> Compiler<M> {
 			true => self.static_inits.clone(),
 			false => vec![],
 		};
+		let lib = self.lib;
 		let (mut trans, block) = self.translator(&def, funcs, types);
 
 		trans.seed_statics(&inits)?;
+		trans.statics.retain(|_| !lib);
+
 		let mut param_vals: Vec<Value> = trans.b.block_params(block).to_vec();
 		if def.foreign {
 			param_vals = trans.c_params(def.params, &param_vals);

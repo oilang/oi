@@ -437,15 +437,15 @@ impl<'a, M: Module> Translator<'a, M> {
 			let local = self.vars[key].clone();
 			let val = match init {
 				Some(init) => self.check_typed(init, &local.typ, "does not match the declared type")?,
-				None => self.zero_or_err(&local.typ, *span)?,
+				None => self
+					.zero_or_err(&local.typ, *span)
+					.inspect(|zero| self.temp(*zero, &local.typ))?,
 			};
+
 			// the cell outlives the frame that filled it
-			let val = match local.typ.slots() {
-				Some(_) => self.copy_in(val, &local.typ),
-				None => val,
-			};
-			self.untemp(val);
+			let val = self.copy_in(val, &local.typ);
 			self.write_local(&local, val);
+			self.statics.push(local);
 		}
 		Ok(())
 	}

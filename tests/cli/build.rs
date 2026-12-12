@@ -242,9 +242,20 @@ fn c_calls_oi_with_structs_by_value() {
 		@c Vec2 :: struct { x: f32, y: f32 }
 		@c Big :: struct { n: int, d: [3]f64 }
 
-		@export sum :: fn(v: Vec2, b: Big) f64 { f64.(v.x + v.y) + f64.(b.n) + b.d[2] }
-		@export grow :: fn(n: int, b: Big) Big { .{ n = b.n + n, d = b.d } }
-		@export apply :: fn(f: @c fn(v: Vec2) Vec2, g: @c fn(n: int) Big, v: Vec2) Vec2 { .{ x = f(v).y, y = f32.(g(4).n) } }
+		seen: [int]int
+		@export sum :: fn(v: Vec2, b: Big) f64 {
+			seen[b.n] += 1; f64.(v.x + v.y) + f64.(b.n) + b.d[2]
+		}
+		@export grow :: fn(n: int, b: Big) Big {
+			.{ n = b.n + n, d = b.d }
+		}
+		@export apply :: fn(
+			f: @c fn(v: Vec2) Vec2,
+			g: @c fn(n: int) Big,
+			v: Vec2,
+		) Vec2 {
+			.{ x = f(v).y, y = f32.(g(4).n) }
+		}
 
 		main :: fn() do print(0)
 	};

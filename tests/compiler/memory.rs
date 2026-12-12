@@ -281,6 +281,8 @@ fn zeros_returns_and_any_casts_are_freed() {
 		d := D.(a)
 		S :: struct { a: []int, m: [string]int }
 		s: [2]S
+		g: [int][]int = .{}
+		g[0] = [1]
 	"});
 }
 

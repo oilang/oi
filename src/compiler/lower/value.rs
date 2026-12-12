@@ -1794,8 +1794,12 @@ impl<'a, M: Module> Translator<'a, M> {
 			if let Typ::Ref(_) = t {
 				return Err(Diagnostic::new("a reference must be initialized", span.into_range()));
 			}
-			return Ok((self.zero_or_err(t, span)?, t.clone()));
+
+			let zero = self.zero_or_err(t, span)?;
+			self.temp(zero, t);
+			return Ok((zero, t.clone()));
 		}
+
 		let param = self.types.type_params.get(name);
 		let target = param.filter(|t| matches!(t, Typ::Struct(..))).or(target);
 		let target = self.through_sum(target, |t| matches!(t, Typ::Struct(..) | Typ::TupleStruct(..)));

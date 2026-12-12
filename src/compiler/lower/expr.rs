@@ -274,8 +274,15 @@ impl<'a, M: Module> Translator<'a, M> {
 				BinOp::In => self.in_op(l, r),
 				BinOp::Shl => match self.append_target(l) {
 					// arrays append, ints shift
-					Some((name, place)) => {
-						self.expr(l)?;
+					Some((name, mut place)) => {
+						let binds = crate::ast::pin(&mut place);
+						if let Expr::Binary(..) = l.0 {
+							self.expr(l)?;
+						} else {
+							for bind in &binds {
+								self.expr(bind)?;
+							}
+						}
 						let (place, value) = (Box::new(place), r.clone());
 						self.lower(&(Expr::Append { name, place, value }, expr.1), hint)
 					}

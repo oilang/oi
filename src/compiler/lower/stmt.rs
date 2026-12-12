@@ -417,11 +417,21 @@ impl<'a, M: Module> Translator<'a, M> {
 						continue;
 					}
 
-					// shared maps
-					if let Expr::Index { collection, .. } = &place.0
-						&& let Ok(Typ::Map(..)) = self.type_of(collection)
-					{
-						self.cow_map(collection)?;
+					// unshare every level above
+					let (mut levels, mut at) = (vec![], place);
+					while let Expr::Index { collection: base, .. } | Expr::Field { tuple: base, .. } = &at.0 {
+						levels.push(base);
+						at = base;
+					}
+					for level in levels.into_iter().rev() {
+						match self.type_of(level) {
+							Ok(Typ::Map(..)) => _ = self.cow_map(level)?,
+							Ok(Typ::Array(elem)) => {
+								let (ptr, _) = self.expr(level)?;
+								self.cow_array(ptr, &elem);
+							}
+							_ => {}
+						}
 					}
 
 					let (ptr, typ) = self.expr(&place_read(stmt).unwrap())?;

@@ -917,7 +917,7 @@ fn set(mut place: Spanned<Expr>, value: Spanned<Expr>, span: Span) -> Spanned<Ex
 		);
 	}
 
-	let value = Box::new(value);
+	let mut value = Box::new(value);
 	if let Expr::Ident(_) | Expr::Unquote(_) | Expr::UnquoteExpr(_) | Expr::Dollar = place.0 {
 		return (Expr::Assign { key: Box::new(place), value }, span);
 	}
@@ -937,6 +937,8 @@ fn set(mut place: Spanned<Expr>, value: Spanned<Expr>, span: Span) -> Spanned<Ex
 		return (Expr::IndexAssign { name, field, index, value }, span);
 	}
 
+	// run the rhs _before_ the copy
+	let typ = (!pure(&value.0)).then(|| Box::new((TypeExpr::Infer(Box::new(place.clone())), span)));
 	let hole = match &mut place.0 {
 		Expr::UnquoteBind(_, field) => &mut field.0,
 		place => place,
@@ -944,15 +946,25 @@ fn set(mut place: Spanned<Expr>, value: Spanned<Expr>, span: Span) -> Spanned<Ex
 	let (Expr::Field { tuple: base, .. } | Expr::Index { collection: base, .. } | Expr::Deref(base)) = hole else {
 		return (Expr::Assign { key: Box::new(place), value }, span);
 	};
+
 	let t = format!("$t{}_{}", base.1.start, base.1.end);
+	let mut stmts = vec![];
+	if typ.is_some() {
+		let name = format!("{t}v");
+		let held = Box::new((Expr::Ident(name.clone()), span));
+		let value = Some(std::mem::replace(&mut value, held));
+		stmts.push((Expr::Bind { mutable: true, name, typ, value }, span));
+	}
+
 	let base = std::mem::replace(&mut **base, (Expr::Ident(t.clone()), span));
 	let out = bind(&format!("{t}r"), place.clone());
-	let stmts = vec![
+	stmts.extend([
 		bind(&t, base.clone()),
 		set(place, *value, span),
 		set(base, (Expr::Ident(t), span), span),
 		out,
-	];
+	]);
+
 	(Expr::Block(stmts), span)
 }
 

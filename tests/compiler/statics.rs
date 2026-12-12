@@ -1,7 +1,7 @@
 use indoc::indoc;
 
 use crate::common::Project;
-use crate::helpers::{check, fail, oi};
+use crate::helpers::{assert_clean, check, fail, oi};
 
 #[test]
 fn static_is_shared_by_every_fn() {
@@ -197,4 +197,20 @@ fn static_takes_its_type_from_a_call() {
 		},
 		"3",
 	);
+}
+
+#[test]
+fn statics_own_their_values_until_exit() {
+	let src = oi! {
+		P :: struct { xs: []int }
+		p: P
+		m: [string]int = ["a" = 1]
+		copy := m
+		main :: fn() {
+			copy["b"] = 2
+			print(m, copy)
+		}
+	};
+	check(src, r#"["a" = 1] ["a" = 1, "b" = 2]"#);
+	assert_clean(src);
 }

@@ -609,6 +609,14 @@ impl<'a, M: Module> Translator<'a, M> {
 			}
 		}
 
+		// main frees its statics
+		if depth == 0 {
+			for local in self.statics.clone() {
+				let val = self.read_local(&local);
+				self.release_field(val, &local.typ);
+			}
+		}
+
 		self.scopes = owned;
 		Ok(())
 	}
