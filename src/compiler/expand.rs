@@ -570,9 +570,28 @@ pub fn imports(program: &mut Program, depth: usize) -> Result<Vec<Landing>, Diag
 			let mut lands = false;
 			if let Expr::MacroCall { name, .. } = e {
 				lands = importers.contains(&ex.resolve(name, m.scope.at(*span), *span).unwrap_or_default());
-			} else if let Expr::Comp(_) = e {
+			} else if let Expr::Comp(site) = e {
 				// comp imports
-				e.walk(&mut |x| lands |= matches!(x, Expr::Use { .. } | Expr::MacroCall { .. }) || is_def(x));
+				let mut imported = HashSet::new();
+				site.0.walk(&mut |x| {
+					lands |= matches!(x, Expr::Use { .. } | Expr::MacroCall { .. }) || is_def(x);
+					if let Expr::Use { name, .. } = x {
+						imported.extend(name.iter().map(|n| n.0.clone()));
+						x.walk(&mut |p| imported.extend(place_key(p)));
+					}
+				});
+				let scope = m.scope.at(*span);
+				imported.retain(|n: &String| scope.lookup(n).is_none() && !scope.visible.contains_key(n));
+				let mut arm = Some(&mut **site);
+				while let Some((Expr::If { cond, els, .. }, _)) = arm {
+					let mut reads = vec![];
+					cond.0.walk(&mut |x| reads.extend(place_key(x)));
+					if let Some(n) = reads.iter().find(|n| imported.contains(*n)) {
+						let msg = format!("import cycle: `comp if` reads `{n}`, which its branch imports");
+						return fail(msg, cond.1, "closes a cycle");
+					}
+					arm = els.as_mut().and_then(|e| e.first_mut());
+				}
 			}
 			landings.extend(lands.then_some(Landing { module, item, body: vec![] }));
 		}
@@ -696,10 +715,26 @@ pub fn expand(mut out: Program) -> Result<(Program, Option<Compiler>), Diagnosti
 					continue;
 				}
 
-				let call = m.name != "main" && matches!(item.0, Expr::MacroCall { .. });
-				let main_call = m.name == "main" && matches!(item.0, Expr::MacroCall { .. });
+				let macro_call = matches!(item.0, Expr::MacroCall { .. });
+				let call = macro_call && m.name != "main";
 				let mut expanded = vec![item];
 				ex.expand(List(&mut expanded), &m.scope, 0)?;
+
+				// shed hygiene from top-level binds
+				let shed: HashSet<_> = (expanded.iter().filter(|_| macro_call))
+					.filter_map(|it| match &Expr::peel_meta(it).2.0 {
+						Expr::Bind { mutable: false, name, .. } if name.contains('#') => Some(name.clone()),
+						_ => None,
+					})
+					.collect();
+				for (e, _) in expanded.iter_mut().filter(|_| macro_call) {
+					e.walk(&mut |x| match x {
+						Expr::Ident(n) | Expr::Bind { name: n, .. } if shed.contains(n) => {
+							n.truncate(n.find('#').unwrap())
+						}
+						_ => {}
+					});
+				}
 
 				// add module prefixes
 				let defs = expanded.iter_mut().filter(|_| call).filter_map(|it| wrapped_def(&mut it.0));
@@ -714,22 +749,8 @@ pub fn expand(mut out: Program) -> Result<(Program, Option<Compiler>), Diagnosti
 				for it in expanded.iter_mut().filter(|_| call) {
 					m.scope.key_claim(it);
 				}
-
-				// shed hygiene from top-level binds
-				let shed: HashSet<_> = (expanded.iter().filter(|_| main_call))
-					.filter_map(|(e, _)| match e {
-						Expr::Bind { mutable: false, name, .. } if name.contains('#') => Some(name.clone()),
-						_ => None,
-					})
-					.collect();
-				for (e, _) in expanded.iter_mut().filter(|_| main_call) {
-					e.walk(&mut |x| match x {
-						Expr::Ident(n) | Expr::Bind { name: n, .. } if shed.contains(n) => {
-							n.truncate(n.find('#').unwrap())
-						}
-						_ => {}
-					});
-					m.scope.land_const(e, &mut out.consts);
+				for it in expanded.iter().filter(|_| macro_call) {
+					m.scope.land_const(&Expr::peel_meta(it).2.0, &mut out.consts);
 				}
 
 				m.items.append(&mut expanded);

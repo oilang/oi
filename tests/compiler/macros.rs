@@ -1281,12 +1281,25 @@ fn spliced_place_is_assignable() {
 fn use_lands_from_a_top_level_call() {
 	let imports = "imports! :: fn() Ast { `use math\nup :: fn() float { math.ceil(0.5) }` }";
 	check([imports, "imports!()", "print(up() + math.floor(1.5))"], "2.0");
+
+	let imports = "imports! :: fn() Ast { `use math.{ ceil :: floor }` }";
+	fail(["use math.{ ceil }", imports, "imports!()"], "`ceil` is already");
 }
 
 #[test]
 fn const_lands_from_a_top_level_call() {
 	let consts = "consts! :: fn(v: Ast) Ast { `n :: 5\nm :: %v\ntwice :: fn() int { n * 2 }` }";
 	check([consts, "consts!(7)", "main :: fn() { print(m + twice()) }"], "17");
+}
+
+#[test]
+fn const_lands_in_a_library_module() {
+	let lib = [
+		"mk! :: fn() Ast { `pub x :: 3` }",
+		"mk!()",
+		"pub get :: fn() int { a : [x]int = .[]; a.len() }",
+	];
+	Project::new().main(["use m", "print(m.x, m.get())"]).lib("m", lib).check("3 3");
 }
 
 #[test]

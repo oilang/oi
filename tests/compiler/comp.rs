@@ -91,6 +91,8 @@ fn file_scope_comp_lands_items() {
 		.main(main)
 		.lib("posix", [r#"pub name :: fn() string do "posix""#])
 		.check("hi posix 1 2 posix posix");
+
+	fail("comp if math.pi > 3.0 { use math }", "import cycle");
 }
 
 #[test]

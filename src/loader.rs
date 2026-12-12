@@ -380,7 +380,8 @@ pub(crate) fn wrapped_def(e: &mut Expr) -> Option<(Option<Vis>, &mut String)> {
 		| Expr::StructDef(StructDef { name, .. })
 		| Expr::EnumDef(EnumDef { name, .. })
 		| Expr::TypeAlias { name, .. }
-		| Expr::TraitDef(TraitDef { name, .. }) => Some((None, name)),
+		| Expr::TraitDef(TraitDef { name, .. })
+		| Expr::Bind { mutable: false, name, .. } => Some((None, name)),
 		_ => None,
 	}
 }
@@ -861,7 +862,9 @@ impl Loader {
 							self.program.reexports.insert(format!("{}::{local}", m.name), target.clone());
 						}
 						m.scope.env.insert(format!("{local}!"), format!("{target}!"));
-						if m.scope.env.insert(local.clone(), target).is_some() {
+
+						let landed = m.scope.at(item.1).env.contains_key(local);
+						if m.scope.env.insert(local.clone(), target).is_some() || landed {
 							let msg = format!("`{local}` is already defined in module `{}`", m.name);
 							return Err(err(msg, *span, "conflicting import"));
 						}
