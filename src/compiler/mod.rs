@@ -1416,8 +1416,9 @@ impl<M: Module> Compiler<M> {
 									return fail(format!("`{tn}` has two blanket claims"), item.1, "one per trait");
 								}
 								self.world.blankets.push((p.bound.clone(), (tn.clone(), args.to_vec())));
+							} else {
+								self.world.generic_claims.insert((typ.clone(), tn.clone()), bounds.clone());
 							}
-							self.world.generic_claims.insert((typ.clone(), tn.clone()), bounds.clone());
 						}
 
 						// generic fills

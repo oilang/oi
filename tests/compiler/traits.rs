@@ -112,13 +112,14 @@ fn own_method_shadows_default() {
 		Animal :: trait {
 			speak : fn(self) string
 			shout :: fn(self) string { self.speak() + "!" }
+			loud :: fn(self) string { self.shout() }
 		}
 		Dog :: struct {}
 		Dog :< { shout :: fn(self; times: int) string { "WOOF" } }
 		Dog : Animal < { speak :: fn(self) string { "woof" } }
-		Dog.{}.shout(2)
+		Dog.{}.shout(2) + Dog.{}.loud()
 	};
-	check(src, "WOOF");
+	check(src, "WOOFwoof!");
 
 	let src = oi! {
 		Animal :: trait {
@@ -1136,6 +1137,7 @@ fn blanket_claims() {
 		"hi rex true false",
 	);
 	fail(&format!("{src}Dog : Greet < {{}}"), "`Dog` claims `Greet` twice");
+	check(&format!("{src}T :: struct {{}}\nprint(T is Greet)"), "false");
 }
 
 #[test]

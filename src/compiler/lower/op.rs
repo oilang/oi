@@ -257,6 +257,8 @@ impl<'a, M: Module> Translator<'a, M> {
 					.all(|(p, a)| self.types.value_param(p) || p.bound.as_ref().is_none_or(|b| self.claims(a, b)))
 			})
 			|| builtin_claim(typ, tn)
+			|| (matches!(role::key(tn), Some(role::EQ | role::PARTIAL_CMP | role::CMP))
+				&& matches!(typ, Typ::Tuple(fs) if !fs.is_empty() && fs.iter().all(|(_, t)| self.claims(t, tn))))
 			|| (self.world.fn_claims.iter()).any(|(t, shape, tps)| t == tn && self.fits_shape(shape, tps, typ))
 			|| (self.world.blankets.iter())
 				.any(|(bound, (t, _))| t == tn && bound.as_ref().is_some_and(|b| self.claims(typ, b)))

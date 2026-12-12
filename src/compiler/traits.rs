@@ -24,35 +24,24 @@ pub(crate) struct TraitBody<'a> {
 pub(crate) fn builtin_claim(typ: &Typ, tn: &str) -> bool {
 	use Typ::*;
 	let Some(tn) = role::key(tn) else { return false };
-	if matches!(tn, role::DISPLAY | role::DEBUG) {
-		return true;
-	}
-	if tn == role::LENGTH {
-		return matches!(typ, Str | Array(_) | FixedArray(..) | Map(..));
-	}
-	if tn == role::INTEGER {
-		return matches!(typ, Int(_) | UInt(_) | ISize | USize);
-	}
-	if tn == role::TUPLE {
-		return matches!(typ, Tuple(fs) if !fs.is_empty());
-	}
-	if tn == role::NUMBER {
-		return matches!(typ, Int(_) | UInt(_) | ISize | USize | Float(_));
-	}
-	let arith = matches!(
-		tn,
-		role::NEG | role::ADD | role::SUB | role::MUL | role::DIV | role::MOD | role::POW
-	);
-	if !(arith || matches!(tn, role::EQ | role::CMP | role::PARTIAL_CMP) || role::BITWISE.contains(&tn)) {
-		return false;
-	}
-	match typ {
-		Int(_) => true,
-		UInt(_) | ISize | USize => tn != role::NEG,
-		Float(_) => tn != role::MOD && !role::BITWISE.contains(&tn),
-		Bool | Atom => matches!(tn, role::EQ | role::CMP | role::PARTIAL_CMP),
-		Str => matches!(tn, role::EQ | role::CMP | role::PARTIAL_CMP | role::ADD),
-		Ast => tn == role::EQ,
+	let int = matches!(typ, Int(_) | UInt(_) | ISize | USize);
+	let cmp = matches!(tn, role::EQ | role::CMP | role::PARTIAL_CMP);
+	let bitwise = role::BITWISE.contains(&tn);
+	match tn {
+		role::DISPLAY | role::DEBUG => true,
+		role::LENGTH => matches!(typ, Str | Array(_) | FixedArray(..) | Map(..)),
+		role::INTEGER => int,
+		role::NUMBER => int || matches!(typ, Float(_)),
+		role::TUPLE => matches!(typ, Tuple(fs) if !fs.is_empty()),
+		_ if cmp || bitwise || matches!(tn.0, "Neg" | "Add" | "Sub" | "Mul" | "Div" | "Mod" | "Pow") => match typ {
+			Int(_) => true,
+			UInt(_) | ISize | USize => tn != role::NEG,
+			Float(_) => tn != role::MOD && !bitwise,
+			Bool | Atom => cmp,
+			Str => cmp || tn == role::ADD,
+			Ast => tn == role::EQ,
+			_ => false,
+		},
 		_ => false,
 	}
 }
@@ -299,6 +288,7 @@ pub(super) fn check_impls<'p>(
 		let Some((supers, def, home)) = types.traits.get(tn.as_str()) else {
 			return fail(format!("unknown trait `{tn}`"), span, "no such trait");
 		};
+
 		let (tparams, tfields, tmethods) = (&def.type_params, &def.fields, &def.methods);
 		let required = tparams.iter().filter(|p| p.default.is_none()).count();
 		if args.len() > tparams.len() || args.len() < required {
@@ -314,6 +304,7 @@ pub(super) fn check_impls<'p>(
 				return fail(msg, span, "missing supertrait impl");
 			}
 		}
+
 		let mut sig_params = types.type_params.clone();
 		let me = [("Self".to_string(), TypeExpr::Name(typ.into()))];
 		for (i, p) in tparams.iter().enumerate() {
@@ -321,10 +312,12 @@ pub(super) fn check_impls<'p>(
 			let Some((te, sp)) = arg else { continue };
 			sig_params.insert(p.name.clone(), types.with_scope(scope).resolve(&te, sp)?);
 		}
+
 		let assoc = claim_assoc(methods, tfields, &trait_args(tparams, args));
 		for (name, te) in &assoc {
 			sig_params.insert(name.clone(), types.with_scope(scope).resolve(&subst(te, &me), span)?);
 		}
+
 		for tf in tfields {
 			if is_assoc_type(tf) {
 				if assoc.iter().all(|(n, _)| *n != tf.name) {
@@ -333,6 +326,7 @@ pub(super) fn check_impls<'p>(
 				}
 				continue;
 			}
+
 			let want = (types.with_type_params(&sig_params).with_scope(home)).resolve(&subst(&tf.typ, &me), tf.span)?;
 			// let embedded structs satisfy field requirements
 			let stored = field_slot(&types, typ, &tf.name).map(|(_, t)| t);
@@ -346,6 +340,7 @@ pub(super) fn check_impls<'p>(
 			if stored.is_some() {
 				return missing();
 			}
+
 			let key = format!("{typ}::{}", tf.name);
 			let lit = match consts.get(&key) {
 				Some(c) => c.clone(),
@@ -411,14 +406,19 @@ pub(super) fn check_impls<'p>(
 
 			// check whether an overlapping fill is already present
 			let key = (typ.to_string(), name.clone());
-			let fn_key = format!("{typ}.{name}");
+			let mut fn_key = format!("{typ}.{name}");
 			if (decl.body.is_empty() || !defaults.contains_key(&key))
 				&& let Some(f) = others.iter().find(|f| f.key == fn_key)
 			{
+				let (got, want) = (sig(&f.params, &f.ret)?, sig(params, ret)?);
 				if decl.body.is_empty() {
-					same_sig(name, sig(&f.params, &f.ret)?, sig(params, ret)?, span)?;
+					same_sig(name, got, want, span)?;
+					continue;
 				}
-				continue;
+				if got == want || via.is_some() {
+					continue;
+				}
+				fn_key += "#default";
 			}
 
 			let (params, ret, body, default) = if let (Some(field), Some(lent)) = (via, &lent) {

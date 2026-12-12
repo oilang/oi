@@ -173,6 +173,7 @@ fn def_rejections() {
 	fail("A :: struct { a: A }", "has infinite size");
 	fail("Wallet :: struct { cash: Money }", "unknown type `Money`");
 	fail("x : struct { a: int }", "");
+	fail("P :: struct { x: int, x: int }", "duplicate field `x`");
 }
 
 #[test]

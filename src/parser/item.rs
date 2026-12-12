@@ -133,8 +133,13 @@ pub(super) fn item<'token, I: Tokens<'token>>(
 				.or(just(Token::Comp).rewind().ignore_then(p.expr.clone()).map(Member::Fn))
 				.or(embedded.map(Member::Field)),
 		))
-		.map_with(|((name, type_params), members), ex| {
+		.validate(|((name, type_params), members), ex, emitter| {
 			let (fields, fills, _) = split_members(members);
+			for (at, field) in fields.iter().enumerate().filter(|(_, field)| field.name != "_") {
+				if fields[..at].iter().any(|prev| prev.name == field.name) {
+					emitter.emit(I::fault(field.span, format!("duplicate field `{}`", field.name)));
+				}
+			}
 			(
 				Expr::StructDef(Box::new(StructDef { name, type_params, fields, fills })),
 				ex.span(),

@@ -139,6 +139,7 @@ fn bounds() {
 	check(["Cmp :: trait {}", "int :< Cmp", src], "7");
 	fail(["Cmp :: trait {}", src], "does not claim");
 	fail(src.replace("Cmp", "Cpm").as_str(), "unknown trait");
+	check(src.replace("3, 7", r#"(1, "b"), (1, "a")"#).as_str(), r#"(1, "b")"#);
 }
 
 #[test]

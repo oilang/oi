@@ -605,6 +605,12 @@ impl<'a, M: Module> Translator<'a, M> {
 					Some(ext) => (ext.clone(), ext),
 					None => (format!("{sname}.{method}"), format!("{base}.{method}")),
 				};
+
+				// call sibling defaults
+				let shadowed = format!("{key}#default");
+				if self.default && self.self_type.as_ref() == Some(&sname) && self.funcs.contains_key(&shadowed) {
+					key = shadowed;
+				}
 				self.check_type_args(method, &gkey, type_args, expr.1)?;
 
 				if let Some((_, rt)) = bound.as_ref().filter(|_| base == "fn") {
