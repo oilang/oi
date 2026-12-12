@@ -307,19 +307,13 @@ fn shadow_params(params: &[Param], mut body: Vec<Spanned<Expr>>) -> Vec<Spanned<
 
 // Assemble a fn item.
 fn fn_def(
-	(name, mut type_params): (String, Vec<TypeParam>),
-	params: Option<(Vec<Param>, bool)>,
+	(name, type_params): (String, Vec<TypeParam>),
+	(params, params_tuple): (Vec<Param>, bool),
 	ret: Option<Spanned<TypeExpr>>,
+	wheres: Vec<(TypeExpr, String)>,
 	body: Vec<Spanned<Expr>>,
 	span: Span,
 ) -> Spanned<Expr> {
-	let (params, params_tuple) = params.unwrap_or_else(|| {
-		type_params.push(TypeParam {
-			name: "$I".into(),
-			..TypeParam::default()
-		});
-		(vec![Param::new("$".into(), TypeExpr::Name("$I".into()), span)], false)
-	});
 	let body = shadow_params(&params, body);
 	(
 		Expr::Fn(Box::new(Func {
@@ -328,6 +322,7 @@ fn fn_def(
 			params,
 			params_tuple,
 			ret: ret.map(Box::new),
+			wheres,
 			body,
 		})),
 		span,
@@ -491,7 +486,9 @@ where
 	.boxed();
 
 	// optional return type annotation, optionally bound to a name
-	let ret = spanned(type_expr.clone()).or_not();
+	let ret = spanned(type_expr.clone())
+		.and_is(just(Token::Ident("where".into())).not())
+		.or_not();
 	let typed = just(Token::Colon)
 		.ignore_then(spanned(type_expr.clone()))
 		.then(just(Token::Assign).ignore_then(expr.clone()).or_not());
@@ -575,11 +572,11 @@ where
 		.map_with(|(((name, (params, params_tuple)), ret), body), ex| {
 			let func = Func {
 				name,
-				type_params: vec![],
 				params,
 				params_tuple,
 				ret: ret.map(Box::new),
 				body,
+				..Func::default()
 			};
 			(Expr::MacroDef(Box::new(func)), ex.span())
 		});

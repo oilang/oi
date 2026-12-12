@@ -2727,6 +2727,12 @@ main :: fn() {
 		if a > b { a } else { b }
 	}
 
+	# a `where` clause guards params
+	Pair[T] :: struct { a: T, b: T }
+	Pair[T] :< {
+		sum :: fn(self) T where T: Add { self.a + self.b }
+	}
+
 	## annotations
 
 	# an annotation is a comptime known value attached with @

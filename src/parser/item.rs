@@ -36,19 +36,23 @@ pub(super) fn item<'token, I: Tokens<'token>>(
 		.map(|v| v.unwrap_or(Vis::Pub));
 
 	// fn defs
+	let pred = ident().map(TypeExpr::Name).then_ignore(just(Token::Colon));
+	let wheres = list1(pred.then(p.dotted_name.clone()));
+	let wheres = just(Token::Ident("where".into())).ignore_then(wheres).or_not();
 	let func = item_head
 		.clone()
 		.then(spanned(just(Token::Comp).to(Expr::Ident("comp".into()))).or_not())
 		.then_ignore(just(Token::Fn))
 		.then(p.params.clone())
 		.then(p.fn_ret.clone())
-		.then(p.block.clone())
+		.then(wheres.then(p.block.clone()))
 		.then_ignore(just(Token::Pipeline).not())
-		.validate(|((((head, comp), params), (bound, ret)), body), ex, emitter| {
+		.validate(|((((head, comp), params), (bound, ret)), (wheres, body)), ex, emit| {
 			if let Some(slot) = bound.iter().find(|s| params.0.iter().any(|p| p.name == s.name)) {
-				emitter.emit(I::fault(slot.span, format!("duplicate argument `{}`", slot.name)));
+				emit.emit(I::fault(slot.span, format!("duplicate argument `{}`", slot.name)));
 			}
-			let f = fn_def(head, Some(params), ret, named_ret(bound, body, ex.span()), ex.span());
+			let body = named_ret(bound, body, ex.span());
+			let f = fn_def(head, params, ret, wheres.unwrap_or_default(), body, ex.span());
 			match comp {
 				Some(c) => (Expr::Annotated(vec![c], Box::new(f)), ex.span()),
 				None => f,
@@ -262,7 +266,7 @@ pub(super) fn item<'token, I: Tokens<'token>>(
 		.then_ignore(just(Token::Fn))
 		.then(p.params.clone())
 		.then(p.ret.clone())
-		.map_with(|((name, params), ret), ex| fn_def((name, vec![]), Some(params), ret, vec![], ex.span()));
+		.map_with(|((name, params), ret), ex| fn_def((name, vec![]), params, ret, vec![], vec![], ex.span()));
 	let supers = just(Token::DoubleColon)
 		.to(vec![])
 		.or(just(Token::Colon).ignore_then(list(ident())).then_ignore(just(Token::Colon)));
@@ -307,7 +311,7 @@ pub(super) fn item<'token, I: Tokens<'token>>(
 	let bare_fill = ident()
 		.then_ignore(just(Token::DoubleColon))
 		.then(p.block.clone())
-		.map_with(|(name, body), ex| fn_def((name, vec![]), Some((vec![], false)), None, body, ex.span()));
+		.map_with(|(name, body), ex| fn_def((name, vec![]), (vec![], false), None, vec![], body, ex.span()));
 	// associated consts
 	let const_fill = ident()
 		.then_ignore(just(Token::DoubleColon))

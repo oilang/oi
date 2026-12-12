@@ -484,8 +484,7 @@ fn bracket_copy((e, span): &Spanned<Expr>, anns: &HashMap<String, Vec<Annotation
 		type_params,
 		params: vec![],
 		params_tuple: true,
-		ret: func.ret.clone(),
-		body: func.body.clone(),
+		..Func::clone(func)
 	}));
 	Some((copy, *span))
 }
@@ -625,10 +624,7 @@ pub(crate) fn fold(
 	let thunk = (
 		Expr::Fn(Box::new(Func {
 			name: name.clone(),
-			type_params: vec![],
-			params: vec![],
 			params_tuple: true,
-			ret: None,
 			body: vec![(
 				Expr::Call {
 					name: "core::__comp_yield".into(),
@@ -637,6 +633,7 @@ pub(crate) fn fold(
 				},
 				span,
 			)],
+			..Func::default()
 		})),
 		span,
 	);

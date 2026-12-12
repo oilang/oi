@@ -71,6 +71,7 @@ struct FnItem<'a> {
 	params_tuple: bool,
 	ret: TypeSlot,
 	body: &'a [Spanned<Expr>],
+	wheres: &'a [(TypeExpr, String)],
 	default: bool,
 	span: Span,
 }
@@ -85,6 +86,7 @@ impl<'a> FnItem<'a> {
 			params_tuple,
 			ret,
 			body,
+			wheres: &[],
 			default: false,
 			span,
 		}
@@ -116,6 +118,7 @@ pub(crate) struct FnSig {
 	pub pure: bool,
 	pub default: bool,
 	pub span: Span,
+	pub wheres: Vec<(Typ, String)>,
 }
 
 impl FnSig {
@@ -207,6 +210,7 @@ pub(crate) struct GenericFnDef {
 	pub ret: TypeSlot,
 	pub body: Vec<Spanned<Expr>>,
 	pub type_params: Vec<TypeParam>,
+	pub wheres: Vec<(TypeExpr, String)>,
 	pub captures: Vec<(String, Typ, bool)>,
 	pub self_name: Option<String>,
 	pub self_typ: Option<TypeExpr>,
@@ -221,7 +225,7 @@ impl GenericFnDef {
 	// A top-level generic fn, with the default ctx and no captures.
 	fn new(
 		(params, params_tuple, ret): FillSig,
-		body: &[Spanned<Expr>],
+		func: &Func,
 		type_params: Vec<TypeParam>,
 		module: &str,
 		span: Span,
@@ -230,8 +234,9 @@ impl GenericFnDef {
 			params,
 			params_tuple,
 			ret,
-			body: body.to_vec(),
+			body: func.body.clone(),
 			type_params,
+			wheres: func.wheres.clone(),
 			captures: vec![],
 			self_name: None,
 			self_typ: None,
@@ -1057,7 +1062,7 @@ impl<M: Module> Compiler<M> {
 			let def = GenericFnDef {
 				self_typ: Some(self_typ),
 				default: claim.default,
-				..GenericFnDef::new((params, params_tuple, ret), &fill.body, all_params, &scope.module, m.1)
+				..GenericFnDef::new((params, params_tuple, ret), fill, all_params, &scope.module, m.1)
 			};
 			self.world.generic_fns.insert(key, def);
 		}
@@ -1483,7 +1488,7 @@ impl<M: Module> Compiler<M> {
 					let mut type_params = func.type_params.clone();
 					qualify_bounds(scope, &mut type_params);
 					let sig = (func.params.clone(), func.params_tuple, func.ret.clone());
-					let def = GenericFnDef::new(sig, &func.body, type_params, &scope.module, item.1);
+					let def = GenericFnDef::new(sig, func, type_params, &scope.module, item.1);
 					self.world.generic_fns.insert(func.name.clone(), def);
 				}
 				Expr::Fn(func) => {
@@ -1846,6 +1851,9 @@ impl<M: Module> Compiler<M> {
 			sig.pure = pure.is_some();
 			sig.default = item.default;
 			sig.span = item.span;
+			sig.wheres = (item.wheres.iter())
+				.map(|(te, bound)| Ok((types.resolve(te, item.span)?, types.scope.qualify_trait(bound))))
+				.collect::<Result<_, Diagnostic>>()?;
 			funcs.insert(item.key.clone(), sig);
 		}
 
@@ -2428,6 +2436,7 @@ impl<M: Module> Compiler<M> {
 			pure: false,
 			default: false,
 			span: Span::default(),
+			wheres: vec![],
 		}
 	}
 

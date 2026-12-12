@@ -328,13 +328,14 @@ pub enum Expr {
 	Doc(Vec<String>),
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Func {
 	pub name: String,
 	pub type_params: Vec<TypeParam>,
 	pub params: Vec<Param>,
 	pub params_tuple: bool,
 	pub ret: TypeSlot,
+	pub wheres: Vec<(TypeExpr, String)>,
 	pub body: Vec<Spanned<Expr>>,
 }
 
@@ -428,9 +429,12 @@ impl Expr {
 	pub fn types(&mut self) -> Vec<&mut TypeExpr> {
 		match self {
 			Expr::Bind { typ: Some((t, _)), .. } | Expr::Cast { target: (t, _), .. } => vec![t],
-			Expr::Fn(Func { params, ret, .. })
-			| Expr::AnonFn { params, ret, .. }
-			| Expr::MacroDef(Func { params, ret, .. }) => {
+			Expr::Fn(Func { params, ret, wheres, .. }) => {
+				let ret = ret.iter_mut().map(|(t, _)| t);
+				let wheres = wheres.iter_mut().map(|(t, _)| t);
+				params.iter_mut().map(|p| &mut p.typ).chain(ret).chain(wheres).collect()
+			}
+			Expr::AnonFn { params, ret, .. } | Expr::MacroDef(Func { params, ret, .. }) => {
 				let ret = ret.iter_mut().map(|(t, _)| t);
 				params.iter_mut().map(|p| &mut p.typ).chain(ret).collect()
 			}

@@ -272,25 +272,25 @@ rune : Ordinal < {
 	}
 
 	## Adds up the items.
-	sum :: fn(self) out: Item {
+	sum :: fn(self) out: Item where Item: Add {
 		loop x in self do out = out + x
 		out
 	}
 
 	## Multiplies the items together.
-	product :: fn(self) out: Item {
+	product :: fn(self) out: Item where Item: Mul {
 		out = 1
 		loop x in self do out = out * x
 		out
 	}
 
 	## The smallest item.
-	min :: fn(self) ?Item {
+	min :: fn(self) ?Item where Item: Cmp {
 		self.reduce { if $.1 < $.0 do $.1 else do $.0 }
 	}
 
 	## The largest item.
-	max :: fn(self) ?Item {
+	max :: fn(self) ?Item where Item: Cmp {
 		self.reduce { if $.1 > $.0 do $.1 else do $.0 }
 	}
 
@@ -440,10 +440,10 @@ ScanIter[I, T, U] : Iterator[U] < {
 	}
 
 	reduce :: fn(self; f: fn(V, V) V) ?V { self.iter().reduce(f) }
-	sum :: fn(self) V { self.iter().sum() }
-	product :: fn(self) V { self.iter().product() }
-	min :: fn(self) ?V { self.iter().min() }
-	max :: fn(self) ?V { self.iter().max() }
+	sum :: fn(self) V where V: Add { self.iter().sum() }
+	product :: fn(self) V where V: Mul { self.iter().product() }
+	min :: fn(self) ?V where V: Cmp { self.iter().min() }
+	max :: fn(self) ?V where V: Cmp { self.iter().max() }
 
 	count :: fn(self; predicate: fn(V) bool = do true) int {
 		self.iter().count(predicate)

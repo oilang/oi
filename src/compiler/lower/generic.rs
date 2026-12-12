@@ -250,6 +250,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		}
 
 		let sig = self.declare_instance(name, def, infer.subst)?;
+		self.check_wheres(&sig, span)?;
 		if let Some((_, recv)) = &recv {
 			let header = |method: &str| format!("{}\n{method}: {}", self.world.map.header(def.span), sig.value_typ());
 			self.hover(recv.1.end..span.end, name, header);
@@ -263,6 +264,18 @@ impl<'a, M: Module> Translator<'a, M> {
 		let out = self.emit_call_at(&sig, &vals, Some(span));
 		self.reload_lent(&lent)?;
 		Ok(out)
+	}
+
+	// Fail unless each `where` is satisfied.
+	pub(super) fn check_wheres(&self, sig: &FnSig, span: Span) -> Result<(), Diagnostic> {
+		match sig.wheres.iter().find(|(typ, bound)| !self.claims(typ, bound)) {
+			Some((typ, bound)) => fail(
+				format!("`{typ}` does not claim `{bound}`"),
+				span,
+				"required by a `where` clause",
+			),
+			None => Ok(()),
+		}
 	}
 
 	// Instantiate a generic fill from the receiver type.
@@ -355,6 +368,10 @@ impl<'a, M: Module> Translator<'a, M> {
 			return Ok(sig.clone());
 		}
 
+		let wheres = (def.wheres.iter())
+			.map(|(te, bound)| Ok((types.resolve(te, def.span)?, types.scope.qualify_trait(bound))))
+			.collect::<Result<_, Diagnostic>>()?;
+
 		let depth = self.out.depths.get(&self.out.lowering).map_or(1, |d| d + 1);
 		if depth > MAX_GENERIC_DEPTH {
 			let name = name.split('#').next().unwrap_or(name);
@@ -398,7 +415,9 @@ impl<'a, M: Module> Translator<'a, M> {
 			pure: def.pure || has_ann(self.types.consts.anns, name, role::PURE.path()),
 			default: def.default,
 			span: def.span,
+			wheres,
 		};
+
 		self.out.mono.insert(sym.clone(), fn_sig.clone());
 		self.out.pending.push((sym, def.clone(), subst));
 		Ok(fn_sig)

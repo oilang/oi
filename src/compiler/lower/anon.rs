@@ -200,6 +200,7 @@ impl<'a, M: Module> Translator<'a, M> {
 			ret: Some(Box::new(ret_te)),
 			body,
 			type_params: vec![],
+			wheres: vec![],
 			captures: resolved.iter().map(|(n, t, boxed, _)| (n.clone(), t.clone(), *boxed)).collect(),
 			self_name,
 			self_typ: None,

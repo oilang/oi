@@ -1352,3 +1352,13 @@ fn orphan_claims_count_trait_args() {
 		"is an orphan claim",
 	);
 }
+
+#[test]
+fn where_fails_at_the_call() {
+	// NOTE: `sum` has a `where` clause now
+	let err = fail(
+		["P :: struct { x: int }", "print([]P.[.{ 1 }].sum())"],
+		"`P` does not claim `core::Add`",
+	);
+	assert!(err.contains("<stdin>:2:"), "{err}");
+}
