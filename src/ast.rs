@@ -642,6 +642,11 @@ pub enum BinOp {
 	Mod,
 	FloorMod,
 	Pow,
+	AddSat,
+	SubSat,
+	MulSat,
+	PowSat,
+	ShlSat,
 	BitAnd,
 	BitOr,
 	BitXor,
@@ -659,6 +664,10 @@ pub enum BinOp {
 	Send,
 }
 
+impl BinOp {
+	pub const SATURATING: [Self; 5] = [Self::AddSat, Self::SubSat, Self::MulSat, Self::PowSat, Self::ShlSat];
+}
+
 // An operator as a fn value.
 #[derive(Debug, Clone, Copy)]
 pub enum OpRef {
@@ -673,6 +682,11 @@ impl fmt::Display for BinOp {
 			BinOp::Sub => "-",
 			BinOp::Mul => "*",
 			BinOp::Pow => "**",
+			BinOp::AddSat => "+|",
+			BinOp::SubSat => "-|",
+			BinOp::MulSat => "*|",
+			BinOp::PowSat => "**|",
+			BinOp::ShlSat => "<<|",
 			BinOp::Div => "/",
 			BinOp::Mod => "%",
 			BinOp::FloorMod => "%%",

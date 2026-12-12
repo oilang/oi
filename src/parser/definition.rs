@@ -879,6 +879,13 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 			binop(12, Token::PercentPercent, BinOp::FloorMod),
 			binop(11, Token::Plus, BinOp::Add),
 			binop(11, Token::Minus, BinOp::Sub),
+			(
+				binop_with(right(13), empty().boxed(), Token::Sat(BinOp::PowSat), BinOp::PowSat),
+				binop(12, Token::Sat(BinOp::MulSat), BinOp::MulSat),
+				binop(11, Token::Sat(BinOp::AddSat), BinOp::AddSat),
+				binop(11, Token::Sat(BinOp::SubSat), BinOp::SubSat),
+				binop(10, Token::Sat(BinOp::ShlSat), BinOp::ShlSat),
+			),
 			// bitwise
 			(
 				binop(10, Token::LtLt, BinOp::Shl),

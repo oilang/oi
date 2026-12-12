@@ -125,6 +125,7 @@ pub(super) fn stmt<'token, I: Tokens<'token>>(
 		just(Token::PlusEq).to(Some(BinOp::Add)),
 		just(Token::MinusEq).to(Some(BinOp::Sub)),
 		just(Token::StarStarEq).to(Some(BinOp::Pow)),
+		select! { Token::SatEq(op) => Some(op) },
 		just(Token::StarEq).to(Some(BinOp::Mul)),
 		just(Token::SlashEq).to(Some(BinOp::Div)),
 		just(Token::PercentEq).to(Some(BinOp::Mod)),

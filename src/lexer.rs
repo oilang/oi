@@ -7,6 +7,8 @@ use chumsky::span::SimpleSpan;
 use logos::{Lexer, Logos};
 use rustc_hash::FxHashSet;
 
+use crate::ast::BinOp;
+
 // An interned string, so tokens copy and compare by pointer.
 #[derive(Clone, Copy, Eq)]
 pub struct Sym(&'static str);
@@ -111,6 +113,11 @@ fn lex_long(lex: &mut Lexer<Token>, escaped: bool) -> Option<Sym> {
 	}
 	lex.bump(rest.len());
 	None
+}
+
+// Name a saturating operator, with or without its `=`.
+fn saturating(lex: &mut Lexer<Token>) -> Option<BinOp> {
+	(BinOp::SATURATING.into_iter()).find(|op| lex.slice().starts_with(&op.to_string()))
 }
 
 // Bit pattern, so the whole 128-bit range lexes.
@@ -280,6 +287,12 @@ pub enum Token {
 	Percent,
 	#[token("%%")]
 	PercentPercent,
+
+	// saturating operators and their assign forms
+	#[regex(r"(\+|-|\*\*?|<<)\|", saturating)]
+	Sat(BinOp),
+	#[regex(r"(\+|-|\*\*?|<<)\|=", saturating)]
+	SatEq(BinOp),
 
 	// compound assignment operators
 	#[token("+=")]
@@ -464,6 +477,8 @@ impl fmt::Display for Token {
 			Token::MinusEq => write!(f, "-="),
 			Token::StarEq => write!(f, "*="),
 			Token::StarStarEq => write!(f, "**="),
+			Token::Sat(op) => write!(f, "{op}"),
+			Token::SatEq(op) => write!(f, "{op}="),
 			Token::SlashEq => write!(f, "/="),
 			Token::PercentEq => write!(f, "%="),
 			Token::PercentPercentEq => write!(f, "%%="),

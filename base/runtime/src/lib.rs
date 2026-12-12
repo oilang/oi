@@ -228,6 +228,16 @@ pub extern "C" fn pow_int(base: i64, exp: i64) -> i64 {
 	base.wrapping_pow(exp as u32)
 }
 
+// Saturate integer exponents.
+#[unsafe(export_name = "oi_pow_sat")]
+pub extern "C" fn pow_sat(base: i128, exp: i128) -> i128 {
+	if exp < 0 {
+		fatal!("negative exponent: {exp}");
+	}
+	// past 128 bits only the exponent's parity matters
+	base.saturating_pow(exp.min(i128::BITS as i128 + exp % 2) as u32)
+}
+
 #[unsafe(export_name = "oi_pow_wide")]
 pub extern "C" fn pow_wide(base: i128, exp: i64) -> i128 {
 	if exp < 0 {

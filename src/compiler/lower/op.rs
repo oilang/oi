@@ -450,7 +450,7 @@ impl<'a, M: Module> Translator<'a, M> {
 			}
 			(Typ::UInt(_) | Typ::USize, Typ::Float(_)) => self.b.ins().fcvt_from_uint(cl, val),
 			(_, Typ::Float(_)) => self.b.ins().fcvt_from_sint(cl, val),
-			(Typ::UInt(_), _) => self.intcast(val, cl, false),
+			(Typ::UInt(_) | Typ::USize, _) => self.intcast(val, cl, false),
 			_ => self.intcast(val, cl, true),
 		}
 	}
@@ -494,6 +494,12 @@ impl<'a, M: Module> Translator<'a, M> {
 		r: &Spanned<Expr>,
 		span: Span,
 	) -> Result<TypedVal, Diagnostic> {
+		// NOTE: saturating ops are int-only, so they skip overloads
+		if BinOp::SATURATING.contains(&op) {
+			let (lhs, rhs) = self.operands(l, r, |_, lt| lt.clone())?;
+			return self.arith(op, lhs, rhs, r, span);
+		}
+
 		let (method, tn) = match op {
 			BinOp::Add => ("add", role::ADD),
 			BinOp::Sub => ("sub", role::SUB),
@@ -674,7 +680,8 @@ impl<'a, M: Module> Translator<'a, M> {
 				BinOp::Add | BinOp::Sub | BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor
 			);
 		let diff = op == BinOp::Sub && rt == Typ::Rune;
-		let (rv, rt) = match (matches!(op, BinOp::Shl | BinOp::Shr) && int(&lt) || rune) && int(&rt) {
+		let rhs = (rv, rt.clone());
+		let (rv, rt) = match (matches!(op, BinOp::Shl | BinOp::ShlSat | BinOp::Shr) && int(&lt) || rune) && int(&rt) {
 			true => (self.numcast(rv, &rt, &lt), lt.clone()),
 			false => (rv, rt),
 		};
@@ -702,6 +709,70 @@ impl<'a, M: Module> Translator<'a, M> {
 				);
 			}
 		};
+
+		if BinOp::SATURATING.contains(&op) {
+			let cl = cl_type(&lt, self.int);
+			let Some((min, max)) = lt.int_bounds().filter(|_| cl != types::I128) else {
+				return fail(format!("cannot apply `{op}` to {lt}"), span, "only ints up to 64 bits");
+			};
+
+			let flagged = match (op, min < 0) {
+				_ if max - min != (1 << cl.bits()) - 1 => None,
+				(BinOp::AddSat, true) => Some(self.b.ins().sadd_overflow(lv, rv)),
+				(BinOp::AddSat, false) => Some(self.b.ins().uadd_overflow(lv, rv)),
+				(BinOp::SubSat, true) => Some(self.b.ins().ssub_overflow(lv, rv)),
+				(BinOp::SubSat, false) => Some(self.b.ins().usub_overflow(lv, rv)),
+				(BinOp::MulSat, true) => Some(self.b.ins().smul_overflow(lv, rv)),
+				(BinOp::MulSat, false) => Some(self.b.ins().umul_overflow(lv, rv)),
+				_ => None,
+			};
+
+			if let Some((out, over)) = flagged {
+				// an overflow clamps
+				let under = match (op, min < 0) {
+					(BinOp::MulSat, true) => {
+						let signs = self.b.ins().bxor(lv, rv);
+						self.b.ins().icmp_imm_s(IntCC::SignedLessThan, signs, 0)
+					}
+					(_, true) => self.b.ins().icmp_imm_s(IntCC::SignedLessThan, lv, 0),
+					(_, false) => self.b.ins().iconst(types::I8, (op == BinOp::SubSat) as i64),
+				};
+				let [low, high] = [min, max].map(|n| self.int_const(cl, n));
+				let edge = self.b.ins().select(under, low, high);
+				return Ok((self.b.ins().select(over, edge, out), lt));
+			}
+
+			// the rest run at 128 bits, where 64-bit operands can't overflow, then clamp
+			let wide = Typ::Int(128);
+			let (left, right) = (self.numcast(lv, &lt, &wide), self.numcast(rhs.0, &rhs.1, &wide));
+			let out = match op {
+				BinOp::AddSat => self.b.ins().iadd(left, right),
+				BinOp::SubSat => self.b.ins().isub(left, right),
+				BinOp::MulSat => self.b.ins().imul(left, right),
+				BinOp::PowSat => self.rt_call("pow_sat", &[left, right]).unwrap(),
+				_ => {
+					if self.types.const_int(&r.0).is_some_and(|n| n < 0) {
+						return fail("negative shift count", r.1, "must be 0 or more");
+					}
+
+					let [zero, most] = [0, 64].map(|n| self.int_const(types::I128, n));
+
+					let negative = self.b.ins().icmp(IntCC::SignedLessThan, right, zero);
+					self.trap_if(negative, "negative shift count", span)?;
+
+					let count = self.b.ins().umin(right, most);
+					self.b.ins().ishl(left, count)
+				}
+			};
+
+			// negative
+			let wrapped = min == 0 && op != BinOp::SubSat;
+			let [low, high] = [min, max].map(|n| self.int_const(types::I128, n));
+			let under = self.b.ins().icmp(IntCC::SignedLessThan, out, low);
+			let out = self.b.ins().select(under, if wrapped { high } else { low }, out);
+			let out = self.b.ins().smin(out, high);
+			return Ok((self.numcast(out, &wide, &lt), lt));
+		}
 
 		if let (BinOp::Mod | BinOp::FloorMod, NumKind::Float) = (op, kind) {
 			// TODO: cranelift has no float remainder

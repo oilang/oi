@@ -1488,10 +1488,10 @@ main :: fn() {
 
 	# precedence, tightest first. every infix operator is left-associative except `**`
 	#   .  []  ()  ?  ^
-	#   @  -  !  **
-	#   *  /  %  %%
-	#   +  -
-	#   <<  >>
+	#   @  -  !  **  **|
+	#   *  /  %  %%  *|
+	#   +  -  +|  -|
+	#   <<  >>  <<|
 	#   &
 	#   ~
 	#   ..  ..=
@@ -1529,7 +1529,12 @@ main :: fn() {
 	nums << 2 << 3
 	assert! nums == [ 1, 2, 3 ]
 
-	# every binary operator has an assign form: += -= *= **= /= %= %%= &= |= ~= <<= >>=
+	# saturating ops clamp to the type's range instead of wrapping: +| -| *| <<| **|
+	assert! u8.(250) +| 10 == 255 && u8.(3) -| 5 == 0
+	assert! int.max +| 1 == int.max && 0 -| int.min == int.max
+	assert! i8.(1) <<| 7 == 127 && u8.(2) **| 9 == 255
+
+	# every binary operator has an assign form: += -= *= **= /= %= %%= &= |= ~= <<= >>= +|= -|= *|= **|= <<|=
 	flags := 0b1100
 	flags |= 0b0001
 	flags ~= 0b1000

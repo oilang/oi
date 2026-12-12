@@ -50,3 +50,16 @@ fn const_folding() {
 		"-9223372036854775808 255 ab -9223372036854775808",
 	);
 }
+
+#[test]
+fn saturating() {
+	let src = oi! {
+		x, n := i8.(-1), 256
+		x <<|= 8
+		print(x, u8.(1) <<| n, u8.(3) -| 5, i7.(60) +| 10, 2 +| 3 *| 4, 0 -| int.min, u64.max *| u64.max, u8.(2) **| 9)
+	};
+	check(src, "-128 255 0 63 14 9223372036854775807 18446744073709551615 255");
+	fail("1.5 +| 2.0", "only ints up to 64 bits");
+	fail("1 <<| -1", "negative shift count");
+	fail_rt("a := -1; 1 <<| a", "negative shift count");
+}
