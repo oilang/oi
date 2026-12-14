@@ -27,13 +27,92 @@ test! "clamp" {
 test! "roots and rounding" {
 	assert! math.abs(math.sqrt(2) - math.sqrt2) < 1e-15
 	assert! math.hypot(3, 4) == 5
-	assert! math.round(-2.5) == -3 && math.trunc(-2.7) == -2
+	assert! math.round(-2.5) == -3
+	assert! math.trunc(-2.7) == -2
 	assert! math.lerp(0, 10, 0.25) == 2.5
 	assert! math.inverse_lerp(10, 20, 15) == 0.5
 	assert! math.remap(15, 10, 20, 0, 100) == 50
-	assert! math.sign(-3) == -1 && math.sign(0.0) == 0 && math.sign(2.5) == 1
+
+	assert! math.sign(-3) == -1
+	assert! math.sign(0.0) == 0
+	assert! math.sign(2.5) == 1
+
+	assert! math.move_toward(0, 10, 3) == 3
+	assert! math.move_toward(5.0, 4.0, 3.0) == 4.0
+
+	assert! math.wrap(1, 2, 5) == 4
+	assert! math.smoothstep(0, 4, 1) == 0.15625
+
 	assert! math.abs(math.atan2(-1, -1) + 3 * math.pi / 4) < 1e-12
 	assert! math.abs(math.acos(0.5) - math.pi / 3) < 1e-12
+}
+
+test! "wrapping and closeness" {
+	assert! math.fract(-1.25) == 0.75
+	assert! math.wrap(-0.5, 0.0, 2.0) == 1.5
+
+	assert! math.is_close(0.1 + 0.2, 0.3)
+	assert! !math.is_close(1.0, 1.001)
+	assert! math.is_close(1.0, 1.001, 1e-2)
+	assert! math.is_close(math.angle_diff(3, -3), 2 * math.pi - 6)
+	assert! math.is_close(math.lerp_angle(3, -3, 0.5), math.pi)
+
+	assert! math.divide_euclid(-7, 2) == (-4, 1)
+	assert! math.modulo_euclid(-7, -2) == 1
+}
+
+test! "division flavors" {
+	loop (numer, denom, truncated, floored, euclid) in [(7 2 1 1 1) (-7 2 -1 1 1) (7 -2 1 -1 1) (-7 -2 -1 -1 1)] {
+		assert! math.modulo_truncated(numer, denom) == truncated
+		assert! math.modulo_floored(numer, denom) == floored
+		assert! math.modulo_euclid(numer, denom) == euclid
+	}
+	assert! math.divide_truncated(-7, 2) == (-3, -1)
+	assert! math.divide_floored(7, -2) == (-4, -1)
+
+	assert! math.modulo_truncated(-7.5, 2.0) == -1.5
+	assert! math.modulo_floored(-7.5, 2.0) == 0.5
+	assert! math.modulo_truncated(1e22, 7.0) == 4.0
+	assert! math.modulo_truncated(5.0, 0.0).is_nan()
+
+	assert! math.egcd(240, 46) == (2, -9, 47)
+}
+
+test! "log1p expm1 and inverse hyperbolics" {
+	assert! math.log1p(1e-20) == 1e-20
+	assert! math.expm1(1e-20) == 1e-20
+	assert! math.is_close(math.log1p(1e-10), 9.9999999995e-11, 1e-15)
+	assert! math.is_close(math.expm1(1e-10), 1.00000000005e-10, 1e-15)
+	assert! math.expm1(-1000) == -1
+
+	loop x in [-3.0 -0.5 1e-12 0.25 2.0] {
+		assert! math.is_close(math.asinh(math.sinh(x)), x)
+		assert! math.is_close(math.atanh(math.tanh(x)), x)
+	}
+	assert! math.is_close(math.acosh(math.cosh(2.0)), 2.0)
+	assert! math.acosh(1) == 0
+	assert! math.acosh(0.5).is_nan()
+	assert! math.is_close(math.asinh(1e10), 23.718998110500402)
+}
+
+test! "easing and snapping" {
+	assert! math.smootherstep(0, 4, 2) == 0.5
+	assert! math.snap(7.3, 0.5) == 7.5
+	assert! math.ping_pong(7, 4) == 1
+	assert! math.ping_pong(5.5, 2.0) == 1.5
+	assert! math.damp(0, 10, 1e9, 1) == 10
+	assert! math.is_close(math.damp(0, 10, 2, 0.5), 10 - 10 / math.e)
+}
+
+test! "cbrt and hyperbolics" {
+	assert! math.cbrt(27) == 3
+	assert! math.cbrt(-8) == -2
+
+	assert! math.sinh(1e-10) == 1e-10
+	assert! math.is_close(math.sinh(1), 1.1752011936438014)
+	assert! math.is_close(math.cosh(1), 1.5430806348152437)
+	assert! math.is_close(math.tanh(0.5), 0.46211715726000974)
+	assert! math.tanh(-50) == -1
 }
 
 test! "vectors" {
@@ -76,6 +155,23 @@ test! "isqrt" {
 	loop (n, want) in [(0 0) (1 1) (15 3) (16 4) (17 4) (9223372036854775807 3037000499)] {
 		assert! math.isqrt(n) == want
 	}
+}
+
+test! "pow2 and alignment" {
+	loop (a, b, want) in [(7 2 4) (-7 2 -3) (7 -2 -3) (-7 -2 4) (6 3 2)] {
+		assert! math.div_ceil(a, b) == want
+	}
+
+	assert! math.is_pow2(64)
+	assert! !math.is_pow2(0)
+	assert! !math.is_pow2(96)
+
+	assert! math.next_pow2(1) == 1
+	assert! math.next_pow2(65) == 128
+
+	assert! math.align_up(13, 8) == 16
+	assert! math.align_up(16, 8) == 16
+	assert! math.align_down(13, 8) == 8
 }
 
 test! "bigint" {

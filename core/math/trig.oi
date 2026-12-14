@@ -1,0 +1,153 @@
+module math
+
+## Sine of `x`, in radians.
+## REF: https://dlmf.nist.gov/4.19
+pub sin :: fn(x: float) float {
+	if x != x || abs(x) == inf { return nan }
+
+	y := x - tau * floor(x / tau)
+	if y > pi { y -= tau }
+	if y > pi / 2.0 { y = pi - y }
+	if y < -(pi / 2.0) { y = -pi - y }
+
+	term := y
+	sum := y
+	last := 0.0
+	i := 1
+	loop sum != last {
+		last = sum
+		term = -term * y * y / float.(2 * i * (2 * i + 1))
+		sum += term
+		i += 1
+	}
+	sum
+}
+
+## Cosine of `x`, in radians.
+pub cos :: fn(x: float) float {
+	sin(pi / 2.0 - x)
+}
+
+## Tangent of `x`, in radians.
+pub tan :: fn(x: float) float {
+	sin(x) / cos(x)
+}
+
+## Length of the hypotenuse.
+pub hypot :: fn(x: float, y: float) float {
+	sqrt(x ** 2 + y ** 2)
+}
+
+# REF: https://github.com/golang/go/blob/master/src/math/atan.go, from Cephes atan.c
+atan_p :: [-8.750608600031904122785e-01, -1.615753718733365076637e+01, -7.500855792314704667340e+01, -1.228866684490136173410e+02, -6.485021904942025371773e+01]
+atan_q :: [2.485846490142306297962e+01, 1.650270098316988542046e+02, 4.328810604912902668951e+02, 4.853903996359136964868e+02, 1.945506571482613964425e+02]
+# what pi / 2.0 loses to rounding
+morebits :: 6.123233995736765886130e-17
+tan3pio8 :: 2.41421356237309504880
+
+# x + x^3 P(x^2) / Q(x^2), valid on [0, 0.66]
+xatan :: fn(x: float) float {
+	z :: x * x
+	p :: (((atan_p[0] * z + atan_p[1]) * z + atan_p[2]) * z + atan_p[3]) * z + atan_p[4]
+	q :: ((((z + atan_q[0]) * z + atan_q[1]) * z + atan_q[2]) * z + atan_q[3]) * z + atan_q[4]
+	x * z * p / q + x
+}
+
+## Arc tangent, in radians.
+pub atan :: fn(x: float) float {
+	if x == 0.0 do return x
+	if x < 0.0 do return -atan(-x)
+	if x <= 0.66 do return xatan(x)
+	if x > tan3pio8 do return pi / 2.0 - xatan(1.0 / x) + morebits
+	pi / 4.0 + xatan((x - 1.0) / (x + 1.0)) + 0.5 * morebits
+}
+
+## Angle of the point `(x, y)` from the positive x axis, in radians.
+pub atan2 :: fn(y: float, x: float) float {
+	match true {
+		x > 0.0 => atan(y / x),
+		x < 0.0 && y >= 0.0 => atan(y / x) + pi,
+		x < 0.0 => atan(y / x) - pi,
+		y > 0.0 => pi / 2.0,
+		y < 0.0 => -(pi / 2.0),
+		_ => 0.0,
+	}
+}
+
+## Arc sine, in radians.
+pub asin :: fn(x: float) float {
+	if abs(x) > 1.0 { return nan }
+	if abs(x) == 1.0 { return x * pi / 2.0 }
+	atan(x / sqrt(1.0 - x * x))
+}
+
+## Arc cosine, in radians.
+pub acos :: fn(x: float) float {
+	pi / 2.0 - asin(x)
+}
+
+## Hyperbolic sine.
+pub sinh :: fn(x: float) float {
+	if abs(x) > 0.5 { return (exp(x) - exp(-x)) / 2.0 }
+
+	# the difference cancels near zero, so sum the series there
+	term := x
+	sum := x
+	last := 0.0
+	i := 1
+	loop sum != last {
+		last = sum
+		term *= x * x / float.(2 * i * (2 * i + 1))
+		sum += term
+		i += 1
+	}
+	sum
+}
+
+## Hyperbolic cosine.
+pub cosh :: fn(x: float) float {
+	(exp(x) + exp(-x)) / 2.0
+}
+
+## Hyperbolic tangent.
+pub tanh :: fn(x: float) float {
+	# already 1.0 in float, and exp would overflow
+	if abs(x) > 20.0 { return float.(sign(x)) }
+	sinh(x) / cosh(x)
+}
+
+## Inverse hyperbolic sine.
+pub asinh :: fn(x: float) float {
+	size :: abs(x)
+	# NOTE: past `1 / sqrt(epsilon)` the square overflows, and asinh is `log(2x)` to float precision
+	out :: if size > 1e8 {
+		log(size) + ln2
+	} else {
+		log1p(size + size * size / (1.0 + sqrt(1.0 + size * size)))
+	}
+	if x < 0.0 { -out } else { out }
+}
+
+## Inverse hyperbolic cosine.
+pub acosh :: fn(x: float) float {
+	if x < 1.0 do return nan
+	if x > 1e8 do return log(x) + ln2
+	past :: x - 1.0
+	log1p(past + sqrt(2.0 * past + past * past))
+}
+
+## Inverse hyperbolic tangent.
+pub atanh :: fn(x: float) float {
+	if abs(x) > 1.0 do return nan
+	0.5 * log1p(2.0 * x / (1.0 - x))
+}
+
+## Shortest signed turn from angle `from` to `to`, in radians.
+pub angle_diff :: fn(from, to: float) float {
+	wrap(to - from, -pi, pi)
+}
+
+## Angle `by` of the way from `from` to `to`, turning the short way.
+pub lerp_angle :: fn(from, to, by: float) float {
+	from + angle_diff(from, to) * by
+}

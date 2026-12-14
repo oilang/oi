@@ -1,0 +1,56 @@
+module math
+
+## Linear interpolation.
+pub lerp :: fn(from, to, by: float) float {
+	from + (to - from) * by
+}
+
+## Where `value` sits from `from` to `to`, as 0 to 1.
+pub inverse_lerp :: fn(from, to, value: float) float {
+	(value - from) / (to - from)
+}
+
+## Map `value` from one range onto another.
+pub remap :: fn(value, from_low, from_high, to_low, to_high: float) float {
+	lerp(to_low, to_high, inverse_lerp(from_low, from_high, value))
+}
+
+## Ease from 0 to 1 as `x` goes from `from` to `to`.
+pub smoothstep :: fn(from, to, x: float) float {
+	t :: clamp(inverse_lerp(from, to, x), 0.0, 1.0)
+	t * t * (3.0 - 2.0 * t)
+}
+
+## `from` stepped toward `to` by at most `delta`.
+pub move_toward[T] :: fn(from, to, delta: T) T {
+	if to > from { min(from + delta, to) } else { max(from - delta, to) }
+}
+
+## `x` wrapped into `low..high`.
+pub wrap[T] :: fn(x, low, high: T) T {
+	range :: high - low
+	comp if T is Integer do low + (x - low) %% range
+	else do x - range * floor((x - low) / range)
+}
+
+## Smoothstep with flat second derivatives at the ends.
+pub smootherstep :: fn(from, to, x: float) float {
+	t :: clamp(inverse_lerp(from, to, x), 0.0, 1.0)
+	t * t * t * (t * (6.0 * t - 15.0) + 10.0)
+}
+
+## `x` rounded to the nearest multiple of `step`.
+pub snap :: fn(x, step: float) float {
+	round(x / step) * step
+}
+
+## `x` bounced back and forth between 0 and `length`.
+pub ping_pong[T] :: fn(x, length: T) T {
+	length - abs(wrap(x, 0, length + length) - length)
+}
+
+## `from` eased toward `to` at `rate` per second over `dt`, the same at any frame rate.
+## REF: https://www.rorydriscoll.com/2016/03/07/frame-rate-independent-damping-using-lerp/
+pub damp :: fn(from, to, rate, dt: float) float {
+	lerp(from, to, 1.0 - exp(-rate * dt))
+}

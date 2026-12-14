@@ -1,0 +1,141 @@
+module math
+
+## Greatest common divisor.
+pub gcd :: fn(a, b: int) int {
+	if b == 0 { abs(a) } else { gcd(b, a % b) }
+}
+
+## Least common multiple.
+pub lcm :: fn(a, b: int) int {
+	if a == 0 || b == 0 do 0
+	else { abs(a / gcd(a, b) * b) }
+}
+
+## `base ** exp % modulus` by squaring.
+pub pow_mod :: fn(base: int, exp: int, modulus: int) int {
+	out := 1 % modulus
+	square := base % modulus
+	rest := exp
+	loop rest > 0 {
+		if rest & 1 == 1 do out = out * square % modulus
+		square = square * square % modulus
+		rest >>= 1
+	}
+	out
+}
+
+## `(gcd(a, b), x, y)` such that `|a*x + b*y| == gcd(a, b)`.
+pub egcd :: fn(a, b: int) (gcd, x, y: int) {
+	if b == 0 {
+		return if a < 0 { (-a, -1, 0) } else { (a, 1, 0) }
+	}
+	(divisor, x, y) :: egcd(b, a % b)
+	(divisor, y, x - a / b * y)
+}
+
+## Integer square root rounded down.
+pub isqrt :: fn(n: int) int {
+	if n < 2 do return n
+	root := int.(sqrt(n))
+	loop root > n / root do root -= 1
+	loop root + 1 <= n / (root + 1) do root += 1
+	root
+}
+
+## Division rounded toward zero, the remainder taking the sign of `numer`.
+pub divide_truncated[T] :: fn(numer, denom: T) (quotient, remainder: T) {
+	(numer / denom, numer % denom)
+}
+
+## Division rounded down, the remainder taking the sign of `denom`.
+pub divide_floored[T] :: fn(numer, denom: T) (quotient: T, remainder: T) {
+	out := divide_truncated(numer, denom)
+	if out.remainder != 0 && (out.remainder < 0) != (denom < 0) {
+		out.quotient -= 1
+		out.remainder += denom
+	}
+	out
+}
+
+## Euclidean division.
+pub divide_euclid[T] :: fn(numer, denom: T) out: (quotient: T, remainder: T) {
+	out.quotient = numer / denom
+	out.remainder = numer % denom
+	if out.remainder < 0 {
+		if denom > 0 {
+			out.quotient -= 1
+			out.remainder += denom
+		} else {
+			out.quotient += 1
+			out.remainder -= denom
+		}
+	}
+	return
+}
+
+## Remainder of division rounded toward zero, taking the sign of `numer`. Floats too.
+pub modulo_truncated[T] :: fn(numer, denom: T) T {
+	comp if T is Integer do numer % denom
+	else {
+		if numer != numer || denom != denom || denom == 0.0 || abs(numer) == inf do return nan
+		if abs(denom) == inf do return numer
+
+		# binary long division, where every subtraction is exact
+		divisor :: abs(denom)
+		rem := abs(numer)
+		step := divisor
+
+		loop step * 2.0 <= rem do step *= 2.0
+		loop step >= divisor {
+			if rem >= step do rem -= step
+			step /= 2.0
+		}
+
+		if numer < 0.0 { -rem } else { rem }
+	}
+}
+
+## Remainder of division rounded down, taking the sign of `denom`.
+pub modulo_floored[T] :: fn(numer, denom: T) T {
+	rem :: modulo_truncated(numer, denom)
+	if rem != 0 && (rem < 0) != (denom < 0) { rem + denom } else { rem }
+}
+
+## Euclidean remainder, never negative.
+pub modulo_euclid[T] :: fn(numer, denom: T) T {
+	rem := modulo_truncated(numer, denom)
+	if rem >= 0 do return rem
+	if denom > 0 {
+		rem + denom
+	} else {
+		rem - denom
+	}
+}
+
+## `numer / denom` rounded up.
+pub div_ceil[T] :: fn(numer, denom: T) T {
+	quotient :: numer / denom
+	if numer % denom != 0 && (numer < 0) == (denom < 0) { quotient + 1 } else { quotient }
+}
+
+## Whether `x` is a power of two.
+pub is_pow2[T] :: fn(x: T) bool {
+	x > 0 && x & (x - 1) == 0
+}
+
+## Smallest power of two at least `x`.
+pub next_pow2[T] :: fn(x: T) out: T {
+	out = 1
+	loop out < x do out <<= 1
+	out
+}
+
+## `x` rounded up to a multiple of `align`, a power of two.
+pub align_up[T] :: fn(x, align: T) T {
+	(x + align - 1) & !(align - 1)
+}
+
+## `x` rounded down to a multiple of `align`, a power of two.
+pub align_down[T] :: fn(x, align: T) T {
+	x & !(align - 1)
+}

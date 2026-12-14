@@ -1,0 +1,129 @@
+module math
+
+# REF: https://github.com/golang/go/blob/master/src/math/exp.go
+ln2_hi :: 0.693147180369123816490
+ln2_lo :: 1.90821492927058770002e-10
+
+## Euler's number `e` raised to the power `x`.
+pub exp :: fn(x: float) float {
+	if x != x { return x }
+	# past 2^1024 overflows, and under 2^-1074 rounds to zero
+	if x > 1024.0 * ln2 { return inf }
+	if x < -1075.0 * ln2 { return 0.0 }
+
+	k :: floor(x / ln2 + 0.5)
+	r :: (x - k * ln2_hi) - k * ln2_lo
+
+	# sum the series until its terms are too small to change the result
+	sum := 1.0
+	term := 1.0
+	last := 0.0
+	i := 1
+	loop sum != last {
+		last = sum
+		term *= r / float.(i)
+		sum += term
+		i += 1
+	}
+
+	# scale into the sum directly so 2^k alone can't overflow first
+	step :: if k < 0.0 { 0.5 } else { 2.0 }
+	n := abs(k)
+	loop n > 0.0 {
+		sum *= step
+		n -= 1.0
+	}
+	sum
+}
+
+## Natural logarithm.
+## REF: https://dlmf.nist.gov/4.6
+pub log :: fn(x: float) float {
+	if x != x || x == inf { return x }
+	if x < 0.0 { return nan }
+	if x == 0.0 { return -inf }
+
+	m := x
+	k := 0
+	loop m >= 2.0 {
+		m /= 2.0
+		k += 1
+	}
+	loop m < 1.0 {
+		m *= 2.0
+		k -= 1
+	}
+	if m > sqrt2 {
+		m /= 2.0
+		k += 1
+	}
+
+	# ln m = 2 atanh((m - 1) / (m + 1))
+	t :: (m - 1.0) / (m + 1.0)
+	t2 :: t * t
+	sum := t
+	term := t
+	last := 0.0
+	i := 1
+	loop sum != last {
+		last = sum
+		term *= t2
+		sum += term / float.(2 * i + 1)
+		i += 1
+	}
+
+	2.0 * sum + float.(k) * ln2
+}
+
+## `log(1 + x)`.
+pub log1p :: fn(x: float) float {
+	sum :: 1.0 + x
+	if sum == 1.0 || sum == inf {
+		x
+	} else {
+		log(sum) * x / (sum - 1.0)
+	}
+}
+
+## `exp(x) - 1`.
+pub expm1 :: fn(x: float) float {
+	grown :: exp(x)
+	match true {
+		grown == 1.0 => x,
+		grown == inf || grown == 0.0 => grown - 1.0,
+		_ => (grown - 1.0) * x / log(grown)
+	}
+}
+
+## Base 2 logarithm.
+pub log2 :: fn(x: float) float {
+	log(x) / ln2
+}
+
+## Base 10 logarithm.
+pub log10 :: fn(x: float) float {
+	log(x) / ln10
+}
+
+## Square root.
+pub sqrt[T] :: fn(n: T) float {
+	x :: float.(n)
+	if x != x || x < 0.0 { return nan }
+	if x == 0.0 || x == inf { return x }
+	r := exp(log(x) / 2.0)
+	loop _ in 0..3 {
+		r = (r + x / r) / 2.0
+	}
+	r
+}
+
+## Cube root.
+pub cbrt :: fn(x: float) float {
+	if x != x || x == 0.0 || abs(x) == inf { return x }
+	y :: abs(x)
+	r := exp(log(y) / 3.0)
+	loop _ in 0..2 {
+		r -= (r - y / (r * r)) / 3.0
+	}
+	if x < 0.0 { -r } else { r }
+}
