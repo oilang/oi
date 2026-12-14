@@ -846,10 +846,10 @@ Iterator :: trait {
 	Item: type
 	next: fn(mut self) ?Item
 }
-Range :: struct { start: int, end: ?int, step: int, inclusive: bool }
-Range : Iterator < {
-	Item :: int
-	next :: fn(mut self) ?int {
+Span[T :: int, S :: T] :: struct { start: T, end: ?T, step: S, inclusive: bool }
+Span[T, S] : Iterator < {
+	Item :: T
+	next :: fn(mut self) ?T {
 		done := match self.end {
 			.some.(e) => (self.start == e && !self.inclusive) || if self.step > 0 { self.start > e } else { self.start < e },
 			.none => false, # no end means unbounded

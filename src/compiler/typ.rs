@@ -770,8 +770,9 @@ impl VariantInfo {
 	}
 }
 
+// An int span, the only kind that slices and spreads.
 pub(crate) fn is_range(t: &Typ) -> bool {
-	matches!(t, Typ::Struct(n, _) if n == role::RANGE.path())
+	matches!(t, Typ::Struct(n, _) if n.strip_prefix(role::SPAN.path()) == Some("[int, int]"))
 }
 
 // An enum is a tagged union if any variant has fields.

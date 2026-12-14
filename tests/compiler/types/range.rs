@@ -87,7 +87,7 @@ fn spread_rejections() {
 #[test]
 fn range_values() {
 	let src = oi! {
-		make :: fn(lo: int, hi: int) Range { lo..hi }
+		make :: fn(lo: int, hi: int) Span { lo..hi }
 		r :: 0..4
 		sum := 0
 		loop i in r {
@@ -112,7 +112,7 @@ fn span_glue_and_precedence() {
 
 #[test]
 fn range_bound_must_be_int() {
-	fail("0..true", "must be Int");
+	fail("0..true", "must share a type");
 }
 
 #[test]
@@ -128,4 +128,19 @@ fn inclusive_ranges_keep_their_end() {
 		print(r, xs[r], 3 in 1..=3, 3 in 1..3, (3..2..=-1).collect())
 	};
 	check(src, "1..=-1 [2, 3, 4] true false [3, 2, 1, 0, -1]");
+}
+
+#[test]
+fn spans_of_any_bound() {
+	let src = oi! {
+		lo: u8 = 250
+		top: f64 = 2.0
+		sum := 0
+		loop x in lo..255 do sum += int.(x)
+		loop c in 'a'..'d' do print(c)
+		grid: Span[f64] = 0.0..top
+		print(sum, grid, 1.0 in grid, 2.0 in grid, 3 in 0..2..8, 'b' in 'a'..='c')
+	};
+	check(src, ["a", "b", "c", "1260 0.0..2.0 true false false true"]);
+	fail(["x: ?int = 1", "print(x..x)"], "cannot make a span of ?int");
 }

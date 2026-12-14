@@ -110,7 +110,7 @@ impl<'a, M: Module> Translator<'a, M> {
 
 	// Spreading a non-array collects it first, if its type knows how.
 	pub(super) fn collect_spread(&mut self, (val, typ): TypedVal, span: Span) -> Result<TypedVal, Diagnostic> {
-		let Some(sig) = self.funcs.get(&format!("{typ}.collect")).cloned() else {
+		let Some(sig) = self.resolve_method(&typ, "collect") else {
 			return Ok((val, typ));
 		};
 		if is_range(&typ) {

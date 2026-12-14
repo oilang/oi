@@ -85,7 +85,7 @@ fn loop_header_errors() {
 	fail("loop 3 {}", "cannot iterate");
 	fail(["loop i in 0..3 { i }", "i"], "undefined variable");
 	fail("loop x in 5 { x }", "not iterable");
-	fail("loop i in 0..true { i }", "must be Int");
+	fail("loop i in 0..true { i }", "must share a type");
 	fail("loop (x, y) in [1, 2, 3] { x }", "destructure");
 	fail("loop (x, y, z) in [(1, 2)] { x }", "fields");
 }

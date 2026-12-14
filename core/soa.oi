@@ -35,8 +35,8 @@ pub soa! :: fn(t: Ast) Ast {
 				}
 			}
 
-			%n : Index[Range, %n] < {
-				index :: fn(self; r: Range) Self { %n.{ %{..slices} } }
+			%n : Index[Span, %n] < {
+				index :: fn(self; r: Span) Self { %n.{ %{..slices} } }
 			}
 
 			%n : From[[]%e] < {

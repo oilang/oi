@@ -671,18 +671,22 @@ impl TypeCtx<'_> {
 		args: &[TypeExpr],
 		span: Span,
 	) -> Result<HashMap<String, Typ>, Diagnostic> {
-		if args.len() != params.len() {
-			return arity_err(&format!("`{name}`"), params.len(), args.len(), "type argument", span);
-		}
 		let mut subst = HashMap::new();
-		for (param, arg) in params.iter().zip(args) {
-			let typ = self.arg_typ(param, arg, span)?;
+		for (i, param) in params.iter().enumerate() {
+			let typ = match (args.get(i), &param.default) {
+				(Some(arg), _) if args.len() <= params.len() => self.arg_typ(param, arg, span)?,
+				// let defaults name earlier params
+				(None, Some((default, _))) => self.with_type_params(&subst).arg_typ(param, default, span)?,
+				_ => return arity_err(&format!("`{name}`"), params.len(), args.len(), "type argument", span),
+			};
+
 			if param.bound.as_deref() == Some(role::ISOLATED_TRAIT.path())
 				&& let Some(t) = self.unisolated(&typ, &mut Vec::new())
 			{
 				let msg = format!("`{typ}` does not claim `Isolated`");
 				return fail(msg, span, format!("`{t}` can't cross threads"));
 			}
+
 			subst.insert(param.name.clone(), typ);
 		}
 		Ok(subst)
@@ -1009,12 +1013,12 @@ impl TypeCtx<'_> {
 			if params.is_empty() {
 				return Ok(Typ::Trait(name.to_string()));
 			}
-			let Some(args) = params.iter().map(|p| Some(p.default.clone()?.0)).collect() else {
+			if params.iter().any(|p| p.default.is_none()) {
 				let name = display_name(name);
 				let msg = format!("`{name}` needs type arguments");
 				return fail(msg, span, format!("try `{name}[...]`"));
-			};
-			return self.resolve(&TypeExpr::Generic(name.to_string(), args), span);
+			}
+			return self.resolve(&TypeExpr::Generic(name.to_string(), vec![]), span);
 		}
 		fail(format!("unknown type `{name}`"), span, "not a known type")
 	}

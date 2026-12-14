@@ -4,14 +4,14 @@ use rt
 
 # ranges
 
-@lang pub Range :: struct {
-	start: int,
-	end: ?int,
-	step: int,
+@lang pub Span[T :: int, S :: T] :: struct {
+	start: T,
+	end: ?T,
+	step: S,
 	inclusive: bool,
 }
 
-Range :< {
+Span[T, S] :< {
 	str :: fn(self) string {
 		second :: if self.step == 1 { "" } else { (self.start + self.step).str() + ".." }
 		last :: match self.end { .some.(e) => e.str(), .none => "" }
@@ -19,11 +19,12 @@ Range :< {
 	}
 }
 
-Range : Contains[int] < {
-	contains :: fn(self; n: int) bool {
+Span[T, S] : Contains[T] < {
+	contains :: fn(self; n: T) bool {
+		if (self.step > 0 && n < self.start) || (self.step < 0 && n > self.start) { return false }
 		offset :: n - self.start
-		if offset % self.step != 0 { return false }
-		if (self.step > 0 && offset < 0) || (self.step < 0 && offset > 0) { return false }
+		if S.(int.(offset / self.step)) * self.step != offset { return false }
+
 		match self.end {
 			.some.(e) => {
 				dir :: if self.step > 0 { n < e } else { n > e }
@@ -34,8 +35,8 @@ Range : Contains[int] < {
 	}
 }
 
-Range : Iterator[int] < {
-	next :: fn(mut self) ?int {
+Span[T, S] : Iterator[T] < {
+	next :: fn(mut self) ?T {
 		n :: self.start
 		spent :: match self.end {
 			.some.(e) => {

@@ -883,20 +883,20 @@ impl<'a, M: Module> Translator<'a, M> {
 
 	pub(super) fn make_range(
 		&mut self,
-		start: Value,
+		(start, elem): TypedVal,
 		end: Option<Value>,
-		step: Value,
+		(step, step_typ): TypedVal,
 		inclusive: bool,
 		span: Span,
 	) -> Result<TypedVal, Diagnostic> {
-		let typ = self.types.resolve(&TypeExpr::Name(role::RANGE.path().into()), span)?;
+		let name = role::SPAN.path();
+		let def = &self.types.generics.structs[name];
+		let subst = def.type_params.iter().map(|p| p.name.clone()).zip([elem, step_typ]).collect();
+		let typ = self.types.instantiate(name, def, &subst, span)?;
 		let ptr = self.struct_slot(&typ, &[true; 4])?;
 		let tag = self.b.ins().iconst(self.int, end.is_some() as i64);
-		let end = end.map_or(tag, |v| self.intcast(v, types::I64, true));
-		let start = self.intcast(start, types::I64, true);
-		let step = self.intcast(step, types::I64, true);
 		let inclusive = self.b.ins().iconst(types::I64, inclusive as i64);
-		self.store_slots(ptr, &[start, tag, end, step, inclusive]);
+		self.store_slots(ptr, &[start, tag, end.unwrap_or(tag), step, inclusive]);
 		self.temp(ptr, &typ);
 		Ok((ptr, typ))
 	}
@@ -915,7 +915,7 @@ impl<'a, M: Module> Translator<'a, M> {
 
 	pub(super) fn upto(&mut self, n: Value, span: Span) -> Result<TypedVal, Diagnostic> {
 		let (zero, one) = (self.b.ins().iconst(types::I64, 0), self.b.ins().iconst(types::I64, 1));
-		self.make_range(zero, Some(n), one, false, span)
+		self.make_range((zero, Typ::Int(64)), Some(n), (one, Typ::Int(64)), false, span)
 	}
 
 	pub(super) fn range_value(
@@ -956,15 +956,33 @@ impl<'a, M: Module> Translator<'a, M> {
 			}
 			_ => (start, None),
 		};
-		let start_val = self.int_value(start, "range start")?;
+		let (start_val, end) = match end {
+			Some(end) => {
+				let (lhs, rhs) = self.operands(start, end, |_, lt| lt.clone())?;
+				if lhs.1 != rhs.1 {
+					let msg = format!("span bounds must share a type, got {} and {}", lhs.1, rhs.1);
+					return fail(msg, end.1, "not the start's type");
+				}
+				(lhs, Some(rhs.0))
+			}
+			None => (self.expr(start)?, None),
+		};
+		let elem = &start_val.1;
+		if *elem != Typ::Rune && !self.claims(elem, role::NUMBER.path()) {
+			return fail(
+				format!("cannot make a span of {elem}"),
+				span,
+				"bounds are numbers or runes",
+			);
+		}
 		let step = match second {
 			Some(second) => {
-				let v = self.int_value(second, "range step")?;
-				self.b.ins().isub(v, start_val)
+				let next = self.check_expr(second, elem)?;
+				self.arith(BinOp::Sub, next, start_val.clone(), second, span)?
 			}
-			None => self.b.ins().iconst(types::I64, 1),
+			None if *elem == Typ::Rune => self.check_expr(&(Expr::Int(1), span), &Typ::Int(64))?,
+			None => self.check_expr(&(Expr::Int(1), span), elem)?,
 		};
-		let end = end.map(|end| self.int_value(end, "range end")).transpose()?;
 		self.make_range(start_val, end, step, inclusive, span)
 	}
 

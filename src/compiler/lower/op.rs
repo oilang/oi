@@ -233,7 +233,8 @@ impl<'a, M: Module> Translator<'a, M> {
 		(v, vt): TypedVal,
 		span: Span,
 	) -> Result<TypedVal, Diagnostic> {
-		let Some(sig) = self.find_fill(&format!("{}.contains", ct.key()), 1, &vt) else {
+		let sig = self.find_fill(&format!("{}.contains", ct.key()), 1, &vt);
+		let Some(sig) = sig.or_else(|| self.resolve_method(ct, "contains")) else {
 			return fail(
 				format!("cannot search {vt} in {ct}"),
 				span,
@@ -619,7 +620,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		self.arith(op, (lv, lt), (rv, rt), r, span).map(|(v, t)| (v, own.unwrap_or(t)))
 	}
 
-	fn arith(
+	pub(super) fn arith(
 		&mut self,
 		op: BinOp,
 		(lv, lt): TypedVal,

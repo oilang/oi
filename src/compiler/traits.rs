@@ -290,13 +290,14 @@ pub(super) fn check_impls<'p>(
 		};
 
 		let (tparams, tfields, tmethods) = (&def.type_params, &def.fields, &def.methods);
-		let required = tparams.iter().filter(|p| p.default.is_none()).count();
-		if args.len() > tparams.len() || args.len() < required {
-			let want = match required == tparams.len() {
-				true => required.to_string(),
-				false => format!("{required} to {}", tparams.len()),
-			};
-			return arity_err(&format!("trait `{tn}`"), want, args.len(), "type argument", span);
+		if args.len() > tparams.len() || tparams[args.len()..].iter().any(|p| p.default.is_none()) {
+			return arity_err(
+				&format!("trait `{tn}`"),
+				tparams.len(),
+				args.len(),
+				"type argument",
+				span,
+			);
 		}
 		for s in supers {
 			if !world.trait_impls.contains(&(typ.to_string(), s.clone())) {
