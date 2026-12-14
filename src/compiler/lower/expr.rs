@@ -489,7 +489,9 @@ impl<'a, M: Module> Translator<'a, M> {
 						return self.expr(&(Expr::Call { name, type_args, args: args.clone() }, expr.1));
 					}
 
-					return self.construct_variant(&instance, method, args, expr.1);
+					if self.variants_of(&typ).iter().any(|v| v.name == *method) {
+						return self.construct_variant(&instance, method, args, expr.1);
+					}
 				}
 				if let Some((n, d)) = self.generic_variant(recv, method) {
 					return self.infer_variant(&n, &d, method, args, hint, expr.1);

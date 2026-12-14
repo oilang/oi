@@ -2135,6 +2135,10 @@ main :: fn() {
 	assert! Status.from_index(1) == Status.not_found
 	assert! Status.count == 3
 
+	# `values()` is every value keyed by index
+	assert! Status.values().iter().collect() == [.ok .not_found .server_error]
+	loop s, i in Status { print(i, s) } # 0 ok, 1 not_found, 2 server_error
+
 	# enums are int-backed by default
 	assert!(int.(Status.ok) == 200)
 

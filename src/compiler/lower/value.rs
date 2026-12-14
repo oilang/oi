@@ -269,6 +269,19 @@ impl<'a, M: Module> Translator<'a, M> {
 		}
 	}
 
+	// Parse a type out of an expression no local shadows.
+	pub(super) fn type_expr(&self, value: &Spanned<Expr>) -> Option<TypeExpr> {
+		TypeExpr::from_expr(&value.0).filter(|_| !matches!(&value.0, Expr::Ident(n) if self.vars.contains_key(n)))
+	}
+
+	// Rewrite an Ordinal type name used as a value to `T.values()`.
+	pub(super) fn domain(&self, value: &Spanned<Expr>) -> Option<Spanned<Expr>> {
+		let typ = self.types.resolve(&self.type_expr(value)?, value.1).ok()?;
+		let (recv, method, type_args, args) = (Box::new(value.clone()), "values".into(), vec![], vec![]);
+		self.claims(&typ, role::ORDINAL.path())
+			.then_some((Expr::MethodCall { recv, method, type_args, args }, value.1))
+	}
+
 	// A numeric literal takes the binding's declared type directly.
 	pub(super) fn coerce_lit(&mut self, value: &Spanned<Expr>, target: &Typ) -> Result<Option<Value>, Diagnostic> {
 		let (neg, inner) = match &value.0 {
@@ -276,12 +289,18 @@ impl<'a, M: Module> Translator<'a, M> {
 			v => (false, v),
 		};
 		if *target == Typ::TypeId
-			&& let Some(te) =
-				TypeExpr::from_expr(&value.0).or_else(|| matches!(&value.0, Expr::Tuple([])).then(TypeExpr::unit))
-			&& !matches!(&value.0, Expr::Ident(n) if self.vars.contains_key(n))
+			&& let Some(te) = self
+				.type_expr(value)
+				.or_else(|| matches!(&value.0, Expr::Tuple([])).then(TypeExpr::unit))
 			&& let Ok(id) = self.type_val(&te, value.1)
 		{
 			return Ok(Some(id));
+		}
+
+		if let Some(call) = self.domain(value)
+			&& self.type_of(&call).is_ok_and(|t| t == *target)
+		{
+			return Ok(Some(self.expr(&call)?.0));
 		}
 
 		if *target == Typ::Ast && matches!(value.0, Expr::Resolved(..) | Expr::TypePat(_)) {
@@ -1003,14 +1022,7 @@ impl<'a, M: Module> Translator<'a, M> {
 
 	// The enum instance named by a generic enum or type param.
 	pub(super) fn enum_instance(&self, head: &Spanned<Expr>) -> Option<String> {
-		let te = TypeExpr::from_expr(&head.0)?;
-		let (TypeExpr::Name(name) | TypeExpr::Generic(name, _) | TypeExpr::Resolved(name)) = &te else {
-			return None;
-		};
-		if self.vars.contains_key(name) {
-			return None;
-		}
-		match self.types.resolve(&te, head.1).ok()? {
+		match self.types.resolve(&self.type_expr(head)?, head.1).ok()? {
 			Typ::Enum(instance) => Some(instance),
 			_ => None,
 		}

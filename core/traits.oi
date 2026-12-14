@@ -90,6 +90,21 @@ pub Ordering :: enum { less, equal, greater }
 ## ex: enum's discriminant, rune's codepoint
 pub ord[T: Ordinal] :: fn(x: T) int do x.ord()
 
+[T: Ordinal] T :< {
+	## Every value in order.
+	values :: fn() Ordinals[T] do .{}
+}
+
+## Every value of an ordinal type, keyed by index.
+pub Ordinals[T: Ordinal] :: struct {}
+
+Ordinals[T] : Keyed[int, T] < {
+	pairs :: fn(self; after: ?int) ?(T, int) {
+		i :: (after or -1) + 1
+		(T.from_index(i)?, i)
+	}
+}
+
 bool : Ordinal < {
 	count :: 2
 	index :: fn(self) int {

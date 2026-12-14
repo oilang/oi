@@ -124,6 +124,21 @@ fn discriminants() {
 }
 
 #[test]
+fn ordinal_domains() {
+	check(
+		oi! {
+			Dir :: enum { n e s w }
+			Code : u8 : enum { ok = 200, err = 250 }
+			size :: fn(all: Ordinals[Dir]) int { all.count() }
+			names[T: Ordinal] :: fn() []T { loop t in T do t }
+			loop d, i in Dir { print(i, d) }
+			print(Code.values().iter().collect(), names[bool](), size(Dir))
+		},
+		["0 n", "1 e", "2 s", "3 w", "[ok, err] [false, true] 4"],
+	);
+}
+
+#[test]
 fn payload_basics() {
 	check(
 		indoc! {"

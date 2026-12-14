@@ -135,6 +135,20 @@ fn sites(items: &mut [Spanned<Expr>], f: &mut impl FnMut(&mut Expr)) {
 				if !type_params.is_empty() => {}
 			Expr::TraitDef(_) => {}
 			Expr::Comp(_) => f(e),
+			Expr::Array(list) => {
+				let comps: Vec<_> = list
+					.iter()
+					.map(|elem| matches!(&elem.0, Expr::Comp(site) if matches!(site.0, Expr::Loop { .. })))
+					.collect();
+				sites(list, f);
+				let elems = std::mem::take(list).into_iter().zip(comps);
+				*list = elems
+					.flat_map(|(elem, comp)| match elem.0 {
+						Expr::Block(items) if comp => items,
+						_ => vec![elem],
+					})
+					.collect();
+			}
 			e => e.for_children(|c| match c {
 				Child::List(list) => sites(list, f),
 				Child::One(one) => sites(std::slice::from_mut(one), f),

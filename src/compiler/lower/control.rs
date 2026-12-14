@@ -2056,6 +2056,8 @@ impl<'a, M: Module> Translator<'a, M> {
 			_ => (iter, access == Access::Move),
 		};
 		let iter = self.header(iter)?;
+		let domain = self.domain(iter);
+		let iter = domain.as_ref().unwrap_or(iter);
 		let (mut val, typ) = self.expr(iter)?;
 		let mut freeze = None;
 		if access == Access::Mut {

@@ -396,38 +396,38 @@ fn macros_and_comp_share_one_stage0() {
 
 #[test]
 fn comp_loops() {
-	let src = indoc! {r#"
+	let src = oi! {
 		Point :: struct { x: int, y: string }
 		show :: fn(p: Point) {
 			comp loop field in def(Point).items { print("{field.name} = {p.(field.name)}") }
 		}
 		show(Point.{ 3, "hi" })
-	"#};
+	};
 	check(src, ["x = 3", "y = hi"]);
 
-	let src = indoc! {"
+	let src = oi! {
 		Point :: struct { x: int }
 		comp loop f in def(Point).items { print(f.name) }
-	"};
+	};
 	fail(src, "use `f.name.str()`");
 
-	let src = indoc! {"
+	let src = oi! {
 		PointCols :: struct { comp loop f in def(Point).items { %{f.name}: []%{f.typ} } }
 		Point :: struct { x: int, y: float }
 		print(PointCols.{x = [3], y = [1.5]}.y)
-	"};
+	};
 	check(src, "[1.5]");
 
-	let src = indoc! {"
+	let src = oi! {
 		Shape :: enum {
 			comp loop f in def(Point).items do %{f.name}(%{f.typ})
 		}
 		Point :: struct { x: int, y: float }
 		print(Shape.y.(1.5))
-	"};
+	};
 	check(src, "y.(1.5)");
 
-	let src = indoc! {r#"
+	let src = oi! {
 		Color :: enum { red, green }
 		name :: fn(c: Color) string {
 			match c {
@@ -437,24 +437,36 @@ fn comp_loops() {
 			}
 		}
 		print(name(Color.green))
-	"#};
+	};
 	check(src, "green!");
 
-	let src = indoc! {"
+	let src = oi! {
 		P :: struct { x: int, y: int }
 		p := P.{x = 1}
 		comp loop f in def(P).items { p.%{f.name} += 2 }
 		print(p)
-	"};
+	};
 	check(src, "P.{x = 3, y = 2}");
 
-	let src = indoc! {"
+	let src = oi! {
 		P :: struct { x: int, y: int }
 		print(P.{ comp loop f in def(P).items { %{f.name} = 1 } })
-	"};
+	};
 	check(src, "P.{x = 1, y = 1}");
 
-	let src = indoc! {"
+	let src = oi! {
+		Dir :: enum { n e s w }
+		print([comp loop v in def(Dir).items { Dir.%{v} }])
+	};
+	check(src, "[n, e, s, w]");
+
+	let src = oi! {
+		print([comp if true { a := 1
+			a + 1 }, 5])
+	};
+	check(src, "[2, 5]");
+
+	let src = oi! {
 		Cols[T] :: struct {
 			comp loop f in def(T).items { %{f.name}: []%{f.typ} }
 		}
@@ -469,7 +481,7 @@ fn comp_loops() {
 		c: Cols[Point]
 		c.push(Point.{x = 3, y = 1.5})
 		print(c)
-	"};
+	};
 	check(src, "Cols[Point].{x = [3], y = [1.5]}");
 }
 

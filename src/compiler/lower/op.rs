@@ -464,10 +464,8 @@ impl<'a, M: Module> Translator<'a, M> {
 		r: &Spanned<Expr>,
 		rhint: impl FnOnce(&mut Self, &Typ) -> Typ,
 	) -> Result<(TypedVal, TypedVal), Diagnostic> {
-		let typename = TypeExpr::from_expr(&l.0).is_some_and(|te| {
-			!matches!(&l.0, Expr::Ident(n) if self.vars.contains_key(n))
-				&& self.types.resolve(&te, l.1).is_ok_and(|t| !matches!(t, Typ::Const(_)))
-		});
+		let typename = (self.type_expr(l))
+			.is_some_and(|te| self.types.resolve(&te, l.1).is_ok_and(|t| !matches!(t, Typ::Const(_))));
 		if typename {
 			return Ok((self.check_expr(l, &Typ::TypeId)?, self.check_expr(r, &Typ::TypeId)?));
 		}
