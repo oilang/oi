@@ -55,7 +55,7 @@ Parser :< {
 	## The byte under the cursor, "" at the end.
 	peek :: fn(self) string {
 		if self.at < self.pattern.len()
-			do self.pattern[self.at..self.at + 1]
+			do self.pattern[self.at..(self.at + 1)]
 		else do ""
 	}
 
@@ -95,7 +95,7 @@ Parser :< {
 		if set := self.perl() do return out << .byte.(set)
 
 		self.at += 1
-		match self.pattern[self.at - 1..self.at] {
+		match self.pattern[(self.at - 1)..self.at] {
 			"(" => {
 				if self.peek() == "?" {
 					if !self.pattern[self.at..].starts_with("?:") do return error("regex: unsupported group at {self.at}")
@@ -125,7 +125,7 @@ Parser :< {
 	perl :: fn(mut self) ?Set {
 		if self.peek() != "\\" || self.at + 2 > self.pattern.len() do return none
 
-		letter :: self.pattern[self.at + 1..self.at + 2]
+		letter :: self.pattern[(self.at + 1)..(self.at + 2)]
 		set :: match letter.lower() {
 			"d" => of(digits),
 			"w" => of(word),
@@ -151,7 +151,7 @@ Parser :< {
 
 			hex :: []u8.("0123456789abcdef")
 			value := 0
-			loop digit in []u8.(self.pattern[self.at..self.at + 2].lower()) {
+			loop digit in []u8.(self.pattern[self.at..(self.at + 2)].lower()) {
 				value = value * 16 + (hex.index(digit) or return error("regex: bad hex at {self.at}"))
 			}
 			self.at += 2
@@ -176,7 +176,7 @@ Parser :< {
 
 			low :: self.literal()?
 			high := low
-			if self.peek() == "-" && !self.pattern[self.at + 1..].starts_with("]") {
+			if self.peek() == "-" && !self.pattern[(self.at + 1)..].starts_with("]") {
 				self.at += 1
 				high = self.literal()?
 				if high < low do return error("regex: bad range at {self.at}")

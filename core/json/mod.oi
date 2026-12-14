@@ -70,7 +70,7 @@ P :< {
 	## The byte under the cursor, "" at the end
 	at :: fn(self) string {
 		if self.i < self.s.len() {
-			self.s[self.i..self.i + 1]
+			self.s[self.i..(self.i + 1)]
 		} else { "" }
 	}
 
@@ -123,7 +123,7 @@ P :< {
 			self.i += 1
 			if c != "\"" && c != "\\" { continue }
 
-			out += self.s[a..self.i - 1]
+			out += self.s[a..(self.i - 1)]
 			if c == "\"" { return out }
 
 			e :: self.at()

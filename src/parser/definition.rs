@@ -796,10 +796,26 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 	};
 	let binop = |prec, tok, op| binop_with(left(prec), empty().boxed(), tok, op);
 
+	// spans
+	let glued = (p.adjacent.clone())
+		.then(
+			none_of([
+				Token::RParen,
+				Token::RBracket,
+				Token::RBrace,
+				Token::Comma,
+				Token::Semicolon,
+			])
+			.rewind(),
+		)
+		.ignored()
+		.boxed();
+	let touching = |tok| p.adjacent.clone().ignore_then(just(tok));
+
 	let core = atom
 		.pratt((
 			// field/tuple/method access
-			postfix(14, just(Token::Dot).ignore_then(access), |lhs, acc, ex| match acc {
+			postfix(15, just(Token::Dot).ignore_then(access), |lhs, acc, ex| match acc {
 				Dot::Fields(parts) => parts.into_iter().fold(lhs, |cur, field| {
 					(Expr::Field { tuple: Box::new(cur), field }, ex.span())
 				}),
@@ -818,7 +834,7 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 				),
 			}),
 			// indexing and slicing
-			postfix(14, subscript, |lhs, sub: Option<Spanned<Expr>>, ex| {
+			postfix(15, subscript, |lhs, sub: Option<Spanned<Expr>>, ex| {
 				let collection = Box::new(lhs);
 				let e = match sub {
 					Some(index) if index.0.bounds().is_none() => Expr::Index { collection, index: Box::new(index) },
@@ -827,38 +843,38 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 				(e, ex.span())
 			}),
 			// applying a fn value
-			postfix(14, p.adjacent.clone().ignore_then(args.clone()), |lhs, args, ex| {
+			postfix(15, p.adjacent.clone().ignore_then(args.clone()), |lhs, args, ex| {
 				let callee = Box::new(lhs);
 				(Expr::Apply { callee, args }, ex.span())
 			}),
 			(
 				// propagator
-				postfix(14, just(Token::Question), |lhs, _, ex| {
+				postfix(15, just(Token::Question), |lhs, _, ex| {
 					(Expr::Propagate(Box::new(lhs)), ex.span())
 				}),
 				// deref
-				postfix(14, p.same_line.clone().ignore_then(just(Token::Caret)), |lhs, _, ex| {
+				postfix(15, p.same_line.clone().ignore_then(just(Token::Caret)), |lhs, _, ex| {
 					(Expr::Deref(Box::new(lhs)), ex.span())
 				}),
 			),
 			// expression annotations
-			prefix(13, p.annotation.clone(), |a, rhs, ex| {
+			prefix(14, p.annotation.clone(), |a, rhs, ex| {
 				(Expr::Annotated(vec![a], Box::new(rhs)), ex.span())
 			}),
 			// unary
 			(
-				prefix(13, just(Token::Minus).or(just(Token::SpaceMinus)), |_, rhs, ex| {
+				prefix(14, just(Token::Minus).or(just(Token::SpaceMinus)), |_, rhs, ex| {
 					(Expr::Negative(Box::new(rhs)), ex.span())
 				}),
-				prefix(13, just(Token::Plus).or(just(Token::SpacePlus)), |_, rhs, _| rhs),
-				prefix(13, just(Token::ArrowL), |_, rhs, ex| {
+				prefix(14, just(Token::Plus).or(just(Token::SpacePlus)), |_, rhs, _| rhs),
+				prefix(14, just(Token::ArrowL), |_, rhs, ex| {
 					(Expr::Recv(Box::new(rhs)), ex.span())
 				}),
-				prefix(13, p.access.clone(), |access, rhs, ex| {
+				prefix(14, p.access.clone(), |access, rhs, ex| {
 					(Expr::ArgMod(access, Box::new(rhs)), ex.span())
 				}),
 			),
-			prefix(13, just(Token::Not), |_, rhs, ex| match rhs {
+			prefix(14, just(Token::Not), |_, rhs, ex| match rhs {
 				(Expr::Cast { target: (t, ts), args }, _) => {
 					let target = Box::new((types::result_of(t, None), ts));
 					(Expr::Cast { target, args }, ex.span())
@@ -872,7 +888,31 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 				_ => (Expr::Not(Box::new(rhs)), ex.span()),
 			}),
 			// arithmetic
-			binop_with(right(13), empty().boxed(), Token::StarStar, BinOp::Pow),
+			binop_with(right(14), empty().boxed(), Token::StarStar, BinOp::Pow),
+			// spans
+			(
+				infix(
+					left(13),
+					touching(Token::DotDot).then_ignore(glued.clone()),
+					|l, _, r, ex| range(l, Some(r), false, ex.span()),
+				),
+				infix(
+					left(13),
+					touching(Token::DotDotEq).then_ignore(glued.clone()),
+					|l, _, r, ex| range(l, Some(r), true, ex.span()),
+				),
+				postfix(
+					13,
+					touching(Token::DotDot).then_ignore(glued.clone().not()),
+					|l, _, ex| range(l, None, false, ex.span()),
+				),
+				prefix(13, just(Token::DotDot).then_ignore(glued.clone()), |_, r, ex| {
+					(Expr::Spread(Box::new(r)), ex.span())
+				}),
+				prefix(13, just(Token::DotDotEq).then_ignore(glued.clone()), |_, r, ex| {
+					range((Expr::Int(0), ex.span()), Some(r), true, ex.span())
+				}),
+			),
 			binop(12, Token::Asterisk, BinOp::Mul),
 			binop(12, Token::Slash, BinOp::Div),
 			binop_with(left(12), p.same_line.clone(), Token::Percent, BinOp::Mod),
@@ -880,7 +920,7 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 			binop(11, Token::Plus, BinOp::Add),
 			binop(11, Token::Minus, BinOp::Sub),
 			(
-				binop_with(right(13), empty().boxed(), Token::Sat(BinOp::PowSat), BinOp::PowSat),
+				binop_with(right(14), empty().boxed(), Token::Sat(BinOp::PowSat), BinOp::PowSat),
 				binop(12, Token::Sat(BinOp::MulSat), BinOp::MulSat),
 				binop(11, Token::Sat(BinOp::AddSat), BinOp::AddSat),
 				binop(11, Token::Sat(BinOp::SubSat), BinOp::SubSat),
@@ -936,30 +976,6 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 			// logical
 			binop(3, Token::AndAnd, BinOp::And),
 			binop(2, Token::OrOr, BinOp::Or),
-			// ranges
-			(
-				postfix(
-					7,
-					just(Token::DotDot).then_ignore(just(Token::LBrace).not().then(p.expr.clone()).not()),
-					|l, _, ex| range(l, None, false, ex.span()),
-				),
-				infix(
-					left(7),
-					p.same_line.clone().ignore_then(just(Token::DotDot)),
-					|l, _, r, ex| range(l, Some(r), false, ex.span()),
-				),
-				infix(
-					left(7),
-					p.same_line.clone().ignore_then(just(Token::DotDotEq)),
-					|l, _, r, ex| range(l, Some(r), true, ex.span()),
-				),
-				prefix(7, just(Token::DotDot), |_, r, ex| {
-					(Expr::Spread(Box::new(r)), ex.span())
-				}),
-				prefix(7, just(Token::DotDotEq), |_, r, ex| {
-					range((Expr::Int(0), ex.span()), Some(r), true, ex.span())
-				}),
-			),
 			(
 				// channels
 				binop_with(left(1), p.same_line.clone(), Token::ArrowL, BinOp::Send),

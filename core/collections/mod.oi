@@ -41,7 +41,7 @@ Grid[T] : Contains[(int, int)] < {
 Grid[T] : Display < {
 	str :: fn(self) string {
 		separator :: comp if T == rune do "" else do " "
-		rows :: loop y in ..self.height { self.cells[y * self.width..(y + 1) * self.width].join(separator) }
+		rows :: loop y in ..self.height { self.cells[(y * self.width)..((y + 1) * self.width)].join(separator) }
 		rows.join("\n")
 	}
 }
@@ -85,7 +85,7 @@ Heap[T] :< {
 		at := 0
 		loop {
 			best := at
-			loop kid in 2 * at + 1..=2 * at + 2 {
+			loop kid in (2 * at + 1)..=(2 * at + 2) {
 				if kid < self.items.len() && self.order(self.items[kid], self.items[best]) do best = kid
 			}
 			if best == at do break

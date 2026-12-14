@@ -94,9 +94,20 @@ fn range_values() {
 			sum = sum + i
 		}
 		loop i in r do sum += i
-		print(-4..4, 1 + 1..2 + 3, make(3, 7), sum)
+		print(-4..4, (1 + 1)..(2 + 3), make(3, 7), sum)
 	};
 	check(src, "-4..4 2..5 3..7 12");
+}
+
+#[test]
+fn span_glue_and_precedence() {
+	let src = oi! {
+		xs :: [2, 3]
+		print([1 ..xs], -2..2 ** 2, [1 2 3 4][1..])
+	};
+	check(src, "[1, 2, 3] -2..4 [2, 3, 4]");
+	fail("print(2 .. 5)", "no space");
+	fail("print(0..2 + 1)", "cannot apply `+`");
 }
 
 #[test]

@@ -15,7 +15,7 @@ radix_str[T: Integer] :: fn(n: T, base: int) out: string {
 	loop rest != 0 || out == "" {
 		remainder :: int.(rest % T.(base))
 		digit :: if remainder < 0 { -remainder } else { remainder }
-		out = "0123456789abcdef"[digit..digit + 1] + out
+		out = "0123456789abcdef"[digit..(digit + 1)] + out
 		rest /= T.(base)
 	}
 	if n < 0 { "-" + out } else { out }

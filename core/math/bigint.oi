@@ -121,7 +121,7 @@ BigInt : Display, Cmp, Neg, Add, Sub, Mul, Div, Mod < {
 	}
 
 	mul :: fn(self, other: Self) Self {
-		limbs := loop _ in 0..self.limbs.len() + other.limbs.len() do 0
+		limbs := loop _ in ..(self.limbs.len() + other.limbs.len()) do 0
 		loop factor, i in self.limbs {
 			loop limb, j in other.limbs {
 				cell :: limbs[i + j] + factor * limb

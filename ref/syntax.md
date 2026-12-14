@@ -1489,12 +1489,12 @@ main :: fn() {
 	# precedence, tightest first. every infix operator is left-associative except `**`
 	#   .  []  ()  ?  ^
 	#   @  -  !  **  **|
+	#   ..  ..=
 	#   *  /  %  %%  *|
 	#   +  -  +|  -|
 	#   <<  >>  <<|
 	#   &
 	#   ~
-	#   ..  ..=
 	#   |
 	#   <  >  <=  >=  is
 	#   ==  !=  in
