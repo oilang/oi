@@ -551,6 +551,35 @@ impl Expander {
 	}
 }
 
+// Fold each block-level comp that imports.
+fn fold_blocks(
+	expr: &mut Expr,
+	fold: &mut dyn FnMut(Spanned<Expr>, Span) -> Result<Vec<Spanned<Expr>>, Diagnostic>,
+) -> Result<bool, Diagnostic> {
+	let mut found = false;
+	expr.try_children(|child| {
+		let stmts = match child {
+			One((Expr::Quote(_), _)) => return Ok(()),
+			One(inner) => return fold_blocks(&mut inner.0, fold).map(|stood| found |= stood),
+			List(stmts) => stmts,
+		};
+
+		for mut stmt in std::mem::take(stmts) {
+			let mut imports = false;
+			if let Expr::Comp(site) = &mut stmt.0 {
+				site.0.walk(&mut |x| imports |= matches!(x, Expr::Use { .. }));
+			}
+			found |= imports || fold_blocks(&mut stmt.0, fold)?;
+			stmts.extend(match stmt {
+				(Expr::Comp(site), span) if imports => fold(*site, span)?,
+				stmt => vec![stmt],
+			});
+		}
+		Ok(())
+	})?;
+	Ok(found)
+}
+
 // Run each top-level call to a macro whose quotes write `use`.
 pub fn imports(program: &mut Program, depth: usize) -> Result<Vec<Landing>, Diagnostic> {
 	let (mut ex, mut importers, mut landings) = (Expander::default(), vec![], vec![]);
@@ -592,6 +621,8 @@ pub fn imports(program: &mut Program, depth: usize) -> Result<Vec<Landing>, Diag
 					}
 					arm = els.as_mut().and_then(|e| e.first_mut());
 				}
+			} else {
+				lands = fold_blocks(e, &mut |site, span| Ok(vec![(Expr::Comp(Box::new(site)), span)]))?;
 			}
 			landings.extend(lands.then_some(Landing { module, item, body: vec![] }));
 		}
@@ -610,12 +641,20 @@ pub fn imports(program: &mut Program, depth: usize) -> Result<Vec<Landing>, Diag
 	for landing in &mut landings {
 		let m = &program.modules[landing.module];
 		let call = &m.items[landing.item];
+		let mut land = |site: Spanned<Expr>, span: Span| -> Result<_, Diagnostic> {
+			Ok(flat((
+				fold(site, &m.name, &program.consts, program, &mut ex.stage0)?,
+				span,
+			)))
+		};
 		landing.body = match &call.0 {
-			Expr::Comp(site) => {
-				let landed = fold(*site.clone(), &m.name, &program.consts, program, &mut ex.stage0)?;
-				flat((landed, call.1))
+			Expr::Comp(site) => land(*site.clone(), call.1)?,
+			Expr::MacroCall { .. } => ex.call(call, m.scope.at(call.1), depth)?.unwrap_or_default(),
+			_ => {
+				let mut item = call.clone();
+				fold_blocks(&mut item.0, &mut land)?;
+				vec![item]
 			}
-			_ => ex.call(call, m.scope.at(call.1), depth)?.unwrap_or_default(),
 		};
 		landing.body.iter_mut().for_each(|s| s.1 = call.1);
 	}
@@ -750,7 +789,7 @@ pub fn expand(mut out: Program) -> Result<(Program, Option<Compiler>), Diagnosti
 					m.scope.key_claim(it);
 				}
 				for it in expanded.iter().filter(|_| macro_call) {
-					m.scope.land_const(&Expr::peel_meta(it).2.0, &mut out.consts);
+					out.consts.extend(m.scope.const_bind(&Expr::peel_meta(it).2.0, &out.consts));
 				}
 
 				m.items.append(&mut expanded);

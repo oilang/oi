@@ -473,6 +473,20 @@ fn comp_selects_a_module() {
 }
 
 #[test]
+fn comp_if_lands_its_imports_in_the_block() {
+	Project::new()
+		.main(indoc! {r#"
+			main :: fn() {
+				comp if BUILD_OS == :windows { use win32 } else { use posix.{ name } }
+				os :: comp if BUILD_OS == :windows { use win32 } else { use posix }
+				print(name(), os.name())
+			}
+		"#})
+		.lib("posix", [r#"pub name :: fn() string do "posix""#])
+		.check("posix posix");
+}
+
+#[test]
 fn use_scopes_to_its_block() {
 	let posix = [r#"pub name :: fn() string do "posix""#];
 	Project::new()
@@ -482,7 +496,7 @@ fn use_scopes_to_its_block() {
 				use posix
 				if true { os :: use posix.{ name }; print(os.name()) }
 				{ with use posix; print(name()) }
-				comp if true { use posix.{ label :: name }; print(label()) }
+				{ comp if true { use posix.{ label :: name }; print(label()) } }
 				show := fn() string do posix.name()
 				print(show(), label())
 			}

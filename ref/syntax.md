@@ -67,7 +67,7 @@ area :: fn(r: float) float {
 	pi * r * r
 }
 
-# a file-scope `comp if` lands only the taken branch
+# a `comp if` lands only the taken branch
 comp if BUILD_OS == :windows {
 	use win32
 	exe :: ".exe"

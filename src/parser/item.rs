@@ -27,7 +27,7 @@ pub(super) fn item<'token, I: Tokens<'token>>(
 	mut item: Rec<'token, I, Spanned<Expr>>,
 	mut attr_macro: Rec<'token, I, Spanned<Expr>>,
 	mut anon_fields: Rec<'token, I, Vec<Param>>,
-	mut use_stmt: Rec<'token, I, Spanned<Expr>>,
+	mut block_item: Rec<'token, I, Spanned<Expr>>,
 ) -> P<'token, I, Spanned<Expr>> {
 	let name_head = p.def_name.clone().then(p.type_params.clone());
 	let item_head = name_head.clone().then_ignore(just(Token::DoubleColon));
@@ -414,14 +414,9 @@ pub(super) fn item<'token, I: Tokens<'token>>(
 		})
 		.boxed();
 
-	let def = func
-		.or(tuple_struct_def)
-		.or(struct_def)
-		.or(enum_def)
-		.or(trait_def)
-		.or(claim)
-		.or(type_alias)
-		.boxed();
+	// module defs
+	let local_def = tuple_struct_def.or(struct_def).or(enum_def).or(trait_def).or(claim).boxed();
+	let def = func.or(local_def.clone()).or(type_alias).boxed();
 	let module_decl = just(Token::Module)
 		.ignore_then(ident())
 		.map_with(|name, ex| (Expr::Module(name), ex.span()));
@@ -442,7 +437,6 @@ pub(super) fn item<'token, I: Tokens<'token>>(
 		.then(just(Token::Dot).ignore_then(brace(loose_list(use_item))).or_not())
 		.map_with(|(((w, name), path), group), ex| (Expr::Use { name, path, group, with: w.is_some() }, ex.span()))
 		.boxed();
-	use_stmt.define(use_decl.clone());
 	// comp imports
 	let bound_comp = (vis.clone().or_not().then(just(Token::With).or_not()))
 		.then(spanned(ident()).then_ignore(just(Token::DoubleColon)))
@@ -466,6 +460,7 @@ pub(super) fn item<'token, I: Tokens<'token>>(
 			});
 			lone.then_some(comp).ok_or(I::fault(span, "not a lone `use`"))
 		});
+	block_item.define(local_def.or(use_decl.clone()).or(bound_comp.clone()));
 	let public = vis
 		.clone()
 		.then(def.clone().or(use_decl.clone()).or(p.bind.clone()).or(p.macro_def.clone()))

@@ -991,7 +991,7 @@ impl Loader {
 						return Err(err(msg, span, label));
 					}
 				}
-				bind @ Expr::Bind { .. } => m.scope.land_const(bind, &mut self.program.consts),
+				bind @ Expr::Bind { .. } => self.program.consts.extend(m.scope.const_bind(bind, &self.program.consts)),
 				Expr::Claim(Claim { typ, type_params, fills, .. }) => {
 					// `u64` is keyed as `uint`
 					if let Some(Ok(sized)) = sized(typ, span) {
@@ -1049,7 +1049,7 @@ impl Loader {
 			Child::One(expr) => expr.0.try_children(|child| self.block_uses(module, imports, child, out)),
 			Child::List(stmts) => {
 				let (end, mut blocks) = (stmts.last().map_or(0, |stmt| stmt.1.end), vec![]);
-				for stmt in stmts.iter_mut().rev() {
+				for stmt in stmts.iter_mut().rev().filter(|stmt| !matches!(stmt.0, Expr::Comp(_))) {
 					self.block_uses(module, imports, Child::One(stmt), &mut blocks)?;
 
 					if let Expr::Use { .. } = stmt.0 {
@@ -1420,12 +1420,22 @@ impl Loader {
 	}
 
 	// Land an importing call's output where the call stood, then load its imports.
-	fn land(&mut self, Landing { module: at, item, body }: Landing) -> Result<(), Reported> {
+	fn land(&mut self, Landing { module: at, item, mut body }: Landing) -> Result<(), Reported> {
 		let mut m = self.reopen(at);
 
 		let mut rest = m.items.split_off(item);
-		let call = rest.remove(0).1;
-		let file = m.scope.files.iter().position(|(range, _)| range.contains(&call.start)).unwrap();
+		let (call, span) = rest.remove(0);
+		let file = m.scope.files.iter().position(|(range, _)| range.contains(&span.start)).unwrap();
+
+		// block comp
+		if !matches!(call, Expr::Comp(_) | Expr::MacroCall { .. }) {
+			let (mut imports, own) = (vec![], &mut m.scope.files[file].1.files);
+			own.retain(|(range, _)| !span.into_range().contains(&range.start));
+			self.block_uses(&m.name, &mut imports, Child::List(&mut body), own)
+				.map_err(|d| self.report([d]))?;
+			m.items.extend(body.into_iter().chain(rest));
+			return self.seal(at, m, imports);
+		}
 		m.scope.visible = std::mem::take(&mut m.scope.files[file].1.visible);
 
 		let mut imports = vec![];
