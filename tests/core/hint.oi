@@ -1,0 +1,7 @@
+use hint
+
+test! "hints" {
+	assert! hint.select(true, -1, 1) == -1
+	assert! hint.select(false, "a", "b") == "b"
+	if hint.black_box(2.5) != 2.5 do hint.cold_path()
+}

@@ -446,6 +446,10 @@ pub extern "C" fn trait_field(data: i64, off: i64) -> i64 {
 	}
 }
 
+// Opaque to the optimizer.
+#[unsafe(export_name = "oi_black_box")]
+pub extern "C" fn black_box(_: *mut u8) {}
+
 // Current buffer length.
 #[unsafe(export_name = "oi_str_mark")]
 pub extern "C" fn str_mark() -> i64 {

@@ -220,6 +220,9 @@ impl<'a, M: Module> Translator<'a, M> {
 			return Err(crate::loader::shadow_note(d, module, &self.world.publics));
 		}
 		self.check_type_args(method, &key, type_args, span)?;
+		if let Some(out) = self.builtin_call(&key, args, span)? {
+			return Ok(out);
+		}
 		if let Some(sig) = self.funcs.get(&key).cloned() {
 			return self.call_sig(method, sig, None, None, args, span);
 		}

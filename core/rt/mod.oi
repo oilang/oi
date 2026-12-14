@@ -59,6 +59,7 @@ pub oi_ast_defs : fn(note: Ast) []Ast : foreign
 pub oi_ast_int : fn(a: Ast) int : foreign
 
 # misc
+pub oi_black_box : fn(p: ptr) : foreign
 pub oi_ctx_root : fn() ptr : foreign
 pub oi_system_allocator : fn() Alloc : foreign
 pub oi_root_allocator : fn() ptr : foreign

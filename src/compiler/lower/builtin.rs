@@ -124,6 +124,38 @@ impl<'a, M: Module> Translator<'a, M> {
 				Ok(Some((self.unmap_bits(bits, out), (**out).clone())))
 			}
 
+			// scalars only, anything else runs the Oi body
+			"hint::select" | "hint::black_box" => {
+				let Some(last) = args.last() else { return Ok(None) };
+				let typ = self.type_of(last)?;
+				if typ.int_bounds().is_none() && !matches!(typ, Typ::Float(_) | Typ::Bool | Typ::Rune) {
+					return Ok(None);
+				}
+				let val = match (path, args) {
+					("hint::select", [cond, yes, no]) => {
+						let cond = self.check_typed(cond, &Typ::Bool, "not a bool")?;
+						let yes = self.check_typed(yes, &typ, "mismatched types")?;
+						let no = self.check_typed(no, &typ, "mismatched types")?;
+						self.b.ins().select(cond, yes, no)
+					}
+					("hint::black_box", [x]) => {
+						let x = self.check_typed(x, &typ, "mismatched types")?;
+						let ty = self.b.func.dfg.value_type(x);
+						let slot = self.stack_slot(ty.bytes());
+						self.st(slot, 0, x);
+						self.rt_call("black_box", &[slot]);
+						self.b.ins().load(ty, MemFlagsData::new(), slot, 0)
+					}
+					_ => return Ok(None),
+				};
+				Ok(Some((val, typ)))
+			}
+
+			"hint::cold_path" => {
+				self.b.set_cold_block(self.b.current_block().unwrap());
+				Ok(Some(self.unit_value()))
+			}
+
 			// hands a `comp` site's value back to the host, tagged so it can be reified as a literal
 			"core::__comp_yield" => {
 				(self.ret, self.is_main) = (None, true);

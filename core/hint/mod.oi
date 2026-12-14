@@ -1,0 +1,17 @@
+module hint
+
+# REF: https://doc.rust-lang.org/std/hint/
+
+## `yes` when `cond` holds, else `no`, with both already evaluated.
+@intrinsic
+pub select[T] :: fn(cond: bool, yes, no: T) T {
+	if cond do yes else { no }
+}
+
+## `x`, hidden from the optimizer.
+@intrinsic
+pub black_box[T] :: fn(x: T) T { x }
+
+## Marks the calling path as rarely taken.
+@intrinsic
+pub cold_path :: fn() {}
