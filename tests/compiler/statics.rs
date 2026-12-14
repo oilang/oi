@@ -133,6 +133,36 @@ fn top_level_const_works_alongside_main() {
 }
 
 #[test]
+fn local_consts_size_arrays_in_scope() {
+	check(
+		oi! {
+			N :: 5
+			main :: fn() {
+				N :: 3
+				{
+					N :: 2
+					ys : [N]int
+					print(ys.len())
+				}
+				zs : [N]int
+				print(zs.len())
+			}
+		},
+		["2", "3"],
+	);
+	fail(
+		oi! {
+			N :: 3
+			main :: fn() {
+				N :: [1].len()
+				xs : [N]int
+			}
+		},
+		"an array length must be a constant",
+	);
+}
+
+#[test]
 fn nested_struct_literal_const() {
 	let src = indoc! {"
 		P :: struct { x: int }

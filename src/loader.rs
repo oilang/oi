@@ -171,14 +171,17 @@ impl Scope {
 		}
 	}
 
-	// Land a main bind as a const.
-	pub(crate) fn land_const(&self, bind: &Expr, consts: &mut HashMap<String, Spanned<Expr>>) {
-		if let Expr::Bind { mutable: false, name, value, .. } = bind
-			&& let Some(v) = value.as_deref()
-			&& let Some(c) = Loader::const_value(v, consts, self).or(matches!(v.0, Expr::Comp(_)).then(|| v.clone()))
-		{
-			consts.insert(name.clone(), c);
-		}
+	// Fold an immutable bind to a keyed const.
+	pub(crate) fn const_bind(
+		&self,
+		bind: &Expr,
+		consts: &HashMap<String, Spanned<Expr>>,
+	) -> Option<(String, Spanned<Expr>)> {
+		let Expr::Bind { mutable: false, name, value: Some(v), .. } = bind else {
+			return None;
+		};
+		let c = Loader::const_value(v, consts, self).or(matches!(v.0, Expr::Comp(_)).then(|| (**v).clone()))?;
+		Some((self.qualify_name(name), c))
 	}
 
 	// Resolve a bare trait name, leaving qualified names and the built-in hooks alone.

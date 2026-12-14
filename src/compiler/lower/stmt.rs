@@ -99,6 +99,16 @@ impl<'a, M: Module> Translator<'a, M> {
 						continue;
 					}
 
+					// comp-known locals
+					let (scope, outer) = (self.types.scope, self.types.consts.map);
+					let (key, landed) = (scope.qualify_name(name), scope.const_bind(&stmt.0, outer));
+					if landed.is_some() || outer.contains_key(&key) {
+						let mut consts = outer.clone();
+						consts.remove(&key);
+						consts.extend(landed);
+						self.types.consts.map = Box::leak(Box::new(consts));
+					}
+
 					if *mutable {
 						check_reserved(name, stmt.1)?;
 					}
