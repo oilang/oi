@@ -8,7 +8,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::ast::{
 	Access, Capture, Child, Claim, EnumDef, EnumVariant, Expr, Func, MatchArm, Param, Span, Spanned, StructDef,
-	TraitDef, TypeExpr, int_word,
+	TraitDef, TypeExpr, bind, int_word,
 };
 use crate::diagnostics::{Diagnostic, arity_err, fail};
 use crate::loader::{Landing, Module, Program, Publics, Scope, module_of, wrapped_def};
@@ -180,6 +180,10 @@ struct Expander {
 	// keeps the stage-0 JIT and its code alive for every call this pass makes
 	stage0: Option<Compiler>,
 	hoisted: Vec<Spanned<Expr>>,
+	// mangled names of local defs
+	locals: Vec<String>,
+	// item depth
+	nest: usize,
 	attrs: bool,
 }
 
@@ -404,6 +408,27 @@ impl Expander {
 		found
 	}
 
+	// Lift a local definition to a module under a mangled name, binding the local name to it.
+	fn hoist(&mut self, stmt: &mut Spanned<Expr>, scope: &Scope) {
+		let span = stmt.1;
+		if let Expr::Claim(claim) = &mut stmt.0 {
+			for name in std::iter::once(&mut claim.typ).chain(claim.traits.iter_mut().map(|t| &mut t.0)) {
+				if let Some(mangled) = self.locals.iter().rev().find(|mangled| display_name(mangled) == name) {
+					name.clone_from(mangled);
+				}
+			}
+			self.hoisted.push(std::mem::replace(stmt, (Expr::Tuple(vec![]), span)));
+		} else if !matches!(Expr::peel_meta(stmt).2.0, Expr::Fn(_) | Expr::Bind { .. })
+			&& let Some((_, name)) = wrapped_def(&mut stmt.0)
+		{
+			let mangled = scope.qualify_name(&format!("{name}~{}", span.start));
+			let local = std::mem::replace(name, mangled.clone());
+			self.hoisted.push(stmt.clone());
+			*stmt = bind(&local, stmt.clone());
+			self.locals.push(mangled);
+		}
+	}
+
 	// A `name!(T)` call.
 	fn type_call(&self, t: &TypeExpr, scope: &Scope) -> Option<Spanned<Expr>> {
 		if let TypeExpr::Annotated([(Expr::Ident(name), span)], inner) = t
@@ -423,6 +448,7 @@ impl Expander {
 				if res.is_ok()
 					&& let Some(call) = self.type_call(t, scope)
 				{
+					let nest = std::mem::take(&mut self.nest);
 					res = self.call(&call, scope, depth).map(|defs| {
 						let mut defs = defs.unwrap_or_default();
 						defs.iter_mut()
@@ -434,6 +460,7 @@ impl Expander {
 						}
 						*t = TypeExpr::Name(name);
 					});
+					self.nest = nest;
 				}
 			});
 		}
@@ -507,6 +534,7 @@ impl Expander {
 	fn expand(&mut self, c: Child, scope: &Scope, depth: usize) -> Result<(), Diagnostic> {
 		match c {
 			List(body) => {
+				let mark = self.locals.len();
 				let mut i = 0;
 				while i < body.len() {
 					let (file, span) = (scope.at(body[i].1), body[i].1);
@@ -521,10 +549,14 @@ impl Expander {
 						}
 						None => {
 							self.expand(One(&mut body[i]), file, depth)?;
+							if self.nest > 0 {
+								self.hoist(&mut body[i], file);
+							}
 							i += 1;
 						}
 					}
 				}
+				self.locals.truncate(mark);
 				Ok(())
 			}
 			One(e) => {
@@ -542,8 +574,10 @@ impl Expander {
 					Expr::Use { .. } if depth == 0 => Ok(()),
 					Expr::Use { .. } => fail("a macro can only import from a top-level call", e.1, "`use` lands here"),
 					_ => {
-						e.0.try_children(|c| self.expand(c, scope, depth))
-							.map(|()| stack_notes(&mut e.0))
+						self.nest += 1;
+						let res = e.0.try_children(|c| self.expand(c, scope, depth));
+						self.nest -= 1;
+						res.map(|()| stack_notes(&mut e.0))
 					}
 				}
 			}

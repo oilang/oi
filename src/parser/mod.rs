@@ -349,7 +349,7 @@ where
 	let do_stmt = Recursive::declare();
 	let place = Recursive::declare();
 	let bind = Recursive::declare();
-	let use_decl = Recursive::declare();
+	let block_item = Recursive::declare();
 
 	// param access modifiers
 	let access = choice((just(Token::Mut).to(Access::Mut), just(Token::Move).to(Access::Move))).boxed();
@@ -583,7 +583,7 @@ where
 
 	// blocks
 	let do_body = just(Token::Do).ignore_then(do_stmt.clone()).map(|s| vec![s]);
-	block.define(brace(lines(use_decl.clone().or(stmt.clone()), src, origin)).or(do_body));
+	block.define(brace(lines(block_item.clone().or(stmt.clone()), src, origin)).or(do_body));
 
 	let p = Parsers {
 		access,
@@ -624,6 +624,6 @@ where
 	let opener = column0.then(none_of([Token::RBrace, Token::RParen, Token::RBracket]));
 	let skip = any().then(any().and_is(opener.not()).repeated());
 	let skip = skip.map_with(|_, ex| (Expr::Ident(String::new()), ex.span()));
-	let item = item::item(&p, item, attr_macro, anon_fields, use_decl).recover_with(via_parser(skip));
+	let item = item::item(&p, item, attr_macro, anon_fields, block_item).recover_with(via_parser(skip));
 	lines(item, src, origin).then_ignore(end())
 }

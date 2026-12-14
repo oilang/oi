@@ -388,14 +388,17 @@ fn nested_struct_survives_return_and_copy() {
 }
 
 #[test]
-fn quoted_struct_def_in_fn_body_errors() {
-	fail(
+fn quoted_struct_def_in_fn_body_is_local() {
+	check(
 		indoc! {r#"
 			mk! :: fn() Ast { `P :: struct { x: int }` }
-			f :: fn() { mk!() }
+			f :: fn() {
+				mk!()
+				print(P.{ x = 1 })
+			}
 			f()
 		"#},
-		"definitions are only allowed at the top level",
+		"P.{x = 1}",
 	);
 }
 

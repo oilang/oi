@@ -706,9 +706,10 @@ pub(crate) fn sugar(name: &str) -> Option<String> {
 	})
 }
 
-// Strip qualifiers like `module::`.
+// Strip qualifiers like `module::` and `~span`.
 pub(crate) fn display_name(name: &str) -> &str {
-	name.split_once("::").map_or(name, |(_, rest)| rest)
+	let name = name.split_once("::").map_or(name, |(_, rest)| rest);
+	name.split_once('~').map_or(name, |(local, _)| local)
 }
 
 pub(crate) fn cl_int_for_width(w: u16) -> types::Type {
