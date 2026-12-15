@@ -108,7 +108,7 @@ fn span_glue_and_precedence() {
 	};
 	check(src, "[1, 2, 3] -2..4 [2, 3, 4]");
 	fail("print(2 .. 5)", "no space");
-	fail("print(0..2 + 1)", "cannot apply `+`");
+	fail("print(0..2 + 1..3)", "a union is `|`");
 }
 
 #[test]

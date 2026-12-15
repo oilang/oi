@@ -388,8 +388,13 @@ impl<'a, M: Module> Translator<'a, M> {
 			.filter(|(k, _)| k.starts_with(&tag))
 			.map(|(_, s)| s.clone())
 			.collect();
-		sigs.extend(self.self_instance(&format!("{}.from", rc::base_name(&typ.key())), typ));
-		for key in self.blanket_fills(typ, "from") {
+		let base = format!("{}.from", rc::base_name(&typ.key()));
+		let own: Vec<_> = (self.world.generic_fns.iter())
+			.filter(|(k, def)| k.split('#').next() == Some(&base) && self.takes_from(def, typ, &fits))
+			.map(|(k, _)| k.clone())
+			.collect();
+
+		for key in own.into_iter().chain(self.blanket_fills(typ, "from")) {
 			sigs.extend(self.self_instance(&key, typ));
 		}
 

@@ -146,6 +146,45 @@ Span[T, S] : Index[Span, Span[T, S]] < {
 	}
 }
 
+Span[T, S] : Add[S], Sub[S], Mul[T], Neg < {
+	add :: fn(self; by: S) Self {
+		.{
+			self.start + by,
+			if e := self.end do e + by,
+			self.step,
+			self.inclusive,
+		}
+	}
+
+	sub :: fn(self; by: S) Self {
+		.{
+			self.start - by,
+			if e := self.end do e - by,
+			self.step,
+			self.inclusive,
+		}
+	}
+
+	neg :: fn(self) Self {
+		.{
+			-self.start,
+			if e := self.end do -e,
+			-self.step,
+			self.inclusive,
+		}
+	}
+
+	mul :: fn(self; by: T) Self {
+		if by == 0 do panic!("a span scaled by 0 is a point")
+		.{
+			self.start * by,
+			if e := self.end do e * by,
+			self.step * by,
+			self.inclusive,
+		}
+	}
+}
+
 ## Walks by index, ending at `T`'s bounds.
 Span[T, S] : Keyed[int, T] < {
 	pairs :: fn(self; after: ?int) ?(T, int) {

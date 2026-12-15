@@ -1,0 +1,206 @@
+module core
+
+## A set stored as sorted half-open edges. `[-4 -2 2 4]` is `-4..-2 | 2..4`, an odd count is open-ended.
+pub Spans[T :: int] :: struct { pub edges: []T }
+
+Spans[T] :< {
+	## The edges where `keep` of membership in each side flips.
+	pub sweep :: fn(self, other: Self; keep: fn(bool, bool) bool) out: Self {
+		i, j: int
+		loop i < self.edges.len() || j < other.edges.len() {
+			left :: i < self.edges.len() && (j == other.edges.len() || self.edges[i] <= other.edges[j])
+			x :: if left { self.edges[i] } else { other.edges[j] }
+
+			loop i < self.edges.len() && self.edges[i] == x {
+				i += 1
+			}
+			loop j < other.edges.len() && other.edges[j] == x {
+				j += 1
+			}
+			if keep(i % 2 == 1, j % 2 == 1) != (out.edges.len() % 2 == 1) {
+				out.edges << x
+			}
+		}
+		out
+	}
+
+	## The disjoint spans, in order.
+	pub spans :: fn(self) []Span[T] {
+		self.edges.chunks(2).map {
+			if $.len() == 2 { $[0]..$[1] } else { $[0].. }
+		}
+	}
+}
+
+Span[T, S] :< {
+	## The span as a set, panicking on a step or an inclusive float end.
+	set :: fn(self) Spans[T] {
+		if self.step != 0 && self.step != 1 do panic!("a set op takes contiguous spans, got {self}")
+		end :: self.end or return .{ [self.start] }
+
+		if self.inclusive && T is Float do panic!("a set op takes half-open float spans, got {self}")
+		last :: if self.inclusive { end + 1 } else { end }
+
+		.{
+			if self.start < last { [self.start, last] } else { [] }
+		}
+	}
+}
+
+Spans[T] : BitOr[Spans[T]] < {
+	bitor :: fn(self, rhs: Self) Self {
+		self.sweep(rhs) { $.0 || $.1 }
+	}
+}
+Spans[T] : BitOr[Span[T]] < {
+	bitor :: fn(self; rhs: Span[T]) Self {
+		self | rhs.set()
+	}
+}
+Span[T, S] : BitOr[Spans[T]] < {
+	bitor :: fn(self; rhs: Spans[T]) Spans[T] {
+		self.set() | rhs
+	}
+}
+Span[T, S] : BitOr[Self] < {
+	bitor :: fn(self, rhs: Self) Spans[T] {
+		self.set() | rhs.set()
+	}
+}
+Spans[T] : BitAnd[Spans[T]] < {
+	bitand :: fn(self, rhs: Self) Self {
+		self.sweep(rhs) { $.0 && $.1 }
+	}
+}
+Spans[T] : BitAnd[Span[T]] < {
+	bitand :: fn(self; rhs: Span[T]) Self {
+		self & rhs.set()
+	}
+}
+Span[T, S] : BitAnd[Spans[T]] < {
+	bitand :: fn(self; rhs: Spans[T]) Spans[T] {
+		self.set() & rhs
+	}
+}
+Spans[T] : BitXor[Spans[T]] < {
+	bitxor :: fn(self, rhs: Self) Self {
+		self.sweep(rhs) { $.0 != $.1 }
+	}
+}
+Spans[T] : BitXor[Span[T]] < {
+	bitxor :: fn(self; rhs: Span[T]) Self {
+		self ~ rhs.set()
+	}
+}
+Span[T, S] : BitXor[Spans[T]] < {
+	bitxor :: fn(self; rhs: Spans[T]) Spans[T] {
+		self.set() ~ rhs
+	}
+}
+Span[T, S] : BitXor[Self] < {
+	bitxor :: fn(self, rhs: Self) Spans[T] {
+		self.set() ~ rhs.set()
+	}
+}
+Spans[T] : Sub[Spans[T]] < {
+	sub :: fn(self, rhs: Self) Self {
+		self.sweep(rhs) { $.0 && !$.1 }
+	}
+}
+Spans[T] : Sub[Span[T]] < {
+	sub :: fn(self; rhs: Span[T]) Self {
+		self - rhs.set()
+	}
+}
+Span[T, S] : Sub[Spans[T]] < {
+	sub :: fn(self; rhs: Spans[T]) Spans[T] {
+		self.set() - rhs
+	}
+}
+Span[T, S] : Sub[Self] < {
+	sub :: fn(self, rhs: Self) Spans[T] {
+		self.set() - rhs.set()
+	}
+}
+
+## Overlap.
+Span[T, S] : BitAnd[Self] < {
+	bitand :: fn(self, rhs: Self) Self {
+		match (self.set() & rhs.set()).edges {
+			[lo, hi] => lo..hi,
+			[lo] => lo..,
+			_ => self.start..self.start,
+		}
+	}
+}
+
+Spans[T] : From[Span[T]] < {
+	from :: fn(r: Span[T]) Self do r.set()
+}
+
+Spans[T] : Contains[T], PartialCmp, Display, Length, Keyed[T, T] < {
+	contains :: fn(self; x: T) bool {
+		below := 0
+		loop below < self.edges.len() && self.edges[below] <= x do below += 1
+		below % 2 == 1
+	}
+
+	## Treats <, <=, >, >= as subset/superset.
+	partial_cmp :: fn(self, other: Self) ?Ordering {
+		within :: (self - other).edges.len() == 0
+		covers :: (other - self).edges.len() == 0
+		match {
+			within && covers => .equal,
+			within => .less,
+			covers => .greater,
+			_ => none
+		}
+	}
+
+	str :: fn(self) string {
+		trail :: if self.edges.len() % 2 == 1 do ".." else do ""
+		self.edges.chunks(2)
+			.map { $.join("..") }
+			.join(" | ") + trail
+	}
+
+	len :: fn(self) out: int {
+		if self.edges.len() % 2 == 1 do panic!("an open span has no length")
+		loop i in 0..2..self.edges.len() do out += int.(self.edges[i + 1] - self.edges[i])
+		out
+	}
+
+	## Walks the members in order, each keyed by itself.
+	pairs :: fn(self; after: ?T) ?(T, T) {
+		loop i in 0..2..self.edges.len() {
+			x :: if (prev := after) && prev >= self.edges[i] { prev + 1 } else { self.edges[i] }
+			if i + 1 == self.edges.len() || x < self.edges[i + 1] do return (x, x)
+		}
+		none
+	}
+}
+
+Spans[T] : From[[T]()] < {
+	from :: fn(set: [T]()) out: Self {
+		loop k in set.keys.sorted() {
+			n :: out.edges.len()
+			if n > 0 && out.edges[n - 1] == k {
+				out.edges[n - 1] = k + 1
+			} else {
+				out.edges << k << k + 1
+			}
+		}
+		out
+	}
+}
+
+[K]() : From[Span[K]] < {
+	from :: fn(r: Span[K]) Self {
+		[K]().(r.collect())
+	}
+}
+[K]() : From[Spans[K]] < {
+	from :: fn(s: Spans[K]) Self {
+		[K]().(s.iter().collect())
+	}
+}

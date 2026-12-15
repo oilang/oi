@@ -573,11 +573,9 @@ impl<'a, M: Module> Translator<'a, M> {
 				return fail(format!("cannot apply `{op}` to {lt}"), span, label);
 			};
 			if rt != sig.params[1].typ {
-				return fail(
-					format!("expected {} argument, got {rt}", sig.params[1].typ),
-					r.1,
-					"wrong argument type",
-				);
+				let spans = op == BinOp::Add && lt == rt && name.starts_with(role::SPAN.path());
+				let label = if spans { "a union is `|`" } else { "wrong argument type" };
+				return fail(format!("expected {} argument, got {rt}", sig.params[1].typ), r.1, label);
 			}
 			return Ok(self.emit_call(&sig, &[lv, rv]));
 		}

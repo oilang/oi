@@ -297,6 +297,15 @@ impl<'a, M: Module> Translator<'a, M> {
 		self.declare_instance(key, &def, infer.subst).ok()
 	}
 
+	// Whether a generic `from` fill takes an arg that fits, without instantiating it.
+	pub(super) fn takes_from(&self, def: &GenericFnDef, typ: &Typ, fits: impl Fn(&Typ) -> bool) -> bool {
+		let mut infer = Infer::new(&def.type_params, self.types.generics);
+		let unified = def.self_typ.as_ref().is_some_and(|me| infer.unify(me, typ).is_ok());
+		let types = self.types.with_type_params(&infer.subst).with_scope(self.home_scope(def));
+		let param = def.params.first().filter(|_| unified);
+		param.is_some_and(|p| types.resolve(&p.typ, def.span).is_ok_and(|t| fits(access_peel(&t))))
+	}
+
 	// Whether a fn type fits a claimed fn shape and meets its bounds.
 	pub(super) fn fits_shape(&self, shape: &TypeExpr, tps: &[TypeParam], typ: &Typ) -> bool {
 		let mut infer = Infer::new(tps, self.types.generics);

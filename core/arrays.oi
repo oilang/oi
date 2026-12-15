@@ -249,6 +249,12 @@ ArrayIter[T] : Iterator[T] < {
 	}
 }
 
+[K]V : BitXor < {
+	bitxor :: fn(self, other: Self) Self {
+		self - other | other - self
+	}
+}
+
 ## Treats <, <=, >, >= as subset/superset.
 [K]() : PartialCmp < {
 	partial_cmp :: fn(self, other: Self) ?Ordering {

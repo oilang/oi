@@ -29,22 +29,11 @@ Bits[E] : IndexAssign[E, ()] < {
 	}
 }
 
-Bits[E] : BitOr < {
-	bitor :: fn(self, other: Self) Self {
-		.{ self.words | other.words }
-	}
-}
-
-Bits[E] : BitAnd < {
-	bitand :: fn(self, other: Self) Self {
-		.{ self.words & other.words }
-	}
-}
-
-Bits[E] : Sub < {
-	sub :: fn(self, other: Self) Self {
-		.{ (self.words | other.words) - other.words }
-	}
+Bits[E] : BitOr, BitAnd, BitXor, Sub < {
+	bitor :: fn(self, other: Self) Self do .{ self.words | other.words }
+	bitand :: fn(self, other: Self) Self do .{ self.words & other.words }
+	bitxor :: fn(self, other: Self) Self do .{ self.words ~ other.words }
+	sub :: fn(self, other: Self) Self do .{ (self.words | other.words) - other.words }
 }
 
 ## Treats <, <=, >, >= as subset/superset.

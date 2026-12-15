@@ -59,3 +59,39 @@ test! "float spans" {
 	assert! "{unit}" == "0.0..1.0"
 	assert! [..(0.0..0.5..2.0)] == [0.0 0.5 1.0 1.5]
 }
+
+test! "algebra" {
+	assert! 0..5 * 2 == 0..2..10
+	assert! 2..4 + 3 == 5..7
+	assert! (2..) - 1 == 1..
+	assert! -(1..4) == -1..-2..-4
+
+	gaps :: -4..-2 | 2..4
+	assert! -4..4 - -2..2 == gaps
+	assert! "{gaps}" == "-4..-2 | 2..4"
+	assert! 3 in gaps
+	assert! !(0 in gaps)
+
+	assert! "{0..6 ~ 4..10}" == "0..4 | 6..10"
+	assert! (1..3 | 3..5).edges == [1 5]
+	assert! "{3.. | 0..1}" == "0..1 | 3.."
+	assert! "{'a'..'c' | 'e'..'p' - 'd'..'h'}" == "a..c | h..p"
+	assert! 0..3 | 7..9 < Spans.(0..10)
+
+	xs :: [1 2 3]
+	assert! 0..10 & 5..20 == 5..10
+	assert! (0..2 & 5..9).is_empty()
+	assert! xs[1..9 & ..xs.len()] == [2 3]
+}
+
+test! "spans walk and cast" {
+	s :: 0..3 | 7..9
+	assert! (loop x in s do x) == [0 1 2 7 8]
+	assert! s.len() == 5
+	assert! s.spans() == [0..3, 7..9]
+
+	set :: [int]().(s)
+	assert! Spans.(set) == s
+	assert! [int]().(2..4) == .[2 3]
+	assert! set ~ .[2 3] == .[0 1 3 7 8]
+}

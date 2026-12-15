@@ -48,12 +48,27 @@ pub Ordering :: enum { less, equal, greater }
 }
 
 # bitwise
-@lang pub Not :: trait { not: fn(self) Self }
-@lang pub BitAnd[Rhs :: Self] :: trait { bitand: fn(self; other: Rhs) Self }
-@lang pub BitOr[Rhs :: Self] :: trait { bitor: fn(self; other: Rhs) Self }
-@lang pub BitXor[Rhs :: Self] :: trait { bitxor: fn(self; other: Rhs) Self }
-@lang pub Shl[Rhs :: int] :: trait { shl: fn(self; other: Rhs) Self }
-@lang pub Shr :: trait { shr: fn(self; other: int) Self }
+@lang pub Not :: trait {
+	not: fn(self) Self
+}
+@lang pub BitAnd[Rhs :: Self] :: trait {
+	Out :: Self
+	bitand: fn(self; other: Rhs) Out
+}
+@lang pub BitOr[Rhs :: Self] :: trait {
+	Out :: Self
+	bitor: fn(self; other: Rhs) Out
+}
+@lang pub BitXor[Rhs :: Self] :: trait {
+	Out :: Self
+	bitxor: fn(self; other: Rhs) Out
+}
+@lang pub Shl[Rhs :: int] :: trait {
+	shl: fn(self; other: Rhs) Self
+}
+@lang pub Shr :: trait {
+	shr: fn(self; other: int) Self
+}
 
 # membership
 @lang pub Contains[T] :: trait { contains: fn(self; v: T) bool }
