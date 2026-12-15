@@ -414,6 +414,17 @@ fn helper_quote_resolves_at_def_site() {
 }
 
 #[test]
+fn core_attr_macros_leave_main_defs_alone() {
+	let src = oi! {
+		use math
+		Score :: int
+		double :: fn(s: Score) Score { s * 2 }
+		print(double(21), math.Vec2.{ 1, 2 })
+	};
+	check(src, "42 (1, 2)");
+}
+
+#[test]
 fn imported_macro_called_bare() {
 	Project::new()
 		.file("main.oi", ["module main", "use util.{ answer }", "print(answer!())"])

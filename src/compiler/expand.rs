@@ -362,12 +362,14 @@ impl Expander {
 
 		let scopes: HashMap<&str, &Scope> = program.modules.iter().map(|m| (m.name.as_str(), &m.scope)).collect();
 		let defs = std::mem::take(&mut self.defs);
+		let main_macros = defs.iter().any(|d| owner(d) == "main");
 		let mut synthetic = lend(program, &dead, |module, items| {
 			let scope = &scopes[module];
 			items.retain_mut(|(e, span)| {
 				let lent = match e {
 					Expr::MacroDef(_) => false,
 					_ if module != "main" => true,
+					_ if !main_macros => false,
 					Expr::Fn(Func { name, .. }) => name != "main",
 					Expr::Bind { .. } => false,
 					_ => super::comp::is_def(e),

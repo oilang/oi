@@ -1112,10 +1112,11 @@ impl<M: Module> Compiler<M> {
 		self.builder_ctx = FunctionBuilderContext::new();
 
 		self.out.roots.extend(self.include_tests.then(|| TEST_RUNNER.into()));
-		self.cache = cache::Store::open(&program.roots[0], "cache");
-		if let Some(store) = self.cache.as_ref().filter(|_| !self.stage0) {
+		self.cache = cache::Store::open(&program.roots[0], "cache").filter(|_| !self.stage0);
+		if let Some(store) = &self.cache {
 			store.sweep();
 		}
+
 		self.world.core_origin = program.core_origin.clone();
 		self.world.reexports = program.reexports.clone();
 		self.world.map = program.map.clone();
