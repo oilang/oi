@@ -1031,7 +1031,12 @@ impl<'a, M: Module> Translator<'a, M> {
 					if let Some(sig) = self.pick_from(t, |p| matches!(p, Typ::Array(_)), expr.1)?
 						&& let Typ::Array(elem) = access_peel(&sig.params[0].typ) =>
 				{
-					let (v, _) = self.array_lit(elems, Some(elem), expr.1)?;
+					let spread = |e: &Spanned<Expr>| match self.type_of(e) {
+						Ok(span) if span != **elem && is_range(&span) => (Expr::Spread(Box::new(e.clone())), e.1),
+						_ => e.clone(),
+					};
+					let elems: Vec<_> = elems.iter().map(spread).collect();
+					let (v, _) = self.array_lit(&elems, Some(elem), expr.1)?;
 					Ok((self.emit_call(&sig, &[v]).0, t.clone()))
 				}
 				_ => self.fixed_lit(elems, None, expr.1),

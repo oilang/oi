@@ -5,8 +5,8 @@ use rt
 # ranges
 
 @lang pub Span[T :: int, S :: T] :: struct {
-	start: T,
-	end: ?T,
+	pub start: T,
+	pub end: ?T,
 	step: S,
 	inclusive: bool,
 }

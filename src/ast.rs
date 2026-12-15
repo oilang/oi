@@ -1087,8 +1087,8 @@ pub fn alts((mut pat, span): Spanned<Expr>) -> Vec<Spanned<Expr>> {
 // Returns a pattern's sub-pattern slots.
 pub fn pattern_slots(pat: &mut Expr) -> Vec<&mut Spanned<Expr>> {
 	match pat {
-		Expr::Tuple(elems) => elems.iter_mut().map(|(_, e)| e).collect(),
-		Expr::Array(elems) => elems.iter_mut().collect(),
+		Expr::Tuple(elems) => elems.iter_mut().filter_map(|(_, e)| unrest(e)).collect(),
+		Expr::Array(elems) => elems.iter_mut().filter_map(unrest).collect(),
 		Expr::StructLit { fields, .. } => {
 			fields.iter_mut().filter(|(name, _)| name.is_some()).map(|(_, e)| e).collect()
 		}
@@ -1097,6 +1097,20 @@ pub fn pattern_slots(pat: &mut Expr) -> Vec<&mut Spanned<Expr>> {
 			args => args.iter_mut().collect(),
 		},
 		_ => vec![],
+	}
+}
+
+// Whether an array/tuple pattern slot is a rest, `..name`, `..[pattern]` or bare `..`.
+pub fn is_rest(slot: &Expr) -> bool {
+	matches!(slot, Expr::Spread(_) | Expr::Range { start: None, end: None, .. })
+}
+
+// Swaps a rest slot for the pattern it binds, if any.
+fn unrest(slot: &mut Spanned<Expr>) -> Option<&mut Spanned<Expr>> {
+	match &mut slot.0 {
+		Expr::Spread(rest) => Some(rest),
+		Expr::Range { start: None, end: None, .. } => None,
+		_ => Some(slot),
 	}
 }
 

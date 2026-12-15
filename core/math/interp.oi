@@ -10,14 +10,28 @@ pub inverse_lerp :: fn(from, to, value: float) float {
 	(value - from) / (to - from)
 }
 
-## Map `value` from one range onto another.
-pub remap :: fn(value, from_low, from_high, to_low, to_high: float) float {
-	lerp(to_low, to_high, inverse_lerp(from_low, from_high, value))
+Span[T, S] :< {
+	## The point `by` of the way from start to end.
+	pub lerp :: fn(self; by: float) T {
+		end :: self.end or panic!("an open span has no end")
+		T.(lerp(float.(self.start), float.(end), by))
+	}
+
+	## How far `value` sits from start to end, as 0 to 1.
+	pub inverse_lerp :: fn(self; value: T) float {
+		end :: self.end or panic!("an open span has no end")
+		inverse_lerp(float.(self.start), float.(end), float.(value))
+	}
+}
+
+## Map `value` from one span onto another.
+pub remap :: fn(value: float, from, to: Span[float]) float {
+	to.lerp(from.inverse_lerp(value))
 }
 
 ## Ease from 0 to 1 as `x` goes from `from` to `to`.
 pub smoothstep :: fn(from, to, x: float) float {
-	t :: clamp(inverse_lerp(from, to, x), 0.0, 1.0)
+	t :: inverse_lerp(from, to, x).clamp(0.0..=1.0)
 	t * t * (3.0 - 2.0 * t)
 }
 
@@ -35,7 +49,7 @@ pub wrap[T] :: fn(x, low, high: T) T {
 
 ## Smoothstep with flat second derivatives at the ends.
 pub smootherstep :: fn(from, to, x: float) float {
-	t :: clamp(inverse_lerp(from, to, x), 0.0, 1.0)
+	t :: inverse_lerp(from, to, x).clamp(0.0..=1.0)
 	t * t * t * (t * (6.0 * t - 15.0) + 10.0)
 }
 

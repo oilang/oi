@@ -201,6 +201,15 @@ pub Flatten[U] :: trait { flatten: fn(self) []U }
 	iter :: fn(self) ArrayIter[T] { .{ self, 0 } }
 }
 
+## A span subscript copies in an array of its length.
+[T] []T : IndexAssign[Span, []T] < {
+	index_assign :: fn(mut self; at: Span, from: []T) {
+		at := (..self.len())[at]
+		if at.len() != from.len() do panic!("cannot copy {from.len()} elements into a span of {at.len()}")
+		loop x, i in from do self[at[i]] = x
+	}
+}
+
 pub ArrayIter[T] :: struct { items: []T, at: int }
 
 ArrayIter[T] : Iterator[T] < {

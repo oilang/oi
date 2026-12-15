@@ -26,7 +26,7 @@ pub Message :: struct {
 
 ## `n` random bytes.
 noise :: fn(n: int) string {
-	string.(loop _ in ..n do u8.(rand.range(0, 256)))
+	string.(loop _ in ..n do u8.(rand.range(..256)))
 }
 
 ## Upgrade `conn` with a GET of `path` on `host`, offering `protocols` as subprotocols.

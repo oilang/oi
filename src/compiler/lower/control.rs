@@ -992,7 +992,9 @@ impl<'a, M: Module> Translator<'a, M> {
 				let hit = match &pat.0 {
 					Expr::Array(elems) => {
 						let (_, len) = self.array_parts(sv, st);
-						self.b.ins().icmp_imm_s(IntCC::Equal, len, elems.len() as i64)
+						let rest = elems.iter().any(|e| crate::ast::is_rest(&e.0));
+						let cc = [IntCC::Equal, IntCC::SignedGreaterThanOrEqual][rest as usize];
+						self.b.ins().icmp_imm_s(cc, len, (elems.len() - rest as usize) as i64)
 					}
 					_ => yes(self),
 				};
@@ -2416,6 +2418,17 @@ impl<'a, M: Module> Translator<'a, M> {
 		let pat = &split_subs(pat).0;
 		match (&pat.0, typ) {
 			(Expr::Tuple(elems), Typ::Tuple(fields)) => {
+				let mut elems = elems.clone();
+				if let Some(at) = elems.iter().position(|(_, e)| crate::ast::is_rest(&e.0)) {
+					if let Expr::Spread(_) = elems[at].1.0 {
+						return fail("a tuple's rest can't bind a name", elems[at].1.1, "use a bare `..`");
+					}
+
+					let skip = (None, (Expr::Ident("_".into()), elems[at].1.1));
+					let skipped = (fields.len() + 1).saturating_sub(elems.len());
+					elems.splice(at..=at, std::iter::repeat_n(skip, skipped));
+				}
+
 				if elems.len() != fields.len() {
 					let msg = format!(
 						"pattern binds {} names but the tuple has {} fields",
@@ -2442,7 +2455,22 @@ impl<'a, M: Module> Translator<'a, M> {
 			}
 
 			(Expr::Array(elems), Typ::Array(elem) | Typ::FixedArray(elem, _)) => {
-				field_binds(elems.iter().map(|e| (e, &**elem)), 0, 1)
+				let each = |elems: &[Spanned<Expr>], base| field_binds(elems.iter().map(|e| (e, &**elem)), base, 1);
+				let Some(at) = elems.iter().position(|e| crate::ast::is_rest(&e.0)) else {
+					return each(elems, 0);
+				};
+
+				let after = (elems.len() - at - 1) as i32;
+				let mut binds = [each(&elems[..at], 0)?, each(&elems[at + 1..], -after)?].concat();
+				if let Expr::Spread(name) = &elems[at].0
+					&& let Expr::Ident(name) = &name.0
+				{
+					if let Typ::FixedArray(..) = typ {
+						return fail("a fixed array's rest binds no name yet", elems[at].1, "use a bare `..`");
+					}
+					binds.push((name.clone(), typ.clone(), if after == 0 { at as i32 } else { -after }));
+				}
+				Ok(binds)
 			}
 			_ if crate::ast::refutable(pat) => fail("this pattern can miss", pat.1, "needs an `or`, `and` or `is`"),
 			_ => fail(
@@ -2460,8 +2488,23 @@ impl<'a, M: Module> Translator<'a, M> {
 	// Load a name from `pat_binds` out of the subject.
 	pub(super) fn load_bind(&mut self, subject: Value, typ: &Typ, field: &Typ, off: i32, span: Span) -> Value {
 		match typ {
+			// rest slices
+			Typ::Array(elem) if field == typ => {
+				let lo = self.b.ins().iconst(self.int, off.max(0) as i64);
+				let len = self.array_len(subject);
+				let hi = self.b.ins().iadd_imm_s(len, off.min(0) as i64);
+				let size = self.stride_val(elem);
+				let out = self.rt_call("slice", &[subject, lo, hi, size]).unwrap();
+				let out = self.owning(out, elem);
+				self.temp(out, typ);
+				out
+			}
 			Typ::Array(_) | Typ::FixedArray(..) => {
-				let idx = self.b.ins().iconst(self.int, off as i64);
+				let mut idx = self.b.ins().iconst(self.int, off as i64);
+				if off < 0 {
+					let (_, len) = self.array_parts(subject, typ);
+					idx = self.b.ins().iadd(len, idx);
+				}
 				self.load_index((subject, typ), idx, span)
 			}
 			_ if self.types.inline_opt(typ, field) && self.is_affine(field) => {
@@ -2514,6 +2557,15 @@ pub(crate) fn place_key(e: &Expr) -> Option<String> {
 // Swaps a pattern's sub-patterns for hidden names, returning them in order.
 fn split_subs(pat: &Spanned<Expr>) -> (Spanned<Expr>, Vec<Spanned<Expr>>) {
 	let (mut pat, mut subs) = (pat.clone(), vec![]);
+	// span rearrangement
+	if let Expr::Array(elems) = &mut pat.0
+		&& let Some(at) = elems.iter().position(|e| matches!(e.0, Expr::Spread(_)))
+		&& (1..elems.len() - 1).contains(&at)
+	{
+		let tail = (Expr::Array(elems.split_off(at)), pat.1);
+		elems.push((Expr::Spread(Box::new(tail)), pat.1));
+	}
+
 	let slots = crate::ast::pattern_slots(&mut pat.0);
 	for slot in slots.into_iter().filter(|e| !matches!(e.0, Expr::Ident(_)) || pinned(e)) {
 		let hidden = (Expr::Ident(format!("$sub{}", subs.len())), slot.1);

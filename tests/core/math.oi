@@ -2,7 +2,8 @@ use math
 use math.{BigInt, Quat, Vec2, Vec3, Vec4}
 
 test! "constants" {
-	assert! math.pi > 3.1 && math.pi < 3.2
+	assert! math.pi > 3.1
+	assert! math.pi < 3.2
 }
 
 test! "abs" {
@@ -18,10 +19,11 @@ test! "min max" {
 }
 
 test! "clamp" {
-	assert! math.clamp(-1, 0, 10) == 0
-	assert! math.clamp(5.2, 0.0, 10.2) == 5.2
-	assert! math.clamp(11, 0, 10) == 10
-	assert! 11.clamp(0, 10) == 10 && 0.5.clamp(1.0, 2.0) == 1.0
+	assert! math.clamp(-1, 0..=10) == 0
+	assert! math.clamp(5.2, 0.0..=10.2) == 5.2
+	assert! 11.clamp(0..=10) == 10
+	assert! 11.clamp(..10) == 9
+	assert! 0.5.clamp(1.0..=2.0) == 1.0
 }
 
 test! "roots and rounding" {
@@ -29,9 +31,10 @@ test! "roots and rounding" {
 	assert! math.hypot(3, 4) == 5
 	assert! math.round(-2.5) == -3
 	assert! math.trunc(-2.7) == -2
+
 	assert! math.lerp(0, 10, 0.25) == 2.5
 	assert! math.inverse_lerp(10, 20, 15) == 0.5
-	assert! math.remap(15, 10, 20, 0, 100) == 50
+	assert! math.remap(15, 10.0..20.0, 0.0..100.0) == 50
 
 	assert! math.sign(-3) == -1
 	assert! math.sign(0.0) == 0
@@ -118,13 +121,18 @@ test! "cbrt and hyperbolics" {
 test! "vectors" {
 	a :: Vec3.{1.0, 2.0, 3.0}
 	assert! math.Vec3.{1.0, 2.0, 3.0} == a
-	assert! a + a - a * a / a == a && 2.0 * -a / 2.0 == -a
-	assert! a.dot(a) == 14.0 && a.cross(.{0.0, 1.0, 0.0}) == Vec3.{-3.0, 0.0, 1.0}
+	assert! a + a - a * a / a == a
+	assert! 2.0 * -a / 2.0 == -a
+	assert! a.dot(a) == 14.0
+	assert! a.cross(.{0.0, 1.0, 0.0}) == Vec3.{-3.0, 0.0, 1.0}
 	assert! Vec2.{3.0, 4.0}.normalize() == Vec2.{0.6, 0.8}
 	assert! Vec2[f32].{3.0, 4.0}.length() == 5.0
 	assert! Vec2.{0.0, 2.0}.lerp(Vec2.{4.0, 6.0}, 0.5) == Vec2.{2.0, 4.0}
+
 	b :: Vec2[i33].{3, 4}
-	assert! b.length_squared() == 25 && b.length() == 5.0 && b * 2 == b + b
+	assert! b.length_squared() == 25
+	assert! b.length() == 5.0
+	assert! b * 2 == b + b
 	assert! 2 * Vec4[int].{1, 2, 3, 4} == Vec4[int].{2, 4, 6, 8}
 	assert! "{a} {b}" == "(1.0, 2.0, 3.0) (3, 4)"
 }
@@ -132,7 +140,9 @@ test! "vectors" {
 test! "quaternions" {
 	i :: Quat.{1.0, 0.0, 0.0, 0.0}
 	j :: Quat.{0.0, 1.0, 0.0, 0.0}
-	assert! i * j == Quat.{0.0, 0.0, 1.0, 0.0} && j * i == (i * j).conj()
+	assert! i * j == Quat.{0.0, 0.0, 1.0, 0.0}
+	assert! j * i == (i * j).conj()
+
 	q :: Quat.from_axis_angle(Vec3.{0.0, 0.0, 1.0}, math.pi / 2.0)
 	v :: q * Vec3.{1.0, 0.0, 0.0}
 	assert! (v - Vec3.{0.0, 1.0, 0.0}).length() < 1e-15
@@ -181,16 +191,22 @@ test! "bigint" {
 
 	text :: "-1000000000000000000000000000001"
 	parsed :: BigInt.try_from(text)?
-	assert! parsed.str() == text && (-parsed).str() == text[1..] && (parsed - parsed).str() == "0"
+	assert! parsed.str() == text
+	assert! (-parsed).str() == text[1..]
+	assert! (parsed - parsed).str() == "0"
 	assert! BigInt.from(-9223372036854775807 - 1).str() == "-9223372036854775808"
 	assert! BigInt.try_from("12a") == ParseError.{ input = "12a", want = "math::BigInt" }
+
 	"n={big: BigInt}!" := "n=-123456789012345678901!" or panic!("miss")
 	assert! big.str() == "-123456789012345678901"
 	assert! BigInt.from(999999999) + BigInt.from(1) - BigInt.from(1000000001) == BigInt.from(-1)
-	assert! parsed < BigInt.from(-1) && BigInt.from(-1) < BigInt.from(0) && -parsed < product
+	assert! parsed < BigInt.from(-1)
+	assert! BigInt.from(-1) < BigInt.from(0)
+	assert! -parsed < product
 
 	divisor :: BigInt.try_from("1000000000000000000000000000007")?
-	assert! product / divisor * divisor + product % divisor == product && product % divisor < divisor
+	assert! product / divisor * divisor + product % divisor == product
+	assert! product % divisor < divisor
 
 	loop (dividend, divisor) in [(7, 2), (-7, 2), (7, -2), (-7, -2)] {
 		assert! BigInt.from(dividend) / BigInt.from(divisor) == BigInt.from(dividend / divisor)

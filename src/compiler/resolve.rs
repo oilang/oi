@@ -342,15 +342,15 @@ impl TypeCtx<'_> {
 		}
 	}
 
-	// Get the ints covered by a literal key.
-	pub(crate) fn const_keys(&self, e: &Spanned<Expr>) -> Option<impl Iterator<Item = i64> + use<>> {
+	// Get the ints covered by a literal key, an open one ending at `size`.
+	pub(crate) fn const_keys(&self, e: &Spanned<Expr>, size: Option<i64>) -> Option<impl Iterator<Item = i64> + use<>> {
 		let (start, end, inclusive) = e.0.bounds().unwrap_or((Some(e), Some(e), true));
 		let (first, second) = match start.and_then(|start| start.0.bounds()) {
 			Some((first, second @ Some(_), false)) => (first, second),
 			_ => (start, None),
 		};
 		let first = first.map_or(Some(0), |first| self.const_int(&first.0))?;
-		let end = self.const_int(&end?.0)?;
+		let end = end.map_or(size, |end| self.const_int(&end.0))?;
 		let step = second
 			.map_or(Some(1), |second| self.const_int(&second.0)?.checked_sub(first))
 			.filter(|step| *step != 0)?;
@@ -365,7 +365,7 @@ impl TypeCtx<'_> {
 		}
 		let last = entries
 			.iter()
-			.try_fold(-1, |last, (k, _)| Some(self.const_keys(k)?.fold(last, i64::max)))?;
+			.try_fold(-1, |last, (k, _)| Some(self.const_keys(k, None)?.fold(last, i64::max)))?;
 		let len = usize::try_from(last).ok()? + 1;
 		Some(Typ::FixedArray(Box::new(target.clone()), len))
 	}

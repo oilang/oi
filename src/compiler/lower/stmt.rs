@@ -363,8 +363,9 @@ impl<'a, M: Module> Translator<'a, M> {
 					}
 					let (ptr, typ) = self.deref(ptr, &typ);
 					let (key, typ) = (typ.keyed().map(|(k, _)| k), typ.unkeyed().clone());
+					let spanned = self.type_of(index).is_ok_and(|t| is_range(&t));
 					let elem = match &typ {
-						Typ::Array(e) | Typ::FixedArray(e, _) => (**e).clone(),
+						Typ::Array(e) | Typ::FixedArray(e, _) if !spanned => (**e).clone(),
 						Typ::Str => {
 							return fail(
 								format!("cannot assign into `{name}`, strings are immutable"),

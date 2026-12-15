@@ -63,9 +63,15 @@ f16 :< {
 @lang pub Number :: trait {}
 
 [T: Number] T :< {
-	## This value held within `low..=high`.
-	clamp :: fn(self; low, high: T) T {
-		if self < low { low } else if self > high { high } else { self }
+	## This value held within `bounds`. A half-open end needs an int-ish `T`.
+	clamp :: fn(self; bounds: Span[T]) T {
+		if self < bounds.start do return bounds.start
+		high :: bounds.end or return self
+
+		comp if T !is Integer do if !bounds.inclusive do panic!("a half-open clamp needs an int, use `..=`")
+
+		last :: if bounds.inclusive { high } else { high - 1 }
+		if self > last { last } else { self }
 	}
 }
 

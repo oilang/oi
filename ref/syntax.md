@@ -356,17 +356,7 @@ log(:info, "pre", ..parts, "post")
 # `@pure` is a compiler-verified contract for deterministic functions with no side effects
 # a @pure fn may not perform IO, touch globals or module-level state, or call non-pure fns
 
-@pure
-add :: fn(x: int, y: int) int { x + y }
-
-@pure
-clamp :: fn(value: f64, low: f64, high: f64) f64 {
-	match {
-		value < low => low,
-		value > high => high,
-		_ => value,
-	}
-}
+@pure square :: fn(x: int) int do x * x
 
 # @pure fns may call other @pure fns
 @pure
@@ -846,17 +836,13 @@ Iterator :: trait {
 	Item: type
 	next: fn(mut self) ?Item
 }
-Span[T :: int, S :: T] :: struct { start: T, end: ?T, step: S, inclusive: bool }
-Span[T, S] : Iterator < {
+ArrayIter[T] :: struct { items: []T, at: int }
+ArrayIter[T] : Iterator < {
 	Item :: T
 	next :: fn(mut self) ?T {
-		done := match self.end {
-			.some.(e) => (self.start == e && !self.inclusive) || if self.step > 0 { self.start > e } else { self.start < e },
-			.none => false, # no end means unbounded
-		}
-		if done { return none }
-		defer self.start += self.step
-		self.start
+		if self.at == self.items.len() { return none }
+		defer self.at += 1
+		self.items[self.at]
 	}
 }
 
@@ -1036,6 +1022,11 @@ main :: fn() {
 	[first second] :: [1 2 3]
 	Point.{ x, y } :: Point.{ 1, 2 }
 	Point.{ y = b, x } := Point.{ 1, 2 }
+
+	# spans accepted
+	[head, ..tail] :: [1 2 3]
+	[first, .., last] :: [1 2 3]
+	(one, ..) :: (1, "two", 3.0)
 
 	# `_` skips
 	(one, _) :: (1, 2)
@@ -1284,6 +1275,8 @@ main :: fn() {
 	# a range key fills every index it covers
 	animals := string.[0 = "raven", 1 = "zebra", 3..=5 = "frog", 6..8 = "cat"] # [8]string
 	assert! animals.7 == "cat"
+	# an omitted start is 0, and an open end runs to the size
+	grid: [5]int = .[..2 = 1, 2.. = 7] # [1 1 7 7 7]
 
 	# a fixed array coerces (and makes copy) to `[]T` where one is expected
 	roster: []string = stooges
@@ -1307,6 +1300,11 @@ main :: fn() {
 	# empty `[]` resolves against the expected collection type
 	empty: [string]int = []
 
+	# a key-only `[K]()` is a Set
+	tiny: [bool]() = .[true false]
+	# a span element fills its keys
+	small: [int]() = .[1..3, 7..9] # {1 2 7 8}
+
 	# array slices are subsets of another array
 	# used in place a slice is a free view. stored, it is an independent COW value
 	# proper array
@@ -1318,6 +1316,10 @@ main :: fn() {
 	# a negative range bound counts from the end
 	assert! even[-2..] == [6 8]
 	# but negative indices like `even[-1]` are errors
+
+	# a span subscript copies in an array of its length
+	marks := [0 0 0 0 0]
+	marks[3..] = [7 9] # [0 0 0 7 9]
 
 	# `sort` is in place and stable, `sorted` returns a copy
 	assert! even.sorted(>) == [8 6 4 2 0]
@@ -1692,6 +1694,13 @@ main :: fn() {
 	match shape {
 		.circle.{ radius = 0.0 } => "tiny circle",
 		_ => "",
+	}
+
+	# spans let you specify max/min lengths and stuff
+	match xs {
+		[] => "empty",
+		[x] => "just {x}",
+		[first, ..rest] => "{first} and {rest.len()} more",
 	}
 
 	# `x is P` is a bool, true when arm `P` would match

@@ -111,6 +111,17 @@ fn array_bind() {
 }
 
 #[test]
+fn rest_patterns() {
+	let src = oi! {
+		[first, ..rest] := [1 2 3]
+		[a, .., y, z] :: ["a" "b" "c" "d"]
+		(t, .., u) :: (1, "x", 2.0, 'c')
+		print(first, rest, a, y, z, t, u)
+	};
+	check(src, "1 [2, 3] a c d 1 c");
+}
+
+#[test]
 fn assign_through_pattern() {
 	let src = indoc! {"
 		Point :: struct { x: int, y: int }

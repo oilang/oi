@@ -8,6 +8,13 @@ use chumsky::prelude::*;
 pub(super) fn patterns<'token, I: Tokens<'token>>() -> P<'token, I, Spanned<Expr>> {
 	// pattern bindings
 	let pat_name = spanned(ident()).map(|(n, s)| (Expr::Ident(n), s));
+	let rest = just(Token::DotDot)
+		.ignore_then(pat_name.clone().or_not())
+		.map_with(|name, ex| match name {
+			Some(name) => (Expr::Spread(Box::new(name)), ex.span()),
+			None => (Expr::Range { start: None, end: None, inclusive: false }, ex.span()),
+		});
+	let pat_name = pat_name.or(rest);
 
 	// tuple patterns
 	let tuple_pat =

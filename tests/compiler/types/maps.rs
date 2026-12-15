@@ -72,9 +72,10 @@ fn prints_literal_shaped() {
 	let src = indoc! {r#"
 		m := ["a" = ["b"]]
 		s: [string]() = .["c"]
-		print(m, s, m.str())
+		spans: [int]() = .[1..3, 7..=9]
+		print(m, s, m.str(), spans)
 	"#};
-	check(src, r#"["a" = ["b"]] {"c"} ["a" = ["b"]]"#);
+	check(src, r#"["a" = ["b"]] {"c"} ["a" = ["b"]] {1 2 7 8 9}"#);
 	assert_eq!(leaks(src), 0);
 }
 

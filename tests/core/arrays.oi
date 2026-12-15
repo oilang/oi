@@ -170,6 +170,12 @@ test! "insert and remove" {
 	assert! xs == [1 3 4]
 }
 
+test! "span subscripts copy in" {
+	xs := [1 2 3 4 5]
+	xs[3..] = [8 9]
+	assert! xs == [1 2 3 8 9]
+}
+
 test! "swap" {
 	xs := [1 2 3]
 	xs.swap(0, 2)

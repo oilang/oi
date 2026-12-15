@@ -15,14 +15,8 @@ pub max[T] :: fn(a: T, b: T) T {
 	if a > b { a } else { b }
 }
 
-## Clamp a value between two bounds.
-pub clamp[T] :: fn(x: T, low: T, high: T) T {
-	match true {
-		x < low => low,
-		x > high => high,
-		_ => x
-	}
-}
+## Clamp a value within a span.
+pub clamp[T] :: fn(x: T, bounds: Span[T]) T do x.clamp(bounds)
 
 ## Round down to the nearest integer.
 ## REF: https://github.com/rust-lang/libm/blob/rewritten-libm-v0.2.8/src/math/floor.rs

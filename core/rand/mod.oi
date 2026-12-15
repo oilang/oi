@@ -14,10 +14,11 @@ pub float :: fn() float {
 	float.(raw() >> 11) / 2**53
 }
 
-## A random `int` in `lo..hi`.
-pub range :: fn(lo: int, hi: int) int {
-	assert!(lo < hi, "rand.range: lo ({lo}) must be < hi ({hi})")
-	lo + int.(raw() % u64.(hi - lo))
+## A random `int` in `bounds`.
+pub range :: fn(bounds: Span) int {
+	n :: bounds.len()
+	assert!(n > 0, "rand.range: {bounds} is empty")
+	bounds[int.(raw() % u64.(n))]
 }
 
 ## Reseed this thread's root generator. No effect on a custom `ctx.rand`.

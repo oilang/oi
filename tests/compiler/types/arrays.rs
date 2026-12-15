@@ -343,9 +343,10 @@ fn keyed_fixed_literal() {
 			codes :: string.[0 = "ok", 3 = "err"]
 			sized: [4]int = .[1 = 7]
 			animals := string.[1..=2 = "frog", 3..5 = "cat"]
-			print(codes, sized, animals, int.[0..2..=4 = 1])
+			grid: [5]int = .[..2 = 1, 2.. = 7]
+			print(codes, sized, animals, int.[0..2..=4 = 1], grid)
 		"#},
-		r#"["ok", "", "", "err"] [0, 7, 0, 0] ["", "frog", "frog", "cat", "cat"] [1, 0, 1, 0, 1]"#,
+		r#"["ok", "", "", "err"] [0, 7, 0, 0] ["", "frog", "frog", "cat", "cat"] [1, 0, 1, 0, 1] [1, 1, 7, 7, 7]"#,
 	);
 	fail(r#"string.[0..3 = "a", 2 = "b"]"#, "duplicate key 2");
 }
