@@ -80,8 +80,9 @@ fn subscripts_with_a_range_value() {
 
 #[test]
 fn spread_rejections() {
-	fail_rt("[..(3..)]", "open range");
+	fail_rt("[..(3..)]", "open span");
 	fail_rt(["xs :: [1 2 3 4]", "r := 0..2..4", "print(xs[r])"], "strided");
+	fail_rt("loop x in 0.0..1.0 do print(x)", "unstepped span");
 }
 
 #[test]

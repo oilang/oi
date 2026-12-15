@@ -1,0 +1,61 @@
+test! "index and slice" {
+	r :: 5..8
+	assert! r[1] == 6
+	assert! r.len() == 3
+	assert! (0..2..=6).len() == 4
+	assert! (10..20)[2..5] == 12..15
+	assert! (0..2..10)[1..] == 2..4..10
+}
+
+test! "equal by elements" {
+	assert! ..3 == 0..=2
+	assert! 4..4 == 9..2
+	assert! 0..3 != 0..4
+
+	assert! !(..3).is_empty()
+	assert! !(3..).is_empty()
+	assert! (3..3).is_empty()
+}
+
+test! "rev and hull" {
+	assert! (0..2..7).rev() == 6..4..=0
+	assert! (1..3).hull(5..=7) == 1..=7
+	assert! (4..6).hull(0..) == 0..
+}
+
+test! "eager map, lazy iter" {
+	assert! (5..8).map { $ * $ } == [25 36 49]
+	assert! (3..).iter().map { $ * $ }.take(2).collect() == [9 16]
+	assert! ["a" "b"].iter().enumerate().collect() == [("a", 0), ("b", 1)]
+
+	pairs := loop x, i in 5..8 do (x, i)
+	assert! pairs == [(5, 0), (6, 1), (7, 2)]
+}
+
+test! "a span is not its own cursor" {
+	r := 0..3
+	it := r.iter()
+	it.next()
+	assert! 0 in r
+	assert! it.next() == 1
+}
+
+test! "ends at its type's max" {
+	lo: u8 = 250
+	assert! [..lo..=255].len() == 6
+	assert! (loop x in lo.. do x).len() == 6
+	assert! (i8.(-128)..=127).len() == 256
+
+	top :: int.max - 1
+	assert! (loop x in top..=int.max do x).len() == 2
+	assert! (loop x in top.. do x).len() == 2
+}
+
+test! "float spans" {
+	assert! 0.5 in 0.0..1.0
+	assert! !(1.0 in 0.0..1.0)
+
+	unit :: 0.0..1.0
+	assert! "{unit}" == "0.0..1.0"
+	assert! [..(0.0..0.5..2.0)] == [0.0 0.5 1.0 1.5]
+}

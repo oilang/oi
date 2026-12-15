@@ -149,8 +149,8 @@ rune : Ordinal < {
 	}
 
 	## Lazily pairs each item with its position.
-	enumerate :: fn(move self) ZipIter[Self, Span, Item, int] {
-		self.zip(0..)
+	enumerate :: fn(move self) ZipIter[Self, KeyedIter[Span, int], Item, int] {
+		self.zip((0..).iter())
 	}
 
 	## Lazily pairs items with those of `other`, stopping at the shorter.

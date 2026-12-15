@@ -988,7 +988,7 @@ impl<'a, M: Module> Translator<'a, M> {
 				self.arith(BinOp::Sub, next, start_val.clone(), second, span)?
 			}
 			None if *elem == Typ::Rune => self.check_expr(&(Expr::Int(1), span), &Typ::Int(64))?,
-			None => self.check_expr(&(Expr::Int(1), span), elem)?,
+			None => self.check_expr(&(Expr::Int(!matches!(elem, Typ::Float(_)) as i128), span), elem)?,
 		};
 		self.make_range(start_val, end, step, inclusive, span)
 	}

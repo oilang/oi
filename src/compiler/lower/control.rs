@@ -1948,11 +1948,19 @@ impl<'a, M: Module> Translator<'a, M> {
 		let after = match &item {
 			Typ::Tuple(fields) if keyed => {
 				let opt_key = self.types.core_enum(role::OPTION, std::slice::from_ref(&fields[1].1));
-				let none = self.make_option(&opt_key, None);
-				self.untemp(none);
 				let var = self.b.declare_var(self.int);
-				self.b.def_var(var, none);
-				self.own_local(var, &opt_key);
+
+				if self.enum_box(&opt_key) && !self.slot_owns(&fields[1].1) {
+					let zero = self.b.ins().iconst(self.int, 0);
+					let slot = self.frame_slots(&[zero, zero]);
+					self.b.def_var(var, slot);
+				} else {
+					let none = self.make_option(&opt_key, None);
+					self.untemp(none);
+					self.b.def_var(var, none);
+					self.own_local(var, &opt_key);
+				}
+
 				Some((var, opt_key))
 			}
 			_ => None,
@@ -2141,7 +2149,8 @@ impl<'a, M: Module> Translator<'a, M> {
 		span: Span,
 	) -> Result<Cursor<'e, 'a, M>, Diagnostic> {
 		let owns = access == Access::Move;
-		let direct = matches!(typ.unkeyed(), Typ::Array(_) | Typ::Map(..) | Typ::FixedArray(..));
+		let range = is_range(&typ).then(|| self.range_parts(val));
+		let direct = matches!(typ.unkeyed(), Typ::Array(_) | Typ::Map(..) | Typ::FixedArray(..)) || range.is_some();
 		if self.claims(&typ, role::ITERATOR.path()) || !direct && self.claims(&typ, role::KEYED.path()) {
 			return Ok((self.iter_loop((pat, key), (val, typ), span)?, None));
 		}
@@ -2183,6 +2192,12 @@ impl<'a, M: Module> Translator<'a, M> {
 				(len, (vdata, *v), Some((kdata, *k)))
 			}
 
+			// spans
+			_ if let Some((start, ..)) = range => {
+				let trips = self.resolve_method(&typ, "trips").expect("core::Span.trips");
+				(self.emit_call(&trips, &[val]).0, (start, Typ::Int(64)), None)
+			}
+
 			_ => {
 				return fail(format!("cannot iterate over {typ}"), span, "not iterable");
 			}
@@ -2208,7 +2223,7 @@ impl<'a, M: Module> Translator<'a, M> {
 
 		let step = move |s: &mut Self| {
 			let iv = s.b.use_var(counter);
-			let more = s.b.ins().icmp(IntCC::SignedLessThan, iv, limit);
+			let more = s.b.ins().icmp(IntCC::UnsignedLessThan, iv, limit);
 			let (body_block, done) = s.fork(more);
 			s.b.switch_to_block(done);
 			s.leave()?;
@@ -2216,6 +2231,7 @@ impl<'a, M: Module> Translator<'a, M> {
 			s.b.switch_to_block(body_block);
 			let next = s.b.ins().iadd_imm_s(iv, 1);
 			s.b.def_var(counter, next);
+
 			let (data, elem) = &src;
 			let n = s.scopes.last().map_or(0, Vec::len);
 
@@ -2231,7 +2247,14 @@ impl<'a, M: Module> Translator<'a, M> {
 				view.boxed = true;
 				s.vars.insert(name.clone(), view);
 			} else {
-				let mut item = s.load_nth(*data, iv, elem);
+				let mut item = match range {
+					Some((_, _, step, _)) => {
+						let offset = s.b.ins().imul(iv, step);
+						s.b.ins().iadd(*data, offset)
+					}
+					None => s.load_nth(*data, iv, elem),
+				};
+
 				if owns {
 					item = s.unbox_ret(item, elem);
 					s.temp(item, elem);

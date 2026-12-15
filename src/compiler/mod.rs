@@ -660,6 +660,7 @@ struct World {
 	reexports: HashMap<String, String>,
 	statics: HashMap<String, (String, Typ)>,
 	extensions: HashMap<String, Vec<(String, bool, Span)>>,
+	repeated: HashSet<String>,
 	hovers: Option<RefCell<HashMap<Range<usize>, String>>>,
 }
 
@@ -990,6 +991,7 @@ impl<M: Module> Compiler<M> {
 				}
 				// repeated claims
 				false if repeats && self.world.generic_fns.contains_key(&format!("{typ}.{name}")) => {
+					self.world.repeated.insert(format!("{typ}.{name}"));
 					format!("{typ}.{name}#{}", self.world.generic_fns.len())
 				}
 				false => format!("{typ}.{name}"),

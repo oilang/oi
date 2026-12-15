@@ -71,8 +71,8 @@ fn qualified_mut_self() {
 		f(mut s)
 		b := B.{v = 1}
 		B.set(mut b, 7)
-		r := 0..3
-		print(s.n, b.v, Span.next(mut r), r.next())
+		r := (0..3).iter()
+		print(s.n, b.v, KeyedIter.next(mut r), r.next())
 	"};
 	check(src, "6 7 some.(0) some.(1)");
 }

@@ -12,22 +12,110 @@ use rt
 }
 
 Span[T, S] :< {
-	str :: fn(self) string {
-		second :: if self.step == 1 { "" } else { (self.start + self.step).str() + ".." }
-		last :: match self.end { .some.(e) => e.str(), .none => "" }
+	pub str :: fn(self) string {
+		second :: if self.step == 1 || self.step == 0 { "" } else {
+			(self.start + self.step).str() + ".."
+		}
+		last :: match self.end {
+			.some.(e) => e.str(),
+			.none => ""
+		}
 		self.start.str() + ".." + second + (if self.inclusive do "=" else do "") + last
+	}
+
+	## New array with `f` applied to each element.
+	pub map[U] :: fn(self; f: fn(T) U) []U {
+		if self.end == none do panic!("an open span never ends")
+		loop x in self do f(x)
+	}
+
+	pub collect :: fn(self) []T do self.map { $ }
+
+	pub is_empty :: fn(self) bool do !self.contains(self.start)
+
+	## Counts the rounds made by a loop over an int span.
+	trips :: fn(self) int {
+		if self.step == 0 do panic!("an unstepped span has no elements to walk")
+
+		up :: self.step > 0
+		(end, closed) :: match self.end {
+			.some.(e) => (e, self.inclusive),
+			.none => (if up { int.max } else { int.min }, true),
+		}
+		if (up && end < self.start) || (!up && end > self.start) do return 0
+
+		gap :: u64.(if up { end - self.start } else { self.start - end })
+		by :: u64.(if up { self.step } else { -self.step })
+
+		int.(
+			gap / by +| u64.(closed || (gap % by != 0))
+		)
+	}
+
+	## The elements reversed.
+	pub rev :: fn(self) Span[T, S] {
+		n :: self.len()
+		if n == 0 do return self
+		Span[T, S].{
+			self[n - 1],
+			self.start,
+			-self.step,
+			true,
+		}
+	}
+
+	## The smallest span covering both bounds.
+	pub hull :: fn(self; other: Span[T, S]) Span[T, S] {
+		far :: match (self.end, other.end) {
+			(.some.(a), .some.(b)) => if b > a || b == a && other.inclusive { other } else { self },
+			(.some.(_), .none) => other,
+			_ => self,
+		}
+		near :: if other.start < self.start { other } else { self }
+		Span[T, S].{
+			near.start,
+			far.end,
+			self.step,
+			far.inclusive,
+		}
+	}
+}
+
+Span[T, S] : Length < {
+	len :: fn(self) int {
+		e :: self.end or panic!("an open span has no length")
+		if self.step == 0 do panic!("an unstepped span has no length")
+		if (self.step > 0 && e < self.start) || (self.step < 0 && e > self.start) do return 0
+
+		steps :: if T is Integer {
+			(int.(e) - int.(self.start)) / int.(self.step)
+		} else {
+			int.((e - self.start) / self.step)
+		}
+		steps + int.(self.inclusive || S.(steps) * self.step != e - self.start)
+	}
+}
+
+Span[T, S] : Eq < {
+	eq :: fn(self, other: Self) bool {
+		if self.end == none || other.end == none || self.step == 0 || other.step == 0 {
+			ends :: self.end == other.end && (self.end == none || self.inclusive == other.inclusive)
+			return ends && self.start == other.start && self.step == other.step
+		}
+		n :: self.len()
+		n == other.len() && (n == 0 || self.start == other.start && (n == 1 || self.step == other.step))
 	}
 }
 
 Span[T, S] : Contains[T] < {
 	contains :: fn(self; n: T) bool {
-		if (self.step > 0 && n < self.start) || (self.step < 0 && n > self.start) { return false }
+		if (self.step >= 0 && n < self.start) || (self.step < 0 && n > self.start) { return false }
 		offset :: n - self.start
-		if S.(int.(offset / self.step)) * self.step != offset { return false }
+		if self.step != 0 && S.(int.(offset / self.step)) * self.step != offset { return false }
 
 		match self.end {
 			.some.(e) => {
-				dir :: if self.step > 0 { n < e } else { n > e }
+				dir :: if self.step < 0 { n > e } else { n < e }
 				(n == e && self.inclusive) || dir
 			},
 			.none => true,
@@ -35,20 +123,43 @@ Span[T, S] : Contains[T] < {
 	}
 }
 
-Span[T, S] : Iterator[T] < {
-	next :: fn(mut self) ?T {
-		n :: self.start
-		spent :: match self.end {
-			.some.(e) => {
-				dir :: if self.step > 0 { n > e } else { n < e }
-				(n == e && !self.inclusive) || dir
-			},
-			.none => false, # unbounded
-		}
-		if spent do return none
+Span[T, S] : Index[int, T] < {
+	index :: fn(self; i: int) T {
+		if i < 0 || self.end != none && i >= self.len() do panic!("span index out of range")
+		self.start + S.(i) * self.step
+	}
+}
 
-		self.start = n + self.step
-		n
+Span[T, S] : Index[Span, Span[T, S]] < {
+	index :: fn(self; r: Span) Span[T, S] {
+		out := Span[T, S].{
+			self.start + S.(r.start) * self.step,
+			self.end,
+			self.step * S.(r.step),
+			self.inclusive,
+		}
+		if e := r.end {
+			out.end = self.start + S.(e) * self.step
+			out.inclusive = r.inclusive
+		}
+		out
+	}
+}
+
+## Walks by index, ending at `T`'s bounds.
+Span[T, S] : Keyed[int, T] < {
+	pairs :: fn(self; after: ?int) ?(T, int) {
+		if self.step == 0 do panic!("an unstepped span has no elements to walk")
+
+		i :: (after or -1) + 1
+		n :: self.start + S.(i) * self.step
+		spent :: match self.end {
+			.some.(e) => (n == e && !self.inclusive) || (if self.step > 0 { n > e } else { n < e }),
+			.none => false,
+		}
+		if spent || i > 0 && (n - self.step < n) != (self.step > 0) do return none
+
+		(n, i)
 	}
 }
 

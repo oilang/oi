@@ -70,7 +70,7 @@ impl<'a, M: Module> Translator<'a, M> {
 				parts.push(self.make_array(data, len, &Typ::Array(Box::new(rtyp))));
 				continue;
 			}
-			let (val, typ) = self.collect_spread((val, typ), inner.1)?;
+			let (val, typ) = self.collect_spread((val, typ));
 			let (Typ::Array(t) | Typ::FixedArray(t, _)) = &typ else {
 				return fail(format!("cannot spread {typ}"), inner.1, "not an array");
 			};
@@ -109,15 +109,11 @@ impl<'a, M: Module> Translator<'a, M> {
 	}
 
 	// Spreading a non-array collects it first, if its type knows how.
-	pub(super) fn collect_spread(&mut self, (val, typ): TypedVal, span: Span) -> Result<TypedVal, Diagnostic> {
+	pub(super) fn collect_spread(&mut self, (val, typ): TypedVal) -> TypedVal {
 		let Some(sig) = self.resolve_method(&typ, "collect") else {
-			return Ok((val, typ));
+			return (val, typ);
 		};
-		if is_range(&typ) {
-			let (.., open) = self.range_parts(val);
-			self.trap_if(open, "cannot spread an open range", span)?;
-		}
-		Ok(self.emit_call(&sig, &[val]))
+		self.emit_call(&sig, &[val])
 	}
 
 	// Copy each value into `base` at its stride-sized slot.

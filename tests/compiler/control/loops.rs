@@ -154,7 +154,7 @@ fn keyed_loops() {
 	check(src, ["x1", "a1 x1", "p 0", "q 1"]);
 	assert_clean(src);
 	fail(r#"loop (k, v) in ["a" = 1] do k"#, "loop v, k in m");
-	fail("loop x, i in 0..2 do x", "not keyed");
+	fail("loop x, i in (0..2).iter() do x", "not keyed");
 }
 
 #[test]
@@ -365,11 +365,11 @@ fn line_after_a_block_starts_fresh() {
 #[test]
 fn loop_match() {
 	let src = indoc! {"
-		a := 0..2
+		a := (0..2).iter()
 		loop match a.next() {
 			.some.(n) => print(n),
 		}
-		b := 0..2
+		b := (0..2).iter()
 		out :: loop match b.next() {
 			.none => break :done,
 			.some.(x) => print(x),
@@ -382,9 +382,9 @@ fn loop_match() {
 #[test]
 fn header_bind() {
 	let src = indoc! {"
-		it := 0..3
+		it := (0..3).iter()
 		loop .some.(n) := it.next() { print(n) }
-		it2 := 0..2
+		it2 := (0..2).iter()
 		loop n := it2.next() { print(n) }
 		print(:done)
 		print(loop a := 1, b := 2 { break a + b } + 1)
@@ -397,7 +397,7 @@ fn header_bind() {
 #[test]
 fn header_bind_then_test() {
 	let src = indoc! {"
-		it := 0..9
+		it := (0..9).iter()
 		loop n := it.next(), n < 2 { print(n) }
 		print(loop n := it.next(); n < 5 do n * 10)
 	"};
@@ -408,10 +408,10 @@ fn header_bind_then_test() {
 fn zip_clauses() {
 	let src = indoc! {r#"
 		xs := ["a" "b" "c" "d"]
-		q := 5..7
+		q := (5..7).iter()
 		loop x in xs, n := q.next() { print(x, n) }
 		print(loop x in xs, n in 1..9, x != "c" do "{x}{n}")
-		it := 0..9
+		it := (0..9).iter()
 		print(loop n := it.next() { if n > 3 do break n })
 		print(loop x in [1 5 9], x < 3 { if x == 5 do break x })
 		v := loop x := 5 do break x; print(v)

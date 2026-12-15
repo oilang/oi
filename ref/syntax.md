@@ -1746,12 +1746,12 @@ main :: fn() {
 	loop if i < 6 { i += 1 } else { break }
 
 	# a body that can fall through ends the loop when it does
-	it := 0..3
+	it := (0..3).iter()
 	loop match it.next() {
 		.some.(n) => print(n),
 	}
 	# a pattern bind in a loop header runs the body until it stops matching (Rust `while let`)
-	rest := 0..3
+	rest := (0..3).iter()
 	loop .some.(n) := rest.next() do print(n)
 
 	# cover every case and it runs until an arm breaks

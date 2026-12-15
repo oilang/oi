@@ -455,7 +455,7 @@ fn keyed_loop_reuses_its_key() {
 			print(sum, count)
 		}
 	"#};
-	check(src, "33 1");
+	check(src, "33 0");
 }
 
 #[test]

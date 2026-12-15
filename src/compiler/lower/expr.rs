@@ -644,10 +644,20 @@ impl<'a, M: Module> Translator<'a, M> {
 					gkey = self.world.generic_fns.iter().filter_map(fit).min().unwrap_or_default();
 					key.clone_from(&gkey);
 				}
-
 				if let Some(sig) = self.funcs.get(&key).cloned() {
 					return self.call_sig(&key, sig, bound.map(|(v, _)| v), recv_expr, args, expr.1);
 				}
+
+				// repeated claims
+				if self.world.repeated.contains(&gkey)
+					&& let Some((_, rt)) = &bound
+					&& let Some(arg) = args.first().and_then(|arg| self.type_of(arg).ok())
+					&& let Some(sig) = self.generic_fill(rt, method, &arg)
+				{
+					return self.call_sig(&key, sig, bound.map(|(v, _)| v), recv_expr, args, expr.1);
+				}
+
+				// generic calls
 				if self.world.generic_fns.contains_key(&gkey) {
 					return self.call_generic(&gkey, type_args, args, bound.zip(recv_expr), expr.1, hint);
 				}
