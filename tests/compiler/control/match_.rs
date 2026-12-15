@@ -177,7 +177,10 @@ fn match_sub_patterns() {
 
 #[test]
 fn match_errors() {
-	fail(r#"match "s" { 0..5 => 1, _ => 2 }"#, "integer or rune subject");
+	fail(
+		r#"match "s" { 0..5 => 1, _ => 2 }"#,
+		"cannot search string in core::Span",
+	);
 	fail("match (1, 2) { (a, b, c) => a, }", "pattern binds 3 names");
 	fail(
 		["x: ?int = 1", "match .some.(n) := x { _ => print(1) }"],

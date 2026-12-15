@@ -918,55 +918,62 @@ impl<'a, M: Module> Translator<'a, M> {
 		self.make_range((zero, Typ::Int(64)), Some(n), (one, Typ::Int(64)), false, span)
 	}
 
+	// Lower a span literal.
 	pub(super) fn range_value(
 		&mut self,
-		start: &Spanned<Expr>,
-		end: Option<&Spanned<Expr>>,
-		inclusive: bool,
+		(start, end, inclusive): Bounds,
+		elem: Option<&Typ>,
 		span: Span,
 	) -> Result<TypedVal, Diagnostic> {
-		let bad = |msg: &str, label: &str| Diagnostic::new(msg, start.1.into_range()).with_label(label);
 		if let Some((Expr::Range { start: b, end: None, .. }, _)) = end {
-			let start = Box::new(start.clone());
-			let stepped = Expr::Range {
-				start,
-				end: Some(b.clone()),
-				inclusive: false,
-			};
-			return self.range_value(&(stepped, span), None, false, span);
+			let start = start.cloned().map(Box::new);
+			let stepped = Expr::Range { start, end: b.clone(), inclusive: false };
+			return self.range_value((Some(&(stepped, span)), None, false), elem, span);
 		}
-		let (start, second) = match &start.0 {
-			Expr::Range {
-				start: first,
-				end: Some(second),
-				inclusive: inner,
-			} => {
-				if *inner {
+
+		let (start, second) = match start.and_then(|start| Some((start.0.bounds()?, start.1))) {
+			Some(((first, Some(second), inner), at)) => {
+				let bad = |msg: &str, label: &str| Diagnostic::new(msg, at.into_range()).with_label(label);
+				if inner {
 					return Err(bad("`..=` goes on the last operator only", "not this one"));
 				}
-				if matches!(first.0, Expr::Range { .. }) {
+				if first.is_some_and(|first| matches!(first.0, Expr::Range { .. })) {
 					return Err(bad("a range takes one step", "`a..step..b` is as deep as this nests"));
 				}
-				if let (Expr::Int(a), Expr::Int(b)) = (&first.0, &second.0)
+				if let (Some((Expr::Int(a), _)), Expr::Int(b)) = (first, &second.0)
 					&& a == b
 				{
 					return Err(bad("a range step of 0 never advances", "same as the first value"));
 				}
-				(&**first, Some(&**second))
+				(first, Some(second))
 			}
 			_ => (start, None),
 		};
-		let (start_val, end) = match end {
-			Some(end) => {
+
+		let hint = elem.filter(|_| [start, end].into_iter().flatten().all(|bound| bound.0.anon()));
+		let (lhs, rhs) = match (start, end) {
+			(Some(start), Some(end)) if hint.is_none() => {
 				let (lhs, rhs) = self.operands(start, end, |_, lt| lt.clone())?;
-				if lhs.1 != rhs.1 {
-					let msg = format!("span bounds must share a type, got {} and {}", lhs.1, rhs.1);
-					return fail(msg, end.1, "not the start's type");
-				}
-				(lhs, Some(rhs.0))
+				(Some(lhs), Some(rhs))
 			}
-			None => (self.expr(start)?, None),
+			_ => {
+				let [lhs, rhs] = [start, end].map(|bound| bound.map(|bound| self.lower(bound, hint)).transpose());
+				(lhs?, rhs?)
+			}
 		};
+
+		let start_val = lhs.unwrap_or_else(|| {
+			let typ = rhs.as_ref().map(|rhs| &rhs.1).or(hint).cloned().unwrap_or(Typ::Int(64));
+			(self.zero(&typ), typ)
+		});
+		if let Some((_, rt)) = &rhs
+			&& *rt != start_val.1
+		{
+			let msg = format!("span bounds must share a type, got {} and {rt}", start_val.1);
+			return fail(msg, end.map_or(span, |end| end.1), "not the start's type");
+		}
+
+		let end = rhs.map(|(val, _)| val);
 		let elem = &start_val.1;
 		if *elem != Typ::Rune && !self.claims(elem, role::NUMBER.path()) {
 			return fail(
@@ -984,46 +991,6 @@ impl<'a, M: Module> Translator<'a, M> {
 			None => self.check_expr(&(Expr::Int(1), span), elem)?,
 		};
 		self.make_range(start_val, end, step, inclusive, span)
-	}
-
-	pub(super) fn range_pattern(
-		&mut self,
-		sv: Value,
-		st: &Typ,
-		(start, end, inclusive): Bounds,
-		span: Span,
-	) -> Result<Value, Diagnostic> {
-		if *st == Typ::Rune {
-			let mut hit = self.b.ins().iconst(self.int, 1);
-			let upper = if inclusive { BinOp::Le } else { BinOp::Lt };
-			for (op, bound) in [(BinOp::Ge, start), (upper, end)] {
-				if let Some(bound) = bound {
-					let operand = self.expr(bound)?;
-					let (within, _) = self.cmp(op, ((sv, Typ::Rune), operand), &bound.0, bound.1)?;
-					hit = self.b.ins().band(hit, within);
-				}
-			}
-			return Ok(self.b.ins().icmp_imm_s(IntCC::NotEqual, hit, 0));
-		}
-
-		if !matches!(st, Typ::Int(_) | Typ::UInt(_) | Typ::ISize | Typ::USize) {
-			let msg = format!("range patterns need an integer or rune subject, got {st}");
-			return fail(msg, span, "not an integer");
-		}
-
-		let zero = (Expr::Int(0), span);
-		let (range, rt) = self.range_value(start.unwrap_or(&zero), end, inclusive, span)?;
-		let sv = self.intcast(sv, types::I64, matches!(st, Typ::Int(_) | Typ::ISize));
-		let (hit, _) = self.emit_contains(range, &rt, (sv, Typ::Int(64)), span)?;
-		let hit = self.b.ins().icmp_imm_s(IntCC::NotEqual, hit, 0);
-		if !matches!(st, Typ::UInt(64) | Typ::USize) {
-			return Ok(hit);
-		}
-
-		// bounds are i64, so anything past i64::MAX only works in an open-ended range
-		let past_max = self.b.ins().icmp_imm_s(IntCC::SignedLessThan, sv, 0);
-		let open_end = self.b.ins().iconst(types::I8, end.is_none() as i64);
-		Ok(self.b.ins().select(past_max, open_end, hit))
 	}
 
 	// Split `Enum.variant` into its enum and variant.

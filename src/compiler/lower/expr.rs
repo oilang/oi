@@ -1237,19 +1237,7 @@ impl<'a, M: Module> Translator<'a, M> {
 				self.through_sum(hint, |t| matches!(t, Typ::Map(..))).as_ref(),
 			),
 
-			Expr::Spread(inner) => {
-				let (val, typ) = self.expr(inner)?;
-				let Typ::Int(_) = typ else {
-					return fail(
-						format!("cannot spread {typ} here"),
-						expr.1,
-						"`..` spreads only inside a literal or a call",
-					);
-				};
-				self.upto(val, expr.1)
-			}
-
-			Expr::Range { start, end, inclusive } => self.range_value(start, end.as_deref(), *inclusive, expr.1),
+			Expr::Spread(_) | Expr::Range { .. } => self.range_value(expr.0.bounds().unwrap(), None, expr.1),
 
 			Expr::AnonFn {
 				captures,

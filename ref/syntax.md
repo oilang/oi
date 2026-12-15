@@ -1051,9 +1051,12 @@ main :: fn() {
 	# half-open by default, `..=` makes it inclusive
 	between := 1..3                    # 1, 2
 	inclusive := 1..=3                 # 1, 2, 3
-	# prefix `..x` on an int is `0..x`, postfix `x..` is open-ended
-	until := ..3
+	# an omitted start is the type's zero, postfix `x..` is open-ended
+	until := ..3                       # 0..3
+	upto_z := ..='z'
 	after := 1..
+	all := ..                          # 0..
+	assert! u8.(200) in 100..250
 	crossing_over_with_john_edward := -4..4
 
 	# first, second, last: step and its sign are inferred
@@ -1659,6 +1662,13 @@ main :: fn() {
 		1 => { print("one"); fallthrough },
 		2 => print("two"),
 		_ => (),
+	}
+
+	# a value pattern tests `==` or `contains`
+	match c {
+		'0'..='9' => "digit",
+		(lower) => "lower",
+		_ => "other",
 	}
 
 	# comma subjects match as a tuple

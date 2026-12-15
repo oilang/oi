@@ -345,11 +345,12 @@ impl TypeCtx<'_> {
 	// Get the ints covered by a literal key.
 	pub(crate) fn const_keys(&self, e: &Spanned<Expr>) -> Option<impl Iterator<Item = i64> + use<>> {
 		let (start, end, inclusive) = e.0.bounds().unwrap_or((Some(e), Some(e), true));
-		let (first, second) = match start?.0.bounds() {
-			Some((first, second @ Some(_), false)) => (first?, second),
-			_ => (start?, None),
+		let (first, second) = match start.and_then(|start| start.0.bounds()) {
+			Some((first, second @ Some(_), false)) => (first, second),
+			_ => (start, None),
 		};
-		let (first, end) = (self.const_int(&first.0)?, self.const_int(&end?.0)?);
+		let first = first.map_or(Some(0), |first| self.const_int(&first.0))?;
+		let end = self.const_int(&end?.0)?;
 		let step = second
 			.map_or(Some(1), |second| self.const_int(&second.0)?.checked_sub(first))
 			.filter(|step| *step != 0)?;

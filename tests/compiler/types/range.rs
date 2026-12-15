@@ -144,3 +144,29 @@ fn spans_of_any_bound() {
 	check(src, ["a", "b", "c", "1260 0.0..2.0 true false false true"]);
 	fail(["x: ?int = 1", "print(x..x)"], "cannot make a span of ?int");
 }
+
+#[test]
+fn spans_take_their_type_from_context() {
+	let src = oi! {
+		size :: fn(n: u8) string {
+			match n {
+				..5 => "low",
+				5..100 => "mid",
+				_ => "high"
+			}
+		}
+		u: u8 = 200
+		r := ..
+		print(
+			u in 100..250,
+			u in ..100,
+			'b' in ..='z',
+			2.0 in ..=1.0,
+			size(3),
+			size(50),
+			size(200),
+		)
+		print(r, 3 in r, [1 2 3][..])
+	};
+	check(src, ["true false true false low mid high", "0.. true [1, 2, 3]"]);
+}

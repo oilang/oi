@@ -276,7 +276,7 @@ pub enum Expr {
 	TypePat(TypeExpr),
 
 	Range {
-		start: Box<Spanned<Expr>>,
+		start: Option<Box<Spanned<Expr>>>,
 		end: Option<Box<Spanned<Expr>>>,
 		inclusive: bool,
 	},
@@ -387,7 +387,7 @@ impl Expr {
 	// Get Bounds from range literals.
 	pub fn bounds(&self) -> Option<Bounds<'_>> {
 		match self {
-			Expr::Range { start, end, inclusive } => Some((Some(start), end.as_deref(), *inclusive)),
+			Expr::Range { start, end, inclusive } => Some((start.as_deref(), end.as_deref(), *inclusive)),
 			Expr::Spread(end) => Some((None, Some(end), false)),
 			_ => None,
 		}
@@ -538,7 +538,7 @@ impl Expr {
 			Expr::Slice { collection, range } => {
 				[Some(collection), range.as_mut()].into_iter().flatten().for_each(|x| f(One(x)))
 			}
-			Expr::Range { start, end, .. } => [Some(start), end.as_mut()].into_iter().flatten().for_each(|x| f(One(x))),
+			Expr::Range { start, end, .. } => [start, end].into_iter().flatten().for_each(|x| f(One(x))),
 			Expr::Match { subject, arms, else_body } => {
 				f(One(subject));
 				for arm in arms {

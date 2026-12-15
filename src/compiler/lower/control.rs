@@ -976,7 +976,6 @@ impl<'a, M: Module> Translator<'a, M> {
 		let (pat, subs) = &split_subs(&self.unpromote(pat, st)?);
 		let (mut hit, found) = match &pat.0 {
 			Expr::Ident("_") => (yes(self), None),
-			_ if let Some(bounds) = pat.0.bounds() => (self.range_pattern(sv, st, bounds, pat.1)?, None),
 			_ if st.is_enumish() => {
 				let (disc, binds) = self.enum_pattern(pat, st)?;
 				let tag = self.enum_tag(st, sv);
@@ -1024,12 +1023,19 @@ impl<'a, M: Module> Translator<'a, M> {
 				(hit, Some(((outs, Typ::Ast), binds.collect())))
 			}
 			_ => {
-				let (pv, pt) = self.check_expr(pat, st)?;
-				if pt != *st {
+				let (pv, pt) = match pat.0.bounds() {
+					Some(bounds) => self.range_value(bounds, Some(st), pat.1)?,
+					None => self.check_expr(pat, st)?,
+				};
+				if pt == *st {
+					(self.emit_eq(sv, pv, st), None)
+				} else if self.claims(&pt, role::CONTAINS.path()) {
+					let (hit, _) = self.emit_contains(pv, &pt, (sv, st.clone()), pat.1)?;
+					(self.b.ins().icmp_imm_s(IntCC::NotEqual, hit, 0), None)
+				} else {
 					let msg = format!("match pattern ({pt}) does not match subject ({st})");
 					return fail(msg, pat.1, "type mismatch");
 				}
-				(self.emit_eq(sv, pv, st), None)
 			}
 		};
 

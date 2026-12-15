@@ -234,7 +234,8 @@ impl<'a, M: Module> Translator<'a, M> {
 		span: Span,
 	) -> Result<TypedVal, Diagnostic> {
 		let sig = self.find_fill(&format!("{}.contains", ct.key()), 1, &vt);
-		let Some(sig) = sig.or_else(|| self.resolve_method(ct, "contains")) else {
+		let sig = sig.or_else(|| self.resolve_method(ct, "contains"));
+		let Some(sig) = sig.filter(|sig| *access_peel(&sig.params[1].typ) == vt) else {
 			return fail(
 				format!("cannot search {vt} in {ct}"),
 				span,
@@ -1015,6 +1016,13 @@ impl<'a, M: Module> Translator<'a, M> {
 
 	// `lhs in rhs`.
 	pub(super) fn in_op(&mut self, lhs: &Spanned<Expr>, rhs: &Spanned<Expr>) -> Result<TypedVal, Diagnostic> {
+		if let Some(bounds) = rhs.0.bounds()
+			&& !lhs.0.anon()
+		{
+			let item = self.expr(lhs)?;
+			let (span_val, span_typ) = self.range_value(bounds, Some(&item.1), rhs.1)?;
+			return self.emit_contains(span_val, &span_typ, item, lhs.1);
+		}
 		let (rhs_val, rhs_typ) = self.expr(rhs)?;
 
 		// substring

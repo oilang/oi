@@ -65,8 +65,8 @@ fn pipe_step((e, span): Spanned<Expr>) -> Spanned<Expr> {
 	}
 }
 
-fn range(start: Spanned<Expr>, end: Option<Spanned<Expr>>, inclusive: bool, span: Span) -> Spanned<Expr> {
-	let (start, end) = (Box::new(start), end.map(Box::new));
+fn range(start: Option<Spanned<Expr>>, end: Option<Spanned<Expr>>, inclusive: bool, span: Span) -> Spanned<Expr> {
+	let (start, end) = (start.map(Box::new), end.map(Box::new));
 	(Expr::Range { start, end, inclusive }, span)
 }
 
@@ -731,6 +731,20 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 	.then_ignore(one_of([Token::Comma, Token::RParen, Token::RBracket, Token::RBrace, Token::Pipeline]).rewind())
 	.map_with(|op, ex| (Expr::OpRef(op), ex.span()));
 
+	let operand = none_of([
+		Token::RParen,
+		Token::RBracket,
+		Token::RBrace,
+		Token::Comma,
+		Token::Semicolon,
+	])
+	.rewind()
+	.ignored()
+	.boxed();
+	let bare_span = just(Token::DotDot)
+		.then_ignore(p.same_line.clone().then(operand.clone()).not())
+		.map_with(|_, ex| range(None, None, false, ex.span()));
+
 	// atoms
 	let atom = choice((
 		dot_map,
@@ -757,7 +771,7 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 		break_expr.or(return_expr).or(defer_expr).or(discard_expr).or(fallthrough_expr),
 		continue_expr.or(cancel_expr),
 		anon_fn.clone(),
-		op_ref,
+		op_ref.or(bare_span),
 		bad,
 	))
 	.boxed();
@@ -784,9 +798,7 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 	.boxed();
 
 	// array subscripts
-	let subscript = (p.adjacent.clone())
-		.ignore_then(bracket(p.expr.clone().map(Some).or(just(Token::DotDot).map(|_| None))))
-		.boxed();
+	let subscript = (p.adjacent.clone()).ignore_then(bracket(p.expr.clone())).boxed();
 
 	// infix operator builders
 	let binop_with = |assoc, pre: P<'token, I, ()>, tok: Token, op: BinOp| {
@@ -797,19 +809,7 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 	let binop = |prec, tok, op| binop_with(left(prec), empty().boxed(), tok, op);
 
 	// spans
-	let glued = (p.adjacent.clone())
-		.then(
-			none_of([
-				Token::RParen,
-				Token::RBracket,
-				Token::RBrace,
-				Token::Comma,
-				Token::Semicolon,
-			])
-			.rewind(),
-		)
-		.ignored()
-		.boxed();
+	let glued = p.adjacent.clone().then(operand).ignored().boxed();
 	let touching = |tok| p.adjacent.clone().ignore_then(just(tok));
 
 	let core = atom
@@ -834,11 +834,11 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 				),
 			}),
 			// indexing and slicing
-			postfix(15, subscript, |lhs, sub: Option<Spanned<Expr>>, ex| {
+			postfix(15, subscript, |lhs, sub: Spanned<Expr>, ex| {
 				let collection = Box::new(lhs);
-				let e = match sub {
-					Some(index) if index.0.bounds().is_none() => Expr::Index { collection, index: Box::new(index) },
-					range => Expr::Slice { collection, range: range.map(Box::new) },
+				let e = match sub.0.bounds() {
+					None => Expr::Index { collection, index: Box::new(sub) },
+					Some(_) => Expr::Slice { collection, range: Some(Box::new(sub)) },
 				};
 				(e, ex.span())
 			}),
@@ -894,23 +894,23 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 				infix(
 					left(13),
 					touching(Token::DotDot).then_ignore(glued.clone()),
-					|l, _, r, ex| range(l, Some(r), false, ex.span()),
+					|l, _, r, ex| range(Some(l), Some(r), false, ex.span()),
 				),
 				infix(
 					left(13),
 					touching(Token::DotDotEq).then_ignore(glued.clone()),
-					|l, _, r, ex| range(l, Some(r), true, ex.span()),
+					|l, _, r, ex| range(Some(l), Some(r), true, ex.span()),
 				),
 				postfix(
 					13,
 					touching(Token::DotDot).then_ignore(glued.clone().not()),
-					|l, _, ex| range(l, None, false, ex.span()),
+					|l, _, ex| range(Some(l), None, false, ex.span()),
 				),
 				prefix(13, just(Token::DotDot).then_ignore(glued.clone()), |_, r, ex| {
 					(Expr::Spread(Box::new(r)), ex.span())
 				}),
 				prefix(13, just(Token::DotDotEq).then_ignore(glued.clone()), |_, r, ex| {
-					range((Expr::Int(0), ex.span()), Some(r), true, ex.span())
+					range(None, Some(r), true, ex.span())
 				}),
 			),
 			binop(12, Token::Asterisk, BinOp::Mul),
