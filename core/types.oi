@@ -96,7 +96,7 @@ Span[T, S] : Length < {
 	}
 }
 
-Span[T, S] : Eq[Self] < {
+Span[T, S] : Eq < {
 	eq :: fn(self, other: Self) bool {
 		if self.end == none || other.end == none || self.step == 0 || other.step == 0 {
 			ends :: self.end == other.end && (self.end == none || self.inclusive == other.inclusive)

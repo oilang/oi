@@ -932,7 +932,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		};
 
 		// claim picked by the rhs's type
-		let (tn, method) = match c {
+		let (tn, method) = match icc {
 			IntCC::Equal | IntCC::NotEqual => (role::EQ, "eq"),
 			_ => (role::PARTIAL_CMP, "partial_cmp"),
 		};

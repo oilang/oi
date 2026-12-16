@@ -974,11 +974,11 @@ impl<M: Module> Compiler<M> {
 			let (anns, public, m) = Expr::peel_meta(m);
 			let Expr::Fn(fill) = &m.0 else { continue };
 			let name = &fill.name;
-			let repeats = claim.generic || claim.recv.is_some();
+			let plain = format!("{typ}.{name}");
 
 			// key claims by type+name to handle generics
 			let key = match claim.generic && type_params.is_empty() {
-				true => format!("{typ}.{name}#{}", m.1.start),
+				true => format!("{plain}#{}", m.1.start),
 				// blanket claims
 				false if type_params.iter().any(|p| p.name == typ) => match claim.generic {
 					true => format!("[{typ}].{name}#{}", m.1.start),
@@ -986,15 +986,28 @@ impl<M: Module> Compiler<M> {
 				},
 				false if claim.ext => {
 					let entry = (scope.module.clone(), public, m.1);
-					self.world.extensions.entry(format!("{typ}.{name}")).or_default().push(entry);
-					format!("{typ}.{name}${}", scope.module.replace('.', "$"))
+					self.world.extensions.entry(plain.clone()).or_default().push(entry);
+					format!("{plain}${}", scope.module.replace('.', "$"))
 				}
 				// repeated claims
-				false if repeats && self.world.generic_fns.contains_key(&format!("{typ}.{name}")) => {
-					self.world.repeated.insert(format!("{typ}.{name}"));
-					format!("{typ}.{name}#{}", self.world.generic_fns.len())
+				false if (claim.generic || claim.recv.is_some()) && self.world.generic_fns.contains_key(&plain) => {
+					format!("{plain}#{}", self.world.generic_fns.len())
 				}
-				false => format!("{typ}.{name}"),
+				// bare claims take the keys from args claims
+				false if !claim.default && self.world.repeated.remove(&plain) => {
+					let moved = format!("{plain}#{}", self.world.generic_fns.len());
+					let def = self.world.generic_fns.remove(&plain).expect("an args fill");
+					self.world.generic_fns.insert(moved.clone(), def);
+					let anns = self.annotations.remove(&plain).unwrap_or_default();
+					self.annotations.insert(moved, anns);
+					plain
+				}
+				false => {
+					if claim.generic {
+						self.world.repeated.insert(plain.clone());
+					}
+					plain
+				}
 			};
 
 			// type method shadow trait defaults
