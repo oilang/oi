@@ -123,10 +123,16 @@ pub enum Command {
 		/// Override OI_HOME.
 		#[arg(long)]
 		prefix: Option<PathBuf>,
+	},
 
-		/// Symlink a module instead of copying it.
+	/// Symlink a module into OI_HOME instead of copying it.
+	Link {
+		/// Path to link. Defaults to the current directory.
+		path: Option<PathBuf>,
+
+		/// Override OI_HOME.
 		#[arg(long)]
-		link: bool,
+		prefix: Option<PathBuf>,
 	},
 
 	/// Fetch git deps, pinning unpinned ones in oi.toml.

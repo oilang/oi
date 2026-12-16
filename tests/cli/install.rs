@@ -11,7 +11,7 @@ fn installs_module_into_home() {
 		.file("other/oi.toml", [r#"name = "greet""#])
 		.file("main.oi", ["module main", "use greet", "print(greet.hi())"]);
 	let run = |args: &[&str]| oi(args).current_dir(&p).env("OI_HOME", home.as_ref()).run(None);
-	ok(run(&["install", "pkg", "--link"]));
+	ok(run(&["link", "pkg"]));
 	assert!(home.as_ref().join("lib/greet").is_symlink());
 
 	ok(run(&["install", "pkg"]));

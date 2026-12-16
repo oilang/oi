@@ -161,6 +161,7 @@ oi test
 oi build
 oi repl
 oi install
+oi link
 oi init
 oi lsp
 

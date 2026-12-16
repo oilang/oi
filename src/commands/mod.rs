@@ -37,7 +37,8 @@ pub fn dispatch(cmd: Command) -> Result<(), Reported> {
 		Command::Test { file, patterns } => run::test(&run::entry(file), patterns),
 		Command::Repl => repl::run(),
 		Command::Lsp => lsp::serve(),
-		Command::Install { path, prefix, link } => install::install(path.as_deref(), prefix.as_deref(), link),
+		Command::Install { path, prefix } => install::install(path.as_deref(), prefix.as_deref(), false),
+		Command::Link { path, prefix } => install::install(path.as_deref(), prefix.as_deref(), true),
 		Command::Fetch => fetch::fetch(),
 	}
 }
