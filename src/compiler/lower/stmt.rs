@@ -693,6 +693,9 @@ impl<'a, M: Module> Translator<'a, M> {
 
 				Expr::Doc(_) => {}
 
+				Expr::Range { start: None, end: None, .. } if !want => {
+					return fail("a lone `..` has nowhere to spread", stmt.1, "not consumed");
+				}
 				_ => {
 					last = match stmt_target {
 						Some(t) => self.check_expr(stmt, t)?,

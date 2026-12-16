@@ -176,6 +176,8 @@ pub(super) struct Parsers<'token, I: Tokens<'token>> {
 	pub(super) lit_path: P<'token, I, String>,
 	pub(super) same_line: P<'token, I, ()>,
 	pub(super) adjacent: P<'token, I, ()>,
+	pub(super) src: &'token str,
+	pub(super) origin: usize,
 	pub(super) type_expr: P<'token, I, TypeExpr>,
 	pub(super) annot: P<'token, I, Spanned<TypeExpr>>,
 	pub(super) type_params: P<'token, I, Vec<TypeParam>>,
@@ -448,7 +450,7 @@ where
 		mutable,
 		..Param::new(format!("%{name}"), typ, ex.span())
 	});
-	let pat = stmt::patterns();
+	let pat = stmt::patterns(adjacent.boxed());
 	let pat_param = pat.clone().then_ignore(just(Token::Colon)).then(type_expr.clone());
 	let pat_param = pat_param.map_with(|(pattern, typ), ex| {
 		let span: Span = ex.span();
@@ -592,6 +594,8 @@ where
 		lit_path,
 		same_line: same_line.boxed(),
 		adjacent: adjacent.boxed(),
+		src,
+		origin,
 		annot: annot.clone().boxed(),
 		type_expr,
 		type_params,

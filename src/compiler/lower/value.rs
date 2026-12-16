@@ -913,11 +913,16 @@ impl<'a, M: Module> Translator<'a, M> {
 		(start, end, step, open)
 	}
 
-	// Make a number or rune the span below it from its zero, passing the rest through.
+	// Make a number or rune the span below it from its zero, passing tuples and collections through.
 	pub(super) fn span_of(&mut self, (val, typ): TypedVal, span: Span) -> Result<TypedVal, Diagnostic> {
-		if typ != Typ::Rune && !self.claims(&typ, role::NUMBER.path()) {
+		let whole = matches!(typ, Typ::Tuple(_) | Typ::Array(_) | Typ::FixedArray(..));
+		if whole || self.resolve_method(&typ, "collect").is_some() {
 			return Ok((val, typ));
 		}
+		if typ != Typ::Rune && !self.claims(&typ, role::NUMBER.path()) {
+			return fail(format!("cannot spread {typ}"), span, "has no elements");
+		}
+
 		let (zero, step) = (self.zero(&typ), self.unit_step(&typ, span)?);
 		self.make_range((zero, typ), Some(val), step, false, span)
 	}

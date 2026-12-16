@@ -107,7 +107,9 @@ fn span_glue_and_precedence() {
 		print([1 ..xs], -2..2 ** 2, [1 2 3 4][1..])
 	};
 	check(src, "[1, 2, 3] -2..4 [2, 3, 4]");
-	fail("print(2 .. 5)", "no space");
+	fail("print(2 ..= 5)", "`2..=5`");
+	fail(["x := 1", "..", "print(x)"], "nowhere to spread");
+	fail("r := ..true", "cannot spread bool");
 	fail("print(0..2 + 1..3)", "a union is `|`");
 	fail("print((..0)..3)", "never advances");
 }

@@ -114,11 +114,13 @@ fn array_bind() {
 fn rest_patterns() {
 	let src = oi! {
 		[first, ..rest] := [1 2 3]
+		[f .. l] := [1 2 3]
 		[a, .., y, z] :: ["a" "b" "c" "d"]
 		(t, .., u) :: (1, "x", 2.0, 'c')
-		print(first, rest, a, y, z, t, u)
+		print(first, rest, f, l, a, y, z, t, u)
+		print(match [1 2 3] { [f .. l] => l, _ => 0 })
 	};
-	check(src, "1 [2, 3] a c d 1 c");
+	check(src, ["1 [2, 3] 1 3 a c d 1 c", "3"]);
 }
 
 #[test]

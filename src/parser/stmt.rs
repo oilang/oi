@@ -5,11 +5,11 @@ use crate::lexer::Token;
 use chumsky::prelude::*;
 
 // The destructuring patterns.
-pub(super) fn patterns<'token, I: Tokens<'token>>() -> P<'token, I, Spanned<Expr>> {
+pub(super) fn patterns<'token, I: Tokens<'token>>(adjacent: P<'token, I, ()>) -> P<'token, I, Spanned<Expr>> {
 	// pattern bindings
 	let pat_name = spanned(ident()).map(|(n, s)| (Expr::Ident(n), s));
 	let rest = just(Token::DotDot)
-		.ignore_then(pat_name.clone().or_not())
+		.ignore_then(adjacent.ignore_then(pat_name.clone()).or_not())
 		.map_with(|name, ex| match name {
 			Some(name) => (Expr::Spread(Box::new(name)), ex.span()),
 			None => (Expr::Range { start: None, end: None, inclusive: false }, ex.span()),

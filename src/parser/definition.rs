@@ -737,12 +737,13 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 		Token::RBrace,
 		Token::Comma,
 		Token::Semicolon,
+		Token::Assign,
 	])
 	.rewind()
 	.ignored()
 	.boxed();
 	let bare_span = just(Token::DotDot)
-		.then_ignore(p.same_line.clone().then(operand.clone()).not())
+		.then_ignore(p.adjacent.clone().then(operand.clone()).not())
 		.map_with(|_, ex| range(None, None, false, ex.span()));
 
 	// atoms
@@ -811,6 +812,9 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 	// spans
 	let glued = p.adjacent.clone().then(operand).ignored().boxed();
 	let touching = |tok| p.adjacent.clone().ignore_then(just(tok));
+	let spaced = p.same_line.clone().then(p.adjacent.clone().not()).boxed();
+	let dots = one_of([Token::DotDot, Token::DotDotEq]).map_with(|_, ex| ex.span()).boxed();
+	let (src, origin) = (p.src, p.origin);
 
 	let core = atom
 		.pratt((
@@ -893,13 +897,18 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 			(
 				infix(
 					left(13),
-					touching(Token::DotDot).then_ignore(glued.clone()),
-					|l, _, r, ex| range(Some(l), Some(r), false, ex.span()),
-				),
-				infix(
-					left(13),
-					touching(Token::DotDotEq).then_ignore(glued.clone()),
-					|l, _, r, ex| range(Some(l), Some(r), true, ex.span()),
+					(p.adjacent.clone().ignore_then(dots.clone()).then_ignore(glued.clone())).or(spaced
+						.clone()
+						.ignore_then(just(Token::DotDotEq).map_with(|_, ex| ex.span()))
+						.then_ignore(spaced)),
+					move |l, op: Span, r, ex| {
+						let (at, text): (Span, _) = (ex.span(), |from, to| src[from - origin..to - origin].trim());
+						let spelled = [text(at.start, op.start), text(op.start, op.end), text(op.end, at.end)].concat();
+						if spelled.len() < at.end - at.start {
+							ex.emit(I::fault(at, format!("`..` takes the operands it touches, `{spelled}`")));
+						}
+						range(Some(l), Some(r), text(op.start, op.end) == "..=", at)
+					},
 				),
 				postfix(
 					13,
