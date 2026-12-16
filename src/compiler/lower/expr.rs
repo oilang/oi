@@ -1259,15 +1259,12 @@ impl<'a, M: Module> Translator<'a, M> {
 				self.through_sum(hint, |t| matches!(t, Typ::Map(..))).as_ref(),
 			),
 
-			Expr::Spread(inner)
-				if self
-					.type_of(inner)
-					.is_ok_and(|typ| is_range(&typ) || matches!(typ, Typ::Array(_) | Typ::FixedArray(..))) =>
-			{
-				self.expr(inner)
+			Expr::Spread(inner) => {
+				let operand = self.expr(inner)?;
+				self.span_of(operand, inner.1)
 			}
 
-			Expr::Spread(_) | Expr::Range { .. } => self.range_value(expr.0.bounds().unwrap(), None, expr.1),
+			Expr::Range { .. } => self.range_value(expr.0.bounds().unwrap(), None, expr.1),
 
 			Expr::AnonFn {
 				captures,

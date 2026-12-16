@@ -427,11 +427,9 @@ impl<'a, M: Module> Translator<'a, M> {
 				out.push(arg.clone());
 				continue;
 			};
-			let (mut val, mut typ) = self.expr(inner)?;
-			if let Typ::Int(_) = typ {
-				(val, typ) = self.upto(val, inner.1)?;
-			}
-			(val, typ) = self.collect_spread((val, typ));
+
+			let operand = self.expr(inner)?;
+			let (val, typ) = self.span_of(operand, inner.1)?;
 			let name = format!("$spread{i}");
 			let ident = || Box::new((Expr::Ident(name.clone()), *at));
 			match &typ {
@@ -443,10 +441,7 @@ impl<'a, M: Module> Translator<'a, M> {
 					let (collection, index) = (ident(), Box::new((Expr::Int(f as i128), *at)));
 					(Expr::Index { collection, index }, *at)
 				})),
-				Typ::Array(_) => out.push((Expr::Spread(ident()), *at)),
-				_ => {
-					return fail(format!("cannot spread {typ}"), inner.1, "not a tuple or array");
-				}
+				_ => out.push((Expr::Spread(ident()), *at)),
 			}
 			self.hidden_local(name, val, typ);
 		}
@@ -477,14 +472,25 @@ impl<'a, M: Module> Translator<'a, M> {
 			args,
 			span,
 		)?;
-		let args = packed.as_deref().unwrap_or(args);
-		if let Some(arg) = args.iter().find(|a| matches!(a.0, Expr::Spread(_))) {
-			return fail(
-				"a `[]T` spread may only feed the vararg slot",
-				arg.1,
-				"this slice has no static length",
-			);
+
+		let mut packed = packed.or_else(|| expanded.clone());
+		for arg in packed.iter_mut().flatten() {
+			let Expr::Spread(inner) = &arg.0 else { continue };
+
+			match self.type_of(inner)? {
+				typ if is_range(&typ) => *arg = (**inner).clone(),
+				Typ::Array(_) => {
+					return fail(
+						"a `[]T` spread may only feed the vararg slot",
+						arg.1,
+						"this slice has no static length",
+					);
+				}
+				typ => return fail(format!("cannot spread {typ}"), arg.1, "not a tuple or array"),
+			}
 		}
+
+		let args = packed.as_deref().unwrap_or(args);
 		let named = arg_slots(name, &names, args, coerces)?;
 		if named.is_none() {
 			let n_defaults = params.iter().rev().take_while(|p| p.default.is_some()).count();

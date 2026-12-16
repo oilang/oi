@@ -910,7 +910,7 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 					(Expr::Spread(Box::new(r)), ex.span())
 				}),
 				prefix(13, just(Token::DotDotEq).then_ignore(glued.clone()), |_, r, ex| {
-					range(None, Some(r), true, ex.span())
+					(Expr::Spread(Box::new(range(None, Some(r), true, ex.span()))), ex.span())
 				}),
 			),
 			binop(12, Token::Asterisk, BinOp::Mul),

@@ -388,7 +388,10 @@ impl Expr {
 	pub fn bounds(&self) -> Option<Bounds<'_>> {
 		match self {
 			Expr::Range { start, end, inclusive } => Some((start.as_deref(), end.as_deref(), *inclusive)),
-			Expr::Spread(end) => Some((None, Some(end), false)),
+			Expr::Spread(end) => match &end.0 {
+				Expr::Range { start: None, end, inclusive: true } => Some((None, end.as_deref(), true)),
+				_ => Some((None, Some(end), false)),
+			},
 			_ => None,
 		}
 	}

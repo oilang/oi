@@ -63,11 +63,8 @@ impl<'a, M: Module> Translator<'a, M> {
 				}
 			}
 
-			let (val, typ) = match typ {
-				Typ::Int(_) => self.upto(val, inner.1)?,
-				_ => (val, typ),
-			};
-			let (val, typ) = self.collect_spread((val, typ));
+			let spread = self.span_of((val, typ), inner.1)?;
+			let (val, typ) = self.collect_spread(spread);
 			let (Typ::Array(t) | Typ::FixedArray(t, _)) = &typ else {
 				return fail(format!("cannot spread {typ}"), inner.1, "not an array");
 			};

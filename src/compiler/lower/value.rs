@@ -913,9 +913,21 @@ impl<'a, M: Module> Translator<'a, M> {
 		(start, end, step, open)
 	}
 
-	pub(super) fn upto(&mut self, n: Value, span: Span) -> Result<TypedVal, Diagnostic> {
-		let (zero, one) = (self.b.ins().iconst(types::I64, 0), self.b.ins().iconst(types::I64, 1));
-		self.make_range((zero, Typ::Int(64)), Some(n), (one, Typ::Int(64)), false, span)
+	// Make a number or rune the span below it from its zero, passing the rest through.
+	pub(super) fn span_of(&mut self, (val, typ): TypedVal, span: Span) -> Result<TypedVal, Diagnostic> {
+		if typ != Typ::Rune && !self.claims(&typ, role::NUMBER.path()) {
+			return Ok((val, typ));
+		}
+		let (zero, step) = (self.zero(&typ), self.unit_step(&typ, span)?);
+		self.make_range((zero, typ), Some(val), step, false, span)
+	}
+
+	// Get the default step of a span of `elem`, 0 for a continuous float span.
+	fn unit_step(&mut self, elem: &Typ, span: Span) -> Result<TypedVal, Diagnostic> {
+		match elem {
+			Typ::Rune => self.check_expr(&(Expr::Int(1), span), &Typ::Int(64)),
+			_ => self.check_expr(&(Expr::Int(!matches!(elem, Typ::Float(_)) as i128), span), elem),
+		}
 	}
 
 	// Lower a span literal.
@@ -989,8 +1001,7 @@ impl<'a, M: Module> Translator<'a, M> {
 				let next = self.check_expr(second, elem)?;
 				self.arith(BinOp::Sub, next, start_val.clone(), second, span)?
 			}
-			None if *elem == Typ::Rune => self.check_expr(&(Expr::Int(1), span), &Typ::Int(64))?,
-			None => self.check_expr(&(Expr::Int(!matches!(elem, Typ::Float(_)) as i128), span), elem)?,
+			None => self.unit_step(elem, span)?,
 		};
 		self.make_range(start_val, end, step, inclusive, span)
 	}

@@ -116,13 +116,15 @@ fn span_glue_and_precedence() {
 fn prefix_spread_is_a_span() {
 	let src = oi! {
 		show :: fn(xs: ..int) { print(xs) }
+		wide :: fn(r: Span) { print(r) }
 		xs :: [1, 2]
-		show(..3)
+		show(..=3, ..1)
+		wide(..=2)
 		span := ..(2..10)
 		copy := ..xs
-		print([..1..4], span, copy, (..2)..10)
+		print([..1..4], span, copy, (..2)..10, [..'c'].len())
 	};
-	check(src, ["[0, 1, 2]", "[1, 2, 3] 2..10 [1, 2] 0..2..10"]);
+	check(src, ["[0, 1, 2, 3, 0]", "0..=2", "[1, 2, 3] 2..10 [1, 2] 0..2..10 99"]);
 }
 
 #[test]
