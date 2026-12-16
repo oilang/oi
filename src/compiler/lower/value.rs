@@ -943,11 +943,16 @@ impl<'a, M: Module> Translator<'a, M> {
 		self.make_range((lo, elem.clone()), Some(hi), step, true, span)
 	}
 
-	// Get the element type of a `Span[T]` slot.
+	// Get the element type of a `Span[T]` or int array slot.
 	pub(super) fn span_elem(&self, hint: Option<&Typ>) -> Option<Typ> {
-		let Some(Typ::Struct(name, _)) = hint else { return None };
-		name.strip_prefix(role::SPAN.path())?.starts_with('[').then_some(())?;
-		self.types.generics.instance_args(name)?.into_iter().next()
+		match hint? {
+			Typ::Array(elem) if elem.int_bounds().is_some() => Some(*elem.clone()),
+			Typ::Struct(name, _) => {
+				name.strip_prefix(role::SPAN.path())?.starts_with('[').then_some(())?;
+				self.types.generics.instance_args(name)?.into_iter().next()
+			}
+			_ => None,
+		}
 	}
 
 	// Get the default step of a span of `elem`, 0 for a continuous float span.

@@ -1063,6 +1063,9 @@ impl<'a, M: Module> Translator<'a, M> {
 						expr.1,
 						format!("write `[]{typ}.[]` for an empty dynamic array"),
 					),
+					_ if elems.iter().any(|e| matches!(e.0, Expr::Spread(_))) => {
+						self.array_lit(elems, Some(&typ), expr.1)
+					}
 					_ => self.fixed_lit(elems, Some((&typ, elems.len())), expr.1),
 				}
 			}
@@ -1259,11 +1262,21 @@ impl<'a, M: Module> Translator<'a, M> {
 				self.through_sum(hint, |t| matches!(t, Typ::Map(..))).as_ref(),
 			),
 
-			Expr::Spread(inner) if let Some(typ) = self.named_type(inner) => self.type_span(&typ, inner.1),
 			Expr::Spread(inner) => {
-				let elem = self.span_elem(hint).filter(|_| inner.0.anon());
-				let operand = self.lower(inner, elem.as_ref())?;
-				self.span_of(operand, inner.1)
+				let hint = self.through_sum(hint, |t| matches!(t, Typ::Array(_)));
+				let elem = self.span_elem(hint.as_ref());
+				let out = match self.named_type(inner) {
+					Some(typ) => self.type_span(&typ, inner.1)?,
+					None if let Expr::Range { .. } = inner.0 => self.lower(inner, hint.as_ref())?,
+					None => {
+						let operand = self.lower(inner, elem.as_ref().filter(|_| inner.0.anon()))?;
+						self.span_of(operand, inner.1)?
+					}
+				};
+				Ok(match hint {
+					Some(Typ::Array(_)) => self.collect_spread(out),
+					_ => out,
+				})
 			}
 
 			Expr::Range { .. } => {

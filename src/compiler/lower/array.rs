@@ -53,7 +53,8 @@ impl<'a, M: Module> Translator<'a, M> {
 			}
 			start = i + 1;
 			let Some((spread, inner)) = inner else { break };
-			let (val, typ) = self.expr(spread)?;
+			let hint = elem.clone().map(|elem| Typ::Array(Box::new(elem)));
+			let (val, typ) = self.lower(spread, hint.as_ref())?;
 
 			// moved bindings
 			if self.is_affine(&typ) {

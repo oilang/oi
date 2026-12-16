@@ -214,3 +214,12 @@ fn spans_of_a_type() {
 	check(src, "3..9 0..5 -128..=127 0..=255 256 true");
 	fail("r := ..f64", "cannot spread float");
 }
+
+#[test]
+fn spans_fill_arrays() {
+	let src = oi! {
+		bytes: []u8 = ..u8
+		print([]int.(1..4), []rune.('a'..'c'), []u8.(..=2), bytes.len(), int.[1, ..2])
+	};
+	check(src, "[1, 2, 3] [a, b] [0, 1, 2] 256 [1, 0, 1]");
+}

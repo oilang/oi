@@ -380,6 +380,14 @@ impl<'a, M: Module> Translator<'a, M> {
 			}
 		}
 
+		// cast collections to the array built by their `collect`
+		if let Typ::Array(_) = target
+			&& let Some(sig) = self.resolve_method(&typ, "collect")
+			&& sig.ret == *target
+		{
+			return Ok(self.emit_call(&sig, &[val]));
+		}
+
 		// support userland From claims
 		if self.claims(target, "core::From")
 			&& let Some(sig) = (self.pick_from(target, |p| *p == typ, value.1)?)
