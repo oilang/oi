@@ -423,13 +423,12 @@ impl<'a, M: Module> Translator<'a, M> {
 		}
 		let mut out = Vec::with_capacity(args.len());
 		for (i, arg) in args.iter().enumerate() {
-			let (Expr::Spread(inner), at) = arg else {
+			let (Expr::Spread(_), at) = arg else {
 				out.push(arg.clone());
 				continue;
 			};
 
-			let operand = self.expr(inner)?;
-			let (val, typ) = self.span_of(operand, inner.1)?;
+			let (val, typ) = self.expr(arg)?;
 			let name = format!("$spread{i}");
 			let ident = || Box::new((Expr::Ident(name.clone()), *at));
 			match &typ {

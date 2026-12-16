@@ -196,8 +196,21 @@ fn split_at() {
 		xs :: [10 20 30 40 50]
 		left, right := xs[..2..]
 		print(left, right, "hello"[..2..])
-		low, high := ..3..
-		print(low, high)
+		print(..3..)
 	};
 	check(src, [r#"[10, 20] [30, 40, 50] ("he", "llo")"#, "0..3 3.."]);
+}
+
+#[test]
+fn spans_of_a_type() {
+	let src = oi! {
+		r: Span[u8] = 3..9
+		low: Span[u8] = ..5
+		full: Span[i8] = ..
+		bytes := ..u8
+		n: u8 = 7
+		print(r, low, full, bytes, [..u8].len(), n in ..u8)
+	};
+	check(src, "3..9 0..5 -128..=127 0..=255 256 true");
+	fail("r := ..f64", "cannot spread float");
 }

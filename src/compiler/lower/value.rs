@@ -274,9 +274,14 @@ impl<'a, M: Module> Translator<'a, M> {
 		TypeExpr::from_expr(&value.0).filter(|_| !matches!(&value.0, Expr::Ident(n) if self.vars.contains_key(n)))
 	}
 
+	// Get the type named by an expression.
+	pub(super) fn named_type(&self, value: &Spanned<Expr>) -> Option<Typ> {
+		self.types.resolve(&self.type_expr(value)?, value.1).ok()
+	}
+
 	// Rewrite an Ordinal type name used as a value to `T.values()`.
 	pub(super) fn domain(&self, value: &Spanned<Expr>) -> Option<Spanned<Expr>> {
-		let typ = self.types.resolve(&self.type_expr(value)?, value.1).ok()?;
+		let typ = self.named_type(value)?;
 		let (recv, method, type_args, args) = (Box::new(value.clone()), "values".into(), vec![], vec![]);
 		self.claims(&typ, role::ORDINAL.path())
 			.then_some((Expr::MethodCall { recv, method, type_args, args }, value.1))
@@ -927,6 +932,24 @@ impl<'a, M: Module> Translator<'a, M> {
 		self.make_range((zero, typ), Some(val), step, false, span)
 	}
 
+	// Make the span of every `elem`, `T.min..=T.max`.
+	pub(super) fn type_span(&mut self, elem: &Typ, span: Span) -> Result<TypedVal, Diagnostic> {
+		let Some((min, max)) = elem.int_bounds().or((*elem == Typ::Rune).then_some((0, 0x10FFFF))) else {
+			return fail(format!("cannot spread {elem}"), span, "has no span of its own");
+		};
+		let ty = cl_type(elem, self.int);
+		let (lo, hi) = (self.int_const(ty, min), self.int_const(ty, max));
+		let step = self.unit_step(elem, span)?;
+		self.make_range((lo, elem.clone()), Some(hi), step, true, span)
+	}
+
+	// Get the element type of a `Span[T]` slot.
+	pub(super) fn span_elem(&self, hint: Option<&Typ>) -> Option<Typ> {
+		let Some(Typ::Struct(name, _)) = hint else { return None };
+		name.strip_prefix(role::SPAN.path())?.starts_with('[').then_some(())?;
+		self.types.generics.instance_args(name)?.into_iter().next()
+	}
+
 	// Get the default step of a span of `elem`, 0 for a continuous float span.
 	fn unit_step(&mut self, elem: &Typ, span: Span) -> Result<TypedVal, Diagnostic> {
 		match elem {
@@ -942,6 +965,15 @@ impl<'a, M: Module> Translator<'a, M> {
 		elem: Option<&Typ>,
 		span: Span,
 	) -> Result<TypedVal, Diagnostic> {
+		let every = match (start, end, inclusive) {
+			(None, None, _) => elem.cloned(),
+			(None, Some(end), false) => self.named_type(end),
+			_ => None,
+		};
+
+		if let Some(every) = every {
+			return self.type_span(&every, span);
+		}
 		if let Some((Expr::Range { start: b, end: None, .. }, _)) = end {
 			let start = start.cloned().map(Box::new);
 			let stepped = Expr::Range { start, end: b.clone(), inclusive: false };

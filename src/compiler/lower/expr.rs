@@ -1130,11 +1130,11 @@ impl<'a, M: Module> Translator<'a, M> {
 				}
 			}
 
-			Expr::Slice { collection, range: Some(range) } if let Some(at) = range.0.split() => {
+			Expr::Slice { collection, range: Some(range) } if let Some(at) = range.0.split(range.1) => {
 				self.split_pair(Some(collection), at, expr.1)
 			}
 
-			Expr::Spread(_) if let Some(at) = expr.0.split() => self.split_pair(None, at, expr.1),
+			Expr::Spread(_) if let Some(at) = expr.0.split(expr.1) => self.split_pair(None, at, expr.1),
 
 			Expr::Slice { collection, range } => {
 				let (ptr, typ) = self.expr(collection)?;
@@ -1259,12 +1259,17 @@ impl<'a, M: Module> Translator<'a, M> {
 				self.through_sum(hint, |t| matches!(t, Typ::Map(..))).as_ref(),
 			),
 
+			Expr::Spread(inner) if let Some(typ) = self.named_type(inner) => self.type_span(&typ, inner.1),
 			Expr::Spread(inner) => {
-				let operand = self.expr(inner)?;
+				let elem = self.span_elem(hint).filter(|_| inner.0.anon());
+				let operand = self.lower(inner, elem.as_ref())?;
 				self.span_of(operand, inner.1)
 			}
 
-			Expr::Range { .. } => self.range_value(expr.0.bounds().unwrap(), None, expr.1),
+			Expr::Range { .. } => {
+				let elem = self.span_elem(hint);
+				self.range_value(expr.0.bounds().unwrap(), elem.as_ref(), expr.1)
+			}
 
 			Expr::AnonFn {
 				captures,

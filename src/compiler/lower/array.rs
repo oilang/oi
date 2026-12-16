@@ -42,7 +42,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		let (mut elem, mut parts, mut start) = (want.cloned(), Vec::new(), 0);
 		for i in 0..=elems.len() {
 			let inner = match elems.get(i) {
-				Some((Expr::Spread(inner), _)) => Some(inner),
+				Some(spread @ (Expr::Spread(inner), _)) => Some((spread, inner)),
 				Some(_) => continue,
 				None => None,
 			};
@@ -52,8 +52,8 @@ impl<'a, M: Module> Translator<'a, M> {
 				parts.push(val);
 			}
 			start = i + 1;
-			let Some(inner) = inner else { break };
-			let (val, typ) = self.expr(inner)?;
+			let Some((spread, inner)) = inner else { break };
+			let (val, typ) = self.expr(spread)?;
 
 			// moved bindings
 			if self.is_affine(&typ) {
@@ -63,8 +63,7 @@ impl<'a, M: Module> Translator<'a, M> {
 				}
 			}
 
-			let spread = self.span_of((val, typ), inner.1)?;
-			let (val, typ) = self.collect_spread(spread);
+			let (val, typ) = self.collect_spread((val, typ));
 			let (Typ::Array(t) | Typ::FixedArray(t, _)) = &typ else {
 				return fail(format!("cannot spread {typ}"), inner.1, "not an array");
 			};
