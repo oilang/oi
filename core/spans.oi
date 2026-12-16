@@ -1,9 +1,9 @@
 module core
 
 ## A set stored as sorted half-open edges. `[-4 -2 2 4]` is `-4..-2 | 2..4`, an odd count is open-ended.
-pub Spans[T :: int] :: struct { pub edges: []T }
+pub Spans[T :: int, S :: T] :: struct { pub edges: []T }
 
-Spans[T] :< {
+Spans[T, S] :< {
 	## The edges where `keep` of membership in each side flips.
 	pub sweep :: fn(self, other: Self; keep: fn(bool, bool) bool) out: Self {
 		i, j: int
@@ -25,7 +25,7 @@ Spans[T] :< {
 	}
 
 	## The disjoint spans, in order.
-	pub spans :: fn(self) []Span[T] {
+	pub spans :: fn(self) []Span[T, S] {
 		self.edges.chunks(2).map {
 			if $.len() == 2 { $[0]..$[1] } else { $[0].. }
 		}
@@ -34,7 +34,7 @@ Spans[T] :< {
 
 Span[T, S] :< {
 	## The span as a set, panicking on a step or an inclusive float end.
-	set :: fn(self) Spans[T] {
+	set :: fn(self) Spans[T, S] {
 		if self.step != 0 && self.step != 1 do panic!("a set op takes contiguous spans, got {self}")
 		end :: self.end or return .{ [self.start] }
 
@@ -47,78 +47,78 @@ Span[T, S] :< {
 	}
 }
 
-Spans[T] : BitOr[Spans[T]] < {
+Spans[T, S] : BitOr[Spans[T, S]] < {
 	bitor :: fn(self, rhs: Self) Self {
 		self.sweep(rhs) { $.0 || $.1 }
 	}
 }
-Spans[T] : BitOr[Span[T]] < {
-	bitor :: fn(self; rhs: Span[T]) Self {
+Spans[T, S] : BitOr[Span[T, S]] < {
+	bitor :: fn(self; rhs: Span[T, S]) Self {
 		self | rhs.set()
 	}
 }
-Span[T, S] : BitOr[Spans[T]] < {
-	bitor :: fn(self; rhs: Spans[T]) Spans[T] {
+Span[T, S] : BitOr[Spans[T, S]] < {
+	bitor :: fn(self; rhs: Spans[T, S]) Spans[T, S] {
 		self.set() | rhs
 	}
 }
 Span[T, S] : BitOr[Self] < {
-	bitor :: fn(self, rhs: Self) Spans[T] {
+	bitor :: fn(self, rhs: Self) Spans[T, S] {
 		self.set() | rhs.set()
 	}
 }
-Spans[T] : BitAnd[Spans[T]] < {
+Spans[T, S] : BitAnd[Spans[T, S]] < {
 	bitand :: fn(self, rhs: Self) Self {
 		self.sweep(rhs) { $.0 && $.1 }
 	}
 }
-Spans[T] : BitAnd[Span[T]] < {
-	bitand :: fn(self; rhs: Span[T]) Self {
+Spans[T, S] : BitAnd[Span[T, S]] < {
+	bitand :: fn(self; rhs: Span[T, S]) Self {
 		self & rhs.set()
 	}
 }
-Span[T, S] : BitAnd[Spans[T]] < {
-	bitand :: fn(self; rhs: Spans[T]) Spans[T] {
+Span[T, S] : BitAnd[Spans[T, S]] < {
+	bitand :: fn(self; rhs: Spans[T, S]) Spans[T, S] {
 		self.set() & rhs
 	}
 }
-Spans[T] : BitXor[Spans[T]] < {
+Spans[T, S] : BitXor[Spans[T, S]] < {
 	bitxor :: fn(self, rhs: Self) Self {
 		self.sweep(rhs) { $.0 != $.1 }
 	}
 }
-Spans[T] : BitXor[Span[T]] < {
-	bitxor :: fn(self; rhs: Span[T]) Self {
+Spans[T, S] : BitXor[Span[T, S]] < {
+	bitxor :: fn(self; rhs: Span[T, S]) Self {
 		self ~ rhs.set()
 	}
 }
-Span[T, S] : BitXor[Spans[T]] < {
-	bitxor :: fn(self; rhs: Spans[T]) Spans[T] {
+Span[T, S] : BitXor[Spans[T, S]] < {
+	bitxor :: fn(self; rhs: Spans[T, S]) Spans[T, S] {
 		self.set() ~ rhs
 	}
 }
 Span[T, S] : BitXor[Self] < {
-	bitxor :: fn(self, rhs: Self) Spans[T] {
+	bitxor :: fn(self, rhs: Self) Spans[T, S] {
 		self.set() ~ rhs.set()
 	}
 }
-Spans[T] : Sub[Spans[T]] < {
+Spans[T, S] : Sub[Spans[T, S]] < {
 	sub :: fn(self, rhs: Self) Self {
 		self.sweep(rhs) { $.0 && !$.1 }
 	}
 }
-Spans[T] : Sub[Span[T]] < {
-	sub :: fn(self; rhs: Span[T]) Self {
+Spans[T, S] : Sub[Span[T, S]] < {
+	sub :: fn(self; rhs: Span[T, S]) Self {
 		self - rhs.set()
 	}
 }
-Span[T, S] : Sub[Spans[T]] < {
-	sub :: fn(self; rhs: Spans[T]) Spans[T] {
+Span[T, S] : Sub[Spans[T, S]] < {
+	sub :: fn(self; rhs: Spans[T, S]) Spans[T, S] {
 		self.set() - rhs
 	}
 }
 Span[T, S] : Sub[Self] < {
-	sub :: fn(self, rhs: Self) Spans[T] {
+	sub :: fn(self, rhs: Self) Spans[T, S] {
 		self.set() - rhs.set()
 	}
 }
@@ -134,11 +134,11 @@ Span[T, S] : BitAnd[Self] < {
 	}
 }
 
-Spans[T] : From[Span[T]] < {
-	from :: fn(r: Span[T]) Self do r.set()
+Spans[T, S] : From[Span[T, S]] < {
+	from :: fn(r: Span[T, S]) Self do r.set()
 }
 
-Spans[T] : Contains[T], PartialCmp, Display, Length, Keyed[T, T] < {
+Spans[T, S] : Contains[T], PartialCmp, Display, Length, Keyed[T, T] < {
 	contains :: fn(self; x: T) bool {
 		below := 0
 		loop below < self.edges.len() && self.edges[below] <= x do below += 1
@@ -180,7 +180,7 @@ Spans[T] : Contains[T], PartialCmp, Display, Length, Keyed[T, T] < {
 	}
 }
 
-Spans[T] : From[[T]()] < {
+Spans[T, S] : From[[T]()] < {
 	from :: fn(set: [T]()) out: Self {
 		loop k in set.keys.sorted() {
 			n :: out.edges.len()
@@ -202,5 +202,22 @@ Spans[T] : From[[T]()] < {
 [K]() : From[Spans[K]] < {
 	from :: fn(s: Spans[K]) Self {
 		[K]().(s.iter().collect())
+	}
+}
+
+Spans[T, S] : Eq[Span[T, S]], PartialCmp[Span[T, S]] < {
+	eq :: fn(self; other: Span[T, S]) bool {
+		self == other.set()
+	}
+	partial_cmp :: fn(self; other: Span[T, S]) ?Ordering {
+		self.partial_cmp(other.set())
+	}
+}
+Span[T, S] : Eq[Spans[T, S]], PartialCmp[Spans[T, S]] < {
+	eq :: fn(self; other: Spans[T, S]) bool {
+		self.set() == other
+	}
+	partial_cmp :: fn(self; other: Spans[T, S]) ?Ordering {
+		self.set().partial_cmp(other)
 	}
 }

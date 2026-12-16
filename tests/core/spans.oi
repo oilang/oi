@@ -76,7 +76,13 @@ test! "algebra" {
 	assert! (1..3 | 3..5).edges == [1 5]
 	assert! "{3.. | 0..1}" == "0..1 | 3.."
 	assert! "{'a'..'c' | 'e'..'p' - 'd'..'h'}" == "a..c | h..p"
-	assert! 0..3 | 7..9 < Spans.(0..10)
+	assert! 0..3 | 7..9 < 0..10
+	assert! 0..10 > (0..3 | 7..9)
+	assert! (0..3 | 3..5) == 0..5
+
+	letters :: 'a'..'c' | 'e'..'p'
+	assert! letters - 'd'..'h' == 'a'..'c' | 'h'..'p'
+	assert! letters.spans() == ['a'..'c', 'e'..'p']
 
 	xs :: [1 2 3]
 	assert! 0..10 & 5..20 == 5..10

@@ -3,9 +3,9 @@ module core
 # operator overloads
 
 # comparison
-@lang pub Eq :: trait { eq: fn(self, other: Self) bool }
+@lang pub Eq[Rhs :: Self] :: trait { eq: fn(self; other: Rhs) bool }
 pub Ordering :: enum { less, equal, greater }
-@lang pub PartialCmp :: trait { partial_cmp: fn(self, other: Self) ?Ordering }
+@lang pub PartialCmp[Rhs :: Self] :: trait { partial_cmp: fn(self; other: Rhs) ?Ordering }
 @lang pub Cmp : PartialCmp, Eq : trait {
 	cmp: fn(self, other: Self) Ordering
 	partial_cmp :: fn(self, other: Self) ?Ordering do self.cmp(other)

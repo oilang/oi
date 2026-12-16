@@ -111,6 +111,8 @@ fn span_glue_and_precedence() {
 	fail(["x := 1", "..", "print(x)"], "nowhere to spread");
 	fail("r := ..true", "cannot spread bool");
 	fail("print(0..2 + 1..3)", "a union is `|`");
+	fail("print(0..2..10 | 3..5)", "stepped");
+	fail("print(0.0..=1.0 - 0.5..2.0)", "inclusive float end");
 	fail("print((..0)..3)", "never advances");
 }
 

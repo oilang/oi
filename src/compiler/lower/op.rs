@@ -80,7 +80,7 @@ impl<'a, M: Module> Translator<'a, M> {
 	// `Eq` fill, or structural diff by default.
 	fn emit_val_eq(&mut self, lhs: Value, rhs: Value, typ: &Typ, owner: &str, span: Span) -> Result<Value, Diagnostic> {
 		if typ.nominal().is_some()
-			&& let Some(sig) = self.fill(typ, role::EQ.path(), "eq", 2)
+			&& let Some(sig) = self.cmp_fill(typ, role::EQ.path(), "eq", typ)
 		{
 			return Ok(self.emit_call(&sig, &[lhs, rhs]).0);
 		}
@@ -148,7 +148,7 @@ impl<'a, M: Module> Translator<'a, M> {
 
 	// Whether `==` works on `typ`, a claimed `Eq` counting as `claimed`.
 	pub(super) fn has_eq(&mut self, typ: &Typ, claimed: bool) -> bool {
-		if typ.nominal().is_some() && self.fill(typ, role::EQ.path(), "eq", 2).is_some() {
+		if typ.nominal().is_some() && self.cmp_fill(typ, role::EQ.path(), "eq", typ).is_some() {
 			return claimed;
 		}
 		match typ.newtype().unwrap_or(typ).clone() {
@@ -213,6 +213,12 @@ impl<'a, M: Module> Translator<'a, M> {
 	pub(super) fn fill(&mut self, typ: &Typ, tn: &str, method: &str, arity: usize) -> Option<FnSig> {
 		let found = self.claims(typ, tn).then(|| self.resolve_method(typ, method)).flatten();
 		found.filter(|s| s.params.len() == arity)
+	}
+
+	// Find the comparison claim taking `rhs`.
+	pub(super) fn cmp_fill(&mut self, typ: &Typ, tn: &str, method: &str, rhs: &Typ) -> Option<FnSig> {
+		let own = self.fill(typ, tn, method, 2).filter(|s| access_peel(&s.params[1].typ) == rhs);
+		own.or_else(|| self.generic_fill(typ, method, std::slice::from_ref(rhs)))
 	}
 
 	// Inside its own methods, a newtype without a trait claim operates on its field.
@@ -552,6 +558,21 @@ impl<'a, M: Module> Translator<'a, M> {
 
 		let own = [&lt, &rt].into_iter().find(|t| self.own_field(t, tn) != *t).cloned();
 		let (lt, rt) = (self.own_field(&lt, tn).clone(), self.own_field(&rt, tn).clone());
+
+		// literals the set op would panic on
+		if matches!(op, BinOp::BitOr | BinOp::BitAnd | BinOp::BitXor | BinOp::Sub)
+			&& rt.nominal().is_some_and(|n| n.starts_with(role::SPAN.path()))
+		{
+			for (operand, typ) in [(l, &lt), (r, &rt)] {
+				let float = matches!(self.span_elem(Some(typ)), Some(Typ::Float(_)));
+				let label = match operand.0.bounds() {
+					Some((Some(start), ..)) if start.0.bounds().is_some() => "stepped",
+					Some((.., true)) if float => "inclusive float end",
+					_ => continue,
+				};
+				return fail("a set op takes contiguous half-open spans", operand.1, label);
+			}
+		}
 
 		if let Some(name) = lt
 			.nominal()
@@ -910,6 +931,29 @@ impl<'a, M: Module> Translator<'a, M> {
 			_ => icc,
 		};
 
+		// claim picked by the rhs's type
+		let (tn, method) = match c {
+			IntCC::Equal | IntCC::NotEqual => (role::EQ, "eq"),
+			_ => (role::PARTIAL_CMP, "partial_cmp"),
+		};
+		if (lt != rt || method != "eq")
+			&& (lt.nominal().is_some() || matches!(lt, Typ::Map(..)))
+			&& let Some(sig) = self.cmp_fill(&lt, tn.path(), method, &rt)
+		{
+			let (out, typ) = self.emit_call(&sig, &[lv, rv]);
+			let hit = match self.types.option_inner(&typ) {
+				Some(order) => {
+					let some = self.enum_tag(&typ, out);
+					let some = self.b.ins().icmp_imm_s(IntCC::NotEqual, some, 0);
+					let rank = self.opt_payload(out, &typ, &order, 8);
+					let hit = self.b.ins().icmp_imm_s(icc, rank, 1);
+					self.b.ins().band(some, hit)
+				}
+				None => self.b.ins().icmp_imm_s(icc.complement(), out, 0),
+			};
+			return Ok((self.b.ins().uextend(self.int, hit), Typ::Bool));
+		}
+
 		let raw = match (&lt, &rt) {
 			(Typ::Int(_), Typ::Int(_))
 			| (Typ::UInt(_), Typ::UInt(_))
@@ -951,17 +995,6 @@ impl<'a, M: Module> Translator<'a, M> {
 				if let IntCC::Equal | IntCC::NotEqual = icc {
 					let eq = self.emit_val_eq(lv, rv, l, &lt.to_string(), span)?;
 					self.b.ins().icmp_imm_s(cc, eq, 0)
-				} else if (l.nominal().is_some() || matches!(l, Typ::Map(..)))
-					&& let Some(sig) = self.fill(l, role::PARTIAL_CMP.path(), "partial_cmp", 2)
-				{
-					let (a, b) = if reversed { (rv, lv) } else { (lv, rv) };
-					let (order, opt) = self.emit_call(&sig, &[a, b]);
-					let inner = self.types.option_inner(&opt).expect("partial_cmp returns ?Ordering");
-					let some = self.enum_tag(&opt, order);
-					let some = self.b.ins().icmp_imm_s(IntCC::NotEqual, some, 0);
-					let rank = self.opt_payload(order, &opt, &inner, 8);
-					let hit = self.b.ins().icmp_imm_s(IntCC::SignedLessThan, rank, 1 + negated as i64);
-					self.b.ins().band(some, hit)
 				} else if l.is_enumish() && (!enum_boxed(&self.variants_of(l)) || self.types.opt_niche(l) == Some(0)) {
 					self.b.ins().icmp(icc, lv, rv)
 				} else if let Typ::Tuple(_) = l {
