@@ -940,9 +940,11 @@ impl<'a, M: Module> Translator<'a, M> {
 				if first.is_some_and(|first| matches!(first.0, Expr::Range { .. })) {
 					return Err(bad("a range takes one step", "`a..step..b` is as deep as this nests"));
 				}
-				if let (Some((Expr::Int(a), _)), Expr::Int(b)) = (first, &second.0)
-					&& a == b
-				{
+				let from = first.map_or(Some(&0), |first| match &first.0 {
+					Expr::Int(from) => Some(from),
+					_ => None,
+				});
+				if matches!(&second.0, Expr::Int(next) if from == Some(next)) {
 					return Err(bad("a range step of 0 never advances", "same as the first value"));
 				}
 				(first, Some(second))

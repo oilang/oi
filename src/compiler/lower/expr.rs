@@ -651,8 +651,9 @@ impl<'a, M: Module> Translator<'a, M> {
 				// repeated claims
 				if self.world.repeated.contains(&gkey)
 					&& let Some((_, rt)) = &bound
-					&& let Some(arg) = args.first().and_then(|arg| self.type_of(arg).ok())
-					&& let Some(sig) = self.generic_fill(rt, method, &arg)
+					&& let typs = args.iter().map_while(|arg| self.type_of(arg).ok()).collect::<Vec<_>>()
+					&& !typs.is_empty()
+					&& let Some(sig) = self.generic_fill(rt, method, &typs)
 				{
 					return self.call_sig(&key, sig, bound.map(|(v, _)| v), recv_expr, args, expr.1);
 				}

@@ -210,6 +210,12 @@ pub Flatten[U] :: trait { flatten: fn(self) []U }
 	}
 }
 
+[T] []T : IndexAssign[Span, T] < {
+	index_assign :: fn(mut self; at: Span, value: T) {
+		loop i in (..self.len())[at] do self[i] = value
+	}
+}
+
 pub ArrayIter[T] :: struct { items: []T, at: int }
 
 ArrayIter[T] : Iterator[T] < {

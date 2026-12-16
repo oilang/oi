@@ -338,11 +338,15 @@ impl<'a, M: Module> Translator<'a, M> {
 			.find(|s| s.params.get(skip).is_some_and(|p| access_peel(&p.typ) == typ))
 	}
 
-	// A generic type's numbered fill of a method.
-	pub(super) fn generic_fill(&mut self, recv: &Typ, method: &str, arg: &Typ) -> Option<FnSig> {
+	// A generic type's fill of a method taking every arg, else its numbered fill taking the first.
+	pub(super) fn generic_fill(&mut self, recv: &Typ, method: &str, args: &[Typ]) -> Option<FnSig> {
 		let key = format!("{}.{method}", rc::base_name(&recv.key()));
-		self.fills(&key, recv)
-			.find(|s| s.params.get(1).is_some_and(|p| access_peel(&p.typ) == arg))
+		let takes = |s: &FnSig, n| {
+			(s.params.get(1..=n)).is_some_and(|ps| ps.iter().zip(args).all(|(p, a)| access_peel(&p.typ) == a))
+		};
+		let all = self.fills(&key, recv).find(|s| takes(s, args.len()));
+		let all = all.or_else(|| self.recv_instance(&key, recv).filter(|s| takes(s, args.len())));
+		all.or_else(|| self.fills(&key, recv).find(|s| takes(s, 1)))
 	}
 
 	// The int type a claim of a method takes as its operand.

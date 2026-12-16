@@ -1317,9 +1317,10 @@ main :: fn() {
 	assert! even[-2..] == [6 8]
 	# but negative indices like `even[-1]` are errors
 
-	# a span subscript copies in an array of its length
+	# a span subscript copies in an array of its length, or fills with one value
 	marks := [0 0 0 0 0]
 	marks[3..] = [7 9] # [0 0 0 7 9]
+	marks[..-2] = 1 # [1 1 1 7 9]
 
 	# `sort` is in place and stable, `sorted` returns a copy
 	assert! even.sorted(>) == [8 6 4 2 0]

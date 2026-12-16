@@ -130,16 +130,18 @@ Span[T, S] : Index[int, T] < {
 	}
 }
 
+## A negative bound counts back from the end.
 Span[T, S] : Index[Span, Span[T, S]] < {
 	index :: fn(self; r: Span) Span[T, S] {
+		from :: if r.start < 0 { r.start + self.len() } else { r.start }
 		out := Span[T, S].{
-			self.start + S.(r.start) * self.step,
+			self.start + S.(from) * self.step,
 			self.end,
 			self.step * S.(r.step),
 			self.inclusive,
 		}
 		if e := r.end {
-			out.end = self.start + S.(e) * self.step
+			out.end = self.start + S.(if e < 0 { e + self.len() } else { e }) * self.step
 			out.inclusive = r.inclusive
 		}
 		out
