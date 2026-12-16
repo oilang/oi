@@ -381,11 +381,12 @@ impl<'a, M: Module> Translator<'a, M> {
 		}
 
 		// cast collections to the array built by their `collect`
-		if let Typ::Array(_) = target
+		if let Typ::Array(to) = target
 			&& let Some(sig) = self.resolve_method(&typ, "collect")
-			&& sig.ret == *target
+			&& let Typ::Array(from) = &sig.ret
+			&& (from == to || widens(from, to))
 		{
-			return Ok(self.emit_call(&sig, &[val]));
+			return Ok(self.collect_spread((val, typ), Some(to)));
 		}
 
 		// support userland From claims

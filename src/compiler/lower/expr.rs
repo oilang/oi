@@ -1274,7 +1274,7 @@ impl<'a, M: Module> Translator<'a, M> {
 					}
 				};
 				Ok(match hint {
-					Some(Typ::Array(_)) => self.collect_spread(out),
+					Some(Typ::Array(to)) => self.collect_spread(out, Some(&to)),
 					_ => out,
 				})
 			}

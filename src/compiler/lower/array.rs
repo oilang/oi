@@ -54,7 +54,14 @@ impl<'a, M: Module> Translator<'a, M> {
 			start = i + 1;
 			let Some((spread, inner)) = inner else { break };
 			let hint = elem.clone().map(|elem| Typ::Array(Box::new(elem)));
-			let (val, typ) = self.lower(spread, hint.as_ref())?;
+			let (val, typ) = match self.lower(spread, hint.as_ref())? {
+				tuple @ (_, Typ::Tuple(_)) => {
+					let mut fields = Vec::new();
+					self.spread_parts(tuple, inner.1, &mut fields);
+					self.array_lit(&fields, elem.as_ref(), span)?
+				}
+				out => out,
+			};
 
 			// moved bindings
 			if self.is_affine(&typ) {
@@ -64,7 +71,7 @@ impl<'a, M: Module> Translator<'a, M> {
 				}
 			}
 
-			let (val, typ) = self.collect_spread((val, typ));
+			let (val, typ) = self.collect_spread((val, typ), elem.as_ref());
 			let (Typ::Array(t) | Typ::FixedArray(t, _)) = &typ else {
 				return fail(format!("cannot spread {typ}"), inner.1, "not an array");
 			};
@@ -102,12 +109,27 @@ impl<'a, M: Module> Translator<'a, M> {
 		Ok(())
 	}
 
-	// Spreading a non-array collects it first, if its type knows how.
-	pub(super) fn collect_spread(&mut self, (val, typ): TypedVal) -> TypedVal {
-		let Some(sig) = self.resolve_method(&typ, "collect") else {
-			return (val, typ);
+	// Collect a spread if its type knows how, widening as needed.
+	pub(super) fn collect_spread(&mut self, (val, typ): TypedVal, elem: Option<&Typ>) -> TypedVal {
+		let (val, typ) = match self.resolve_method(&typ, "collect") {
+			Some(sig) => self.emit_call(&sig, &[val]),
+			None => (val, typ),
 		};
-		self.emit_call(&sig, &[val])
+
+		if let (Some(to), Typ::Array(from) | Typ::FixedArray(from, _)) = (elem, &typ)
+			&& widens(from, to)
+		{
+			let out_typ = Typ::Array(Box::new(to.clone()));
+			let (data, len) = self.heap_alloc(Vec::new(), to);
+			let out = self.make_array(data, len, &out_typ);
+			self.each_elem(val, &typ, |s, _, ev| {
+				let ev = s.numcast(ev, from, to);
+				s.push(out, ev, to);
+			});
+			return (out, out_typ);
+		}
+
+		(val, typ)
 	}
 
 	// Copy each value into `base` at its stride-sized slot.

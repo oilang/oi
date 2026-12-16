@@ -422,29 +422,33 @@ impl<'a, M: Module> Translator<'a, M> {
 			return Ok(None);
 		}
 		let mut out = Vec::with_capacity(args.len());
-		for (i, arg) in args.iter().enumerate() {
+		for arg in args {
 			let (Expr::Spread(_), at) = arg else {
 				out.push(arg.clone());
 				continue;
 			};
-
-			let (val, typ) = self.expr(arg)?;
-			let name = format!("$spread{i}");
-			let ident = || Box::new((Expr::Ident(name.clone()), *at));
-			match &typ {
-				Typ::Tuple(fs) => out.extend((0..fs.len()).map(|f| {
-					let (tuple, field) = (ident(), f.to_string());
-					(Expr::Field { tuple, field }, *at)
-				})),
-				Typ::FixedArray(_, n) => out.extend((0..*n).map(|f| {
-					let (collection, index) = (ident(), Box::new((Expr::Int(f as i128), *at)));
-					(Expr::Index { collection, index }, *at)
-				})),
-				_ => out.push((Expr::Spread(ident()), *at)),
-			}
-			self.hidden_local(name, val, typ);
+			let spread = self.expr(arg)?;
+			self.spread_parts(spread, *at, &mut out);
 		}
 		Ok(Some(out))
+	}
+
+	// Hide a lowered spread in a temp.
+	pub(super) fn spread_parts(&mut self, (val, typ): TypedVal, at: Span, out: &mut Vec<Spanned<Expr>>) {
+		let name = format!("$spread{}", self.vars.len());
+		let ident = || Box::new((Expr::Ident(name.clone()), at));
+		match &typ {
+			Typ::Tuple(fs) => out.extend((0..fs.len()).map(|f| {
+				let (tuple, field) = (ident(), f.to_string());
+				(Expr::Field { tuple, field }, at)
+			})),
+			Typ::FixedArray(_, n) => out.extend((0..*n).map(|f| {
+				let (collection, index) = (ident(), Box::new((Expr::Int(f as i128), at)));
+				(Expr::Index { collection, index }, at)
+			})),
+			_ => out.push((Expr::Spread(ident()), at)),
+		}
+		self.hidden_local(name, val, typ);
 	}
 
 	// Slot the args, fill defaults, and evaluate.
