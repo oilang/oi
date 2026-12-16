@@ -1267,6 +1267,8 @@ main :: fn() {
 	# anonymous `.{}`, `.[]`, and `.()` resolve against the expected type
 	stooges: [3]string = .["Larry" "Curly" "Moe"]
 	stooges.2 = "Emil Sitka"
+	# if you specify too few values the rest are zeroed
+	assert! [3]int.[7] == .[7 0 0]
 
 	# `;` is a stronger comma, and can be used to separate rows in multi-dimensional arrays
 	identity: [2][2]int = .[1 0; 0 1]

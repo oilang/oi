@@ -122,8 +122,13 @@ impl<'a, M: Module> Translator<'a, M> {
 			let out_typ = Typ::Array(Box::new(to.clone()));
 			let (data, len) = self.heap_alloc(Vec::new(), to);
 			let out = self.make_array(data, len, &out_typ);
+			let id = (*to == Typ::Any).then(|| self.typeid_of(from));
 			self.each_elem(val, &typ, |s, _, ev| {
-				let ev = s.numcast(ev, from, to);
+				let ev = match id {
+					Some(id) => s.any_box(id, ev, from),
+					None => s.numcast(ev, from, to),
+				};
+				s.untemp(ev);
 				s.push(out, ev, to);
 			});
 			return (out, out_typ);
@@ -204,14 +209,18 @@ impl<'a, M: Module> Translator<'a, M> {
 		want: Option<(&Typ, usize)>,
 		span: Span,
 	) -> Result<TypedVal, Diagnostic> {
-		if let Some((_, n)) = want
-			&& elems.len() != n
-		{
-			let msg = format!("expected {n} elements, got {}", elems.len());
-			return fail(msg, span, "wrong number of elements");
+		if let Some((elem, n)) = want {
+			let known: usize = elems.iter().filter_map(|e| self.known_len(e)).sum();
+			if known > n {
+				return fail(format!("expected {n} elements, got {known}"), span, "too many");
+			}
+			if elems.iter().any(|e| matches!(e.0, Expr::Spread(_))) {
+				let (arr, _) = self.spread_lit(elems, Some(elem), span)?;
+				return self.array_to_fixed(arr, &Typ::FixedArray(Box::new(elem.clone()), n), span);
+			}
 		}
 
-		let (vals, elem) = self.collect_elems(elems, want.map(|w| w.0))?;
+		let (mut vals, elem) = self.collect_elems(elems, want.map(|w| w.0))?;
 		let Some(elem) = elem else {
 			return fail(
 				"cannot infer the element type here",
@@ -220,6 +229,12 @@ impl<'a, M: Module> Translator<'a, M> {
 			);
 		};
 
+		for _ in vals.len()..want.map_or(0, |w| w.1) {
+			let zero = self.zero_or_err(&elem, span)?;
+			self.temp(zero, &elem);
+			vals.push(zero);
+		}
+
 		let n = vals.len();
 		let ptr = self.stack_slot((n as i64 * self.elem_stride(&elem)) as u32);
 		self.store_all(ptr, vals, &elem);
@@ -227,6 +242,36 @@ impl<'a, M: Module> Translator<'a, M> {
 		self.temp(ptr, &typ);
 
 		Ok((ptr, typ))
+	}
+
+	// Copy an array into a fresh fixed `typ`, zero-filling a short one and panicking on a long one.
+	pub(super) fn array_to_fixed(&mut self, arr: Value, typ: &Typ, span: Span) -> Result<TypedVal, Diagnostic> {
+		let (elem, ptr, len) = (array_elem(typ), self.zero(typ), self.array_len(arr));
+		let (_, size) = self.array_parts(ptr, typ);
+		let cc = match self.nozero(elem) {
+			Some(_) => IntCC::NotEqual,
+			None => IntCC::SignedGreaterThan,
+		};
+		let wrong = self.b.ins().icmp(cc, len, size);
+		self.trap_if(wrong, &format!("wrong number of elements for {typ}"), span)?;
+
+		self.each_elem(arr, &Typ::Array(Box::new(elem.clone())), |s, i, ev| {
+			let ev = s.copy_in(ev, elem);
+			s.store_index((ptr, typ), i, ev, span);
+		});
+		self.temp(ptr, typ);
+		Ok((ptr, typ.clone()))
+	}
+
+	// Count the elements `e` adds to a list, if static.
+	fn known_len(&mut self, e: &Spanned<Expr>) -> Option<usize> {
+		let Expr::Spread(inner) = &e.0 else { return Some(1) };
+		let range = if inner.0.bounds().is_some() { inner } else { e };
+		match self.type_of(inner).ok()? {
+			Typ::Tuple(fields) => Some(fields.len()),
+			Typ::FixedArray(_, len) => Some(len),
+			_ => Some(self.types.const_keys(range, None)?.count()),
+		}
 	}
 
 	// Autocast a fixed array into a fresh rc'd dynamic buffer.

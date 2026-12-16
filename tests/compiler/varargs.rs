@@ -75,3 +75,10 @@ fn spread_args() {
 	fail([show, "show(..[1, 2])"], "a `[]T` spread may only feed the vararg slot");
 	fail([show, r#"show(.."ab")"#], "cannot spread string");
 }
+
+#[test]
+fn spread_into_any() {
+	let src = oi! { print(..[1, 2], ..3, ..["a", "bc"], []any.(0..2)) };
+	check(src, "1 2 0 1 2 a bc [0, 1]");
+	assert_clean(src);
+}

@@ -259,8 +259,8 @@ fn typed_literals() {
 fn literal_rejections() {
 	fail(r#"a :: int.[1, "x"]"#, "must share a type");
 	fail("int.[]", "an exact array literal needs elements");
-	fail("[2]int.[3]", "expected 2 elements, got 1");
-	fail("a: [3]int = .[1 2]", "expected 3 elements, got 2");
+	fail("[2]int.[3, 4, 5]", "expected 2 elements, got 3");
+	fail("a: [2]int = .[1, ..2]", "expected 2 elements, got 3");
 	fail("a := .[]", "cannot infer the element type");
 }
 
@@ -350,4 +350,16 @@ fn keyed_fixed_literal() {
 		r#"["ok", "", "", "err"] [0, 7, 0, 0] ["", "frog", "frog", "cat", "cat"] [1, 0, 1, 0, 1] [1, 1, 7, 7, 7] [7, 7]"#,
 	);
 	fail(r#"string.[0..3 = "a", 2 = "b"]"#, "duplicate key 2");
+}
+
+#[test]
+fn fixed_takes_spread() {
+	let src = oi! {
+		ys := ["a", "b"]
+		xs: [3]string = .[..ys, "c"]
+		print(xs, [3]int.(0..3), [3][]int.[..[[1]]], [2][]int.[[1]])
+	};
+	check(src, r#"["a", "b", "c"] [0, 1, 2] [[1], [], []] [[1], []]"#);
+	assert_clean(src);
+	fail_rt("xs: [3]int = .[..[1, 2, 3, 4]]", "wrong number of elements for [3]int");
 }

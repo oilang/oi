@@ -381,12 +381,16 @@ impl<'a, M: Module> Translator<'a, M> {
 		}
 
 		// cast collections to the array built by their `collect`
-		if let Typ::Array(to) = target
+		if let Typ::Array(to) | Typ::FixedArray(to, _) = target
 			&& let Some(sig) = self.resolve_method(&typ, "collect")
 			&& let Typ::Array(from) = &sig.ret
 			&& (from == to || widens(from, to))
 		{
-			return Ok(self.collect_spread((val, typ), Some(to)));
+			let out = self.collect_spread((val, typ), Some(to));
+			return match target {
+				Typ::FixedArray(..) => self.array_to_fixed(out.0, target, value.1),
+				_ => Ok(out),
+			};
 		}
 
 		// support userland From claims

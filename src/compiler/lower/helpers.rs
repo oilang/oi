@@ -132,7 +132,7 @@ pub(super) fn array_elem(typ: &Typ) -> &Typ {
 
 // Whether `from` elements widen into a `to` slot.
 pub(super) fn widens(from: &Typ, to: &Typ) -> bool {
-	from.int_bounds().is_some() && matches!(to, Typ::Float(_))
+	from.int_bounds().is_some() && matches!(to, Typ::Float(_)) || *to == Typ::Any && *from != Typ::Any
 }
 
 // The runtime tag of a scalar, `Key` for a compound.
