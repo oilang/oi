@@ -22,7 +22,7 @@ test! "clamp" {
 	assert! math.clamp(-1, 0..=10) == 0
 	assert! math.clamp(5.2, 0.0..=10.2) == 5.2
 	assert! 11.clamp(0..=10) == 10
-	assert! 11.clamp(..10) == 9
+	assert! 11.clamp(0..10) == 9
 	assert! 0.5.clamp(1.0..=2.0) == 1.0
 }
 

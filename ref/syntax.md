@@ -350,6 +350,7 @@ join("a", "b", sep = "/")
 
 log(:info, ..parts) # a slice spreads into the vararg slot, no copy
 log(:info, "pre", ..parts, "post")
+sum(..4) # an int spreads its span, sum(0, 1, 2, 3)
 
 ## pure functions
 

@@ -15,7 +15,7 @@ fn ranges() {
 	check(
 		src,
 		[
-			"1..3 [0..3] [1, 2, 3, 4, 5]",
+			"1..3 [0, 1, 2] [1, 2, 3, 4, 5]",
 			"minor adult elder",
 			"[2, 3] [3, 4] [1, 2, 3, 4]",
 			"2",
@@ -110,6 +110,19 @@ fn span_glue_and_precedence() {
 	fail("print(2 .. 5)", "no space");
 	fail("print(0..2 + 1..3)", "a union is `|`");
 	fail("print((..0)..3)", "never advances");
+}
+
+#[test]
+fn prefix_spread_is_a_span() {
+	let src = oi! {
+		show :: fn(xs: ..int) { print(xs) }
+		xs :: [1, 2]
+		show(..3)
+		span := ..(2..10)
+		copy := ..xs
+		print([..1..4], span, copy, (..2)..10)
+	};
+	check(src, ["[0, 1, 2]", "[1, 2, 3] 2..10 [1, 2] 0..2..10"]);
 }
 
 #[test]

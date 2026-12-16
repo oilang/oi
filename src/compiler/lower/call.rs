@@ -428,6 +428,9 @@ impl<'a, M: Module> Translator<'a, M> {
 				continue;
 			};
 			let (mut val, mut typ) = self.expr(inner)?;
+			if let Typ::Int(_) = typ {
+				(val, typ) = self.upto(val, inner.1)?;
+			}
 			(val, typ) = self.collect_spread((val, typ));
 			let name = format!("$spread{i}");
 			let ident = || Box::new((Expr::Ident(name.clone()), *at));
@@ -441,10 +444,6 @@ impl<'a, M: Module> Translator<'a, M> {
 					(Expr::Index { collection, index }, *at)
 				})),
 				Typ::Array(_) => out.push((Expr::Spread(ident()), *at)),
-				Typ::Int(_) => {
-					(val, typ) = self.upto(val, inner.1)?;
-					out.push(*ident());
-				}
 				_ => {
 					return fail(format!("cannot spread {typ}"), inner.1, "not a tuple or array");
 				}
