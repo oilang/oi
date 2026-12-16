@@ -1014,6 +1014,7 @@ impl<'a, M: Module> Translator<'a, M> {
 
 			Expr::Array(elems) => match self.through_sum(hint, |t| matches!(t, Typ::Array(_))).as_ref() {
 				Some(Typ::Array(elem)) => self.array_lit(elems, Some(elem), expr.1),
+				Some(Typ::FixedArray(elem, n)) => self.fixed_lit(elems, Some((elem, *n)), expr.1),
 				Some(t @ Typ::Map(..)) if elems.is_empty() => self.map_lit(&[], expr.1, Some(t)),
 				_ => self.array_lit(elems, None, expr.1),
 			},

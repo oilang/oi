@@ -210,6 +210,22 @@ impl<'a, M: Module> Translator<'a, M> {
 		span: Span,
 	) -> Result<TypedVal, Diagnostic> {
 		if let Some((elem, n)) = want {
+			if let Some(at) = elems.iter().position(|e| matches!(e.0.bounds(), Some((None, None, _)))) {
+				// naked `..`
+				let Some(lens) = elems.iter().map(|e| self.known_len(e)).collect::<Option<Vec<_>>>() else {
+					return fail("cannot count what `..` fills", span, "a spread has no static length");
+				};
+
+				let bound = |i: usize| Some(Box::new((Expr::Int(i as i128), span)));
+				let start = bound(lens[..at].iter().sum());
+				let end = bound(n.saturating_sub(lens[at + 1..].iter().sum()));
+				let range = Expr::Range { start, end, inclusive: false };
+
+				let mut filled = elems.to_vec();
+				filled[at] = (Expr::Spread(Box::new((range, span))), span);
+				return self.fixed_lit(&filled, want, span);
+			}
+
 			let known: usize = elems.iter().filter_map(|e| self.known_len(e)).sum();
 			if known > n {
 				return fail(format!("expected {n} elements, got {known}"), span, "too many");
