@@ -1130,6 +1130,12 @@ impl<'a, M: Module> Translator<'a, M> {
 				}
 			}
 
+			Expr::Slice { collection, range: Some(range) } if let Some(at) = range.0.split() => {
+				self.split_pair(Some(collection), at, expr.1)
+			}
+
+			Expr::Spread(_) if let Some(at) = expr.0.split() => self.split_pair(None, at, expr.1),
+
 			Expr::Slice { collection, range } => {
 				let (ptr, typ) = self.expr(collection)?;
 				let (ptr, typ) = self.deref(ptr, &typ);

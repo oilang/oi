@@ -570,7 +570,7 @@ impl<'a, M: Module> Translator<'a, M> {
 	// Make the innermost scope responsible for releasing a variable.
 	pub fn own_local(&mut self, var: Variable, typ: &Typ) {
 		if self.needs_release(typ) {
-			self.scopes.last_mut().expect("scope").push((var, typ.clone()));
+			self.scopes.last_mut().expect("scope").push((var, Rc::new(typ.clone())));
 		}
 	}
 
@@ -804,7 +804,7 @@ pub(crate) fn base_name(name: &str) -> &str {
 }
 
 // The bindings owned by each scope.
-pub(super) type Owned = Vec<Vec<(Variable, Typ)>>;
+pub(super) type Owned = Vec<Vec<(Variable, Rc<Typ>)>>;
 
 // An inline value's element type and count within its owner.
 pub(super) fn inline(typ: &Typ, types: &TypeCtx) -> Option<(Typ, usize)> {

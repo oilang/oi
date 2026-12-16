@@ -185,3 +185,15 @@ fn spans_take_their_type_from_context() {
 	};
 	check(src, ["true false true false low mid high", "0.. true [1, 2, 3]"]);
 }
+
+#[test]
+fn split_at() {
+	let src = oi! {
+		xs :: [10 20 30 40 50]
+		left, right := xs[..2..]
+		print(left, right, "hello"[..2..])
+		low, high := ..3..
+		print(low, high)
+	};
+	check(src, [r#"[10, 20] [30, 40, 50] ("he", "llo")"#, "0..3 3.."]);
+}

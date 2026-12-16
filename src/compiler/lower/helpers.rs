@@ -302,6 +302,33 @@ impl<M: Module> Translator<'_, M> {
 		self.vars.insert(name, Local::plain(var, typ, false));
 	}
 
+	// Lower an expr once and name the result with a hidden ident.
+	fn pin(&mut self, expr: &Spanned<Expr>) -> Result<Box<Spanned<Expr>>, Diagnostic> {
+		let ((val, typ), name) = (self.expr(expr)?, format!("$split{}", self.vars.len()));
+		self.hidden_local(name.clone(), val, typ);
+		Ok(Box::new((Expr::Ident(name), expr.1)))
+	}
+
+	// Lower a split to a pair of ranges or slices, evaluating the collection and x once.
+	pub(super) fn split_pair(
+		&mut self,
+		collection: Option<&Spanned<Expr>>,
+		at: &Spanned<Expr>,
+		span: Span,
+	) -> Result<TypedVal, Diagnostic> {
+		let collection = collection.map(|collection| self.pin(collection)).transpose()?;
+		let at = Some(self.pin(at)?);
+		let part = |start, end| {
+			let range = Box::new((Expr::Range { start, end, inclusive: false }, span));
+			let expr = match collection.clone() {
+				Some(collection) => Expr::Slice { collection, range: Some(range) },
+				None => range.0,
+			};
+			(None, (expr, span))
+		};
+		self.expr(&(Expr::Tuple(vec![part(None, at.clone()), part(at, None)]), span))
+	}
+
 	// Build a method call on a lowered value.
 	pub(super) fn call_on(&mut self, on: TypedVal, name: &str, args: Vec<Spanned<Expr>>, span: Span) -> Spanned<Expr> {
 		let recv = format!("$recv{}", self.vars.len());

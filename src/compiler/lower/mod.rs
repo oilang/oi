@@ -1,5 +1,6 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ops::Range;
+use std::rc::Rc;
 
 use cranelift::codegen;
 use cranelift::codegen::ir::immediates::{Ieee16, Ieee128};
@@ -68,7 +69,7 @@ pub(super) struct Translator<'a, M: Module> {
 	pub collect: Option<Value>,
 	pub discard: bool,
 	pub unsafely: usize,
-	pub scopes: Vec<Vec<(Variable, Typ)>>,
+	pub scopes: Vec<Vec<(Variable, Rc<Typ>)>>,
 	pub defers: Vec<Vec<rc::Defer>>,
 	pub deferring: Option<usize>,
 	pub temps: HashMap<Value, Variable>,

@@ -311,7 +311,7 @@ impl<'a, M: Module> Translator<'a, M> {
 								true => Typ::Ref(Box::new(typ.clone())),
 								false => typ.clone(),
 							};
-							self.scopes[*depth].push((local.var, owned));
+							self.scopes[*depth].push((local.var, owned.into()));
 						}
 
 						let new = self.copy_bind(val, &typ);

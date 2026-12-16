@@ -393,6 +393,15 @@ impl Expr {
 		}
 	}
 
+	// Get x from a split, `..x..`.
+	pub fn split(&self) -> Option<&Spanned<Expr>> {
+		let Expr::Spread(inner) = self else { return None };
+		let Expr::Range { start, end: None, inclusive: false } = &inner.0 else {
+			return None;
+		};
+		start.as_deref()
+	}
+
 	// The name a top-level definition binds.
 	pub fn def_name(&self) -> Option<&str> {
 		match self {
