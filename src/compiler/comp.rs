@@ -211,7 +211,6 @@ pub(crate) fn instantiate(
 	types: &TypeCtx,
 	target: &str,
 	consts: &HashMap<String, Spanned<Expr>>,
-	world: Option<&super::World>,
 ) -> Result<HashMap<String, Typ>, Diagnostic> {
 	let mut bound = HashMap::new();
 	let (program, stage0) = types.consts.comp.expect("lowering always has a stage 0 host");
@@ -264,7 +263,7 @@ pub(crate) fn instantiate(
 					let span = guard.1;
 					let subst = types.type_params.clone().into_iter().chain(binds.clone()).collect();
 					let mut cond = [(Expr::Comp(guard), span)];
-					instantiate(&mut cond, &types.with_type_params(&subst), target, consts, world)?;
+					instantiate(&mut cond, &types.with_type_params(&subst), target, consts)?;
 					match cond[0].0 {
 						Expr::Bool(true) => {}
 						Expr::Bool(false) => continue,
@@ -291,7 +290,7 @@ pub(crate) fn instantiate(
 			} else if let Expr::Is { subject, typ, negated } = e
 				&& let (Some(of), TypeExpr::Name(tn)) = (as_type(subject), typ)
 				&& let tn = types.scope.lookup(tn).unwrap_or(tn)
-				&& let Some(holds) = world
+				&& let Some(holds) = (types.world)
 					.map(|w| w.claims(types, &of, tn))
 					.or(builtin_claim(&of, tn).then_some(true))
 			{

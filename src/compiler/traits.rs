@@ -211,7 +211,7 @@ pub(super) fn promote_embeds<'p>(
 						// generic claims
 						let inst = types.generics.instance_args(&sn).unwrap_or_default();
 						let bind = |(p, arg): (&TypeParam, &Typ)| {
-							let has = |b| builtin_claim(arg, b) || world.trait_impls.contains(&(arg.key(), b.into()));
+							let has = |b| world.claims(&types, arg, b);
 							let met = types.value_param(p) || p.bound.as_deref().is_none_or(has);
 							met.then(|| (p.name.clone(), TypeExpr::Resolved(arg.key())))
 						};
@@ -371,7 +371,11 @@ pub(super) fn check_impls<'p>(
 			consts.insert(key, lit);
 		}
 
-		let sig_types = types.with_self(Some(typ)).with_type_params(&sig_params).with_scope(scope);
+		let sig_types = types
+			.with_world(world)
+			.with_self(Some(typ))
+			.with_type_params(&sig_params)
+			.with_scope(scope);
 		let sig = |ps: &[Param], ret: &TypeSlot| -> Result<Typ, Diagnostic> {
 			let param = |p: &Param| {
 				let typ = sig_types.param(&p.typ, p.span)?;

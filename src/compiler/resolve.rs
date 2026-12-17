@@ -116,6 +116,7 @@ pub(crate) struct TypeCtx<'a> {
 	pub traits: &'a HashMap<&'a str, TraitItem<'a>>,
 	pub consts: Consts<'a>,
 	pub scope: &'a Scope,
+	pub(super) world: Option<&'a World>,
 	self_type: Option<&'a str>,
 	depth: usize,
 }
@@ -142,6 +143,7 @@ impl<'a> TypeCtx<'a> {
 				comp: None,
 			},
 			scope: &NO_SCOPE,
+			world: None,
 			self_type: None,
 			depth: 0,
 		}
@@ -164,6 +166,11 @@ impl<'a> TypeCtx<'a> {
 	// Const folding.
 	pub fn with_consts(self, consts: Consts<'a>) -> Self {
 		TypeCtx { consts, ..self }
+	}
+
+	// Fold `T is Trait` through registered claims.
+	pub(super) fn with_world(self, world: &'a World) -> Self {
+		TypeCtx { world: Some(world), ..self }
 	}
 
 	pub fn field(&self, p: &Param) -> Result<FieldDef, Diagnostic> {
@@ -769,7 +776,7 @@ impl TypeCtx<'_> {
 				} else {
 					&def.scope.module
 				};
-				comp::instantiate(&mut comps, &inner, module, self.consts.map, None)?;
+				comp::instantiate(&mut comps, &inner, module, self.consts.map)?;
 				comp::splice_fields(&mut comps, Some(&mut yielded));
 				self.generics.yielded.borrow_mut().insert(display.clone(), yielded.clone());
 				yielded

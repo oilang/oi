@@ -1619,8 +1619,8 @@ impl<M: Module> Compiler<M> {
 
 		let no_structs = HashMap::new();
 		let proto = TypeCtx::new(&no_structs, &enums, &aliases, &generics, &traits).with_consts(consts);
-		let build_enum = |structs: &HashMap<String, Vec<FieldDef>>, &(name, backing, variants): &EnumItem| {
-			let types = proto.with_structs(structs).with_scope(scope_of(name));
+		let build_enum = |types: TypeCtx, &(name, backing, variants): &EnumItem| {
+			let types = types.with_scope(scope_of(name));
 			let mut vs = build_variants(variants, types)?;
 			if let Some(bt) = backing {
 				apply_backing(bt, &mut vs, variants, types)?;
@@ -1631,7 +1631,7 @@ impl<M: Module> Compiler<M> {
 		// payload-free enums first, for ABI stability
 		let (plain, boxed): (Vec<_>, Vec<_>) =
 			enum_items.iter().partition(|(.., vs)| vs.iter().all(|v| v.payload.is_empty()));
-		plain.into_iter().try_for_each(|e| build_enum(&no_structs, e))?;
+		plain.into_iter().try_for_each(|e| build_enum(proto, e))?;
 
 		let mut structs: HashMap<String, Vec<FieldDef>> = HashMap::new();
 		let mut pending = struct_items;
@@ -1787,7 +1787,8 @@ impl<M: Module> Compiler<M> {
 
 		check_impls(trait_bodies, &self.world, base, &mut others, &mut self.consts)?;
 
-		boxed.into_iter().try_for_each(|e| build_enum(&structs, e))?;
+		let claimed = base.with_world(&self.world);
+		boxed.into_iter().try_for_each(|e| build_enum(claimed, e))?;
 
 		// an extension can't hide the type's own members
 		for (k, exts) in &self.world.extensions {
@@ -1814,7 +1815,7 @@ impl<M: Module> Compiler<M> {
 		for item in &others {
 			let self_type = item.key.rsplit_once('.').map(|(t, _)| t);
 			let types = base.with_self(self_type).with_scope(item.scope);
-			let (resolved, ret) = types.resolve_params_ret(&item.params, &item.ret)?;
+			let (resolved, ret) = types.with_world(&self.world).resolve_params_ret(&item.params, &item.ret)?;
 			let ret = ret.map_or_else(Typ::unit, |(typ, _)| typ);
 
 			// skip fns over unbuilt types because any layout is a guess
@@ -2197,10 +2198,9 @@ impl<M: Module> Compiler<M> {
 					let module = Some(item.scope.module.as_str()).filter(|m| !m.is_empty()).unwrap_or("main");
 					comp::instantiate(
 						body.to_mut(),
-						&types.with_type_params(&me),
+						&types.with_type_params(&me).with_world(&self.world),
 						module,
 						&self.consts,
-						Some(&self.world),
 					)?;
 				}
 
@@ -2237,7 +2237,7 @@ impl<M: Module> Compiler<M> {
 			let self_key = me.as_ref().map(Typ::key);
 			subst.extend(me.map(|t| ("Self".to_string(), t)));
 			let types = base.with_type_params(&subst).with_scope(home);
-			let bound = comp::instantiate(&mut def.body, &types, module, &self.consts, Some(&self.world))?;
+			let bound = comp::instantiate(&mut def.body, &types.with_world(&self.world), module, &self.consts)?;
 			subst.extend(bound);
 			let types = base.with_type_params(&subst).with_scope(home);
 			let sig = self.out.mono[&sym].clone();
@@ -2587,7 +2587,7 @@ impl<M: Module> Compiler<M> {
 			catch: None,
 			module: &mut self.module,
 			funcs,
-			types: types.with_consts(Consts {
+			types: types.with_world(&self.world).with_consts(Consts {
 				map: &self.consts,
 				anns: &self.annotations,
 				..types.consts

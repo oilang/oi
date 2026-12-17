@@ -485,6 +485,36 @@ fn comp_loops() {
 		print(c)
 	};
 	check(src, "Cols[Point].{x = [3], y = [1.5]}");
+
+	let src = oi! {
+		Tag :: trait {}
+		A :: struct { x: int }
+		A : Tag < {}
+		Box[T] :: struct {
+			comp if T is Tag { tagged: bool } else { plain: int },
+		}
+		a: Box[A]
+		b: Box[int]
+		print(a, b)
+	};
+	check(src, "Box[A].{tagged = false} Box[int].{plain = 0}");
+
+	let src = oi! {
+		Tag :: trait {}
+		A :: struct { x: int }
+		A : Tag < {}
+		Box[T] :: struct {
+			comp if T is Tag { tagged: bool } else { plain: int },
+		}
+		Show :: trait {
+			show : fn(self, b: Box[A]) string,
+		}
+		A : Show < { show :: fn(self, b: Box[A]) string { "{b}" } }
+		E :: enum { one(Box[A]) }
+		a: A
+		print(a.show(.{}), E.one.(Box[A].{}))
+	};
+	check(src, "Box[A].{tagged = false} one.(Box[A].{tagged = false})");
 }
 
 #[test]
