@@ -146,9 +146,30 @@ fn inclusive_ranges_keep_their_end() {
 	let src = oi! {
 		xs :: [1 2 3 4]
 		r := 1..=-1
-		print(r, xs[r], 3 in 1..=3, 3 in 1..3, (3..2..=-1).collect())
+		lo, hi := 1, 2
+		print(r, xs[r], 3 in 1..=3, 3 in 1..3, (3..2..=-1).collect(), xs[lo..=hi])
 	};
-	check(src, "1..=-1 [2, 3, 4] true false [3, 2, 1, 0, -1]");
+	check(src, "1..=-1 [2, 3, 4] true false [3, 2, 1, 0, -1] [2, 3]");
+}
+
+#[test]
+fn span_op_assign() {
+	let src = oi! {
+		xs := [1, 2, 3, 4]
+		xs[..] += 1
+		xs[1..] += xs[..3]
+		g := [[1, 2], [3, 4]]
+		g[1][..] *= 10
+		i := 0
+		at :: fn(mut i: int) int {
+			i += 1
+			i
+		}
+		xs[at(mut i)..] -= 1
+		print(xs, g, i)
+	};
+	check(src, "[2, 4, 6, 8] [[1, 2], [30, 40]] 1");
+	fail_rt("xs := [1, 2, 3]; xs[1..] *= [2]", "lengths differ");
 }
 
 #[test]

@@ -338,6 +338,7 @@ impl<'a, M: Module> Translator<'a, M> {
 					let collection = place(name, field.as_ref(), stmt.1);
 					let (ptr, typ) = self.expr(&collection)?;
 					let peeled = self.peeled(&local.typ);
+
 					if let Typ::Map(k, v) = typ.clone()
 						&& (field.is_none() || matches!(peeled, Typ::Struct(..)))
 					{
@@ -361,9 +362,21 @@ impl<'a, M: Module> Translator<'a, M> {
 
 						continue;
 					}
+
 					let (ptr, typ) = self.deref(ptr, &typ);
 					let (key, typ) = (typ.keyed().map(|(k, _)| k), typ.unkeyed().clone());
 					let spanned = self.type_of(index).is_ok_and(|t| is_range(&t));
+
+					// per-element ops
+					if let (true, Typ::Array(elem)) = (spanned, &typ)
+						&& let Expr::Binary(op, read, rhs) = &value.0
+						&& matches!(&read.0, Expr::Index { index: at, .. } if at.1 == index.1)
+					{
+						let zip = self.type_of(rhs).is_ok_and(|t| t != **elem);
+						self.expr(&crate::ast::span_update(collection, index, *op, rhs, zip))?;
+						continue;
+					}
+
 					let elem = match &typ {
 						Typ::Array(e) | Typ::FixedArray(e, _) if !spanned => (**e).clone(),
 						Typ::Str => {
@@ -391,16 +404,18 @@ impl<'a, M: Module> Translator<'a, M> {
 							);
 						}
 					};
-					// a shared buffer clones before the element write
+
 					if matches!(typ, Typ::Array(_)) {
 						self.cow_array(ptr, &elem);
 					}
+
 					let idx = match &key {
 						Some(k) => self.key_slot(index, k)?,
 						None => self.int_value(index, "array index")?,
 					};
 					let idx = self.intcast(idx, self.int, true);
 					self.appending = Some(stmt.1);
+
 					let val = self.stored(value, &elem, &format!("element of {elem} array"), "an array")?;
 					let val = self.copy_in(val, &elem);
 					self.store_index((ptr, &typ), idx, val, stmt.1);

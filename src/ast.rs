@@ -910,15 +910,41 @@ fn pure(e: &Expr) -> bool {
 // Assignment for a field/index chain off a binding.
 pub fn assign(mut place: Spanned<Expr>, op: Option<BinOp>, value: Spanned<Expr>, span: Span) -> Spanned<Expr> {
 	let mut stmts = pin(&mut place);
-	let value = match op {
-		Some(op) => (Expr::Binary(op, Box::new(place.clone()), Box::new(value)), span),
-		None => value,
-	};
-	stmts.push(set(place, value, span));
+	stmts.push(set(place, op, value, span));
 	match stmts.len() {
 		1 => stmts.pop().unwrap(),
 		_ => (Expr::Block(stmts), span),
 	}
+}
+
+// Elementwise / pairwise array assignment ops
+pub fn span_update(xs: Spanned<Expr>, at: &Spanned<Expr>, op: BinOp, v: &Spanned<Expr>, zip: bool) -> Spanned<Expr> {
+	let span = v.1;
+	let id = |name: &str| Box::new((Expr::Ident(name.into()), span));
+	let len = |recv| {
+		let (method, type_args, args) = ("len".into(), vec![], vec![]);
+		Box::new((Expr::MethodCall { recv, method, type_args, args }, span))
+	};
+
+	let index = |collection, index| (Expr::Index { collection, index }, span);
+	let each = |pat, iter| (Expr::Gen { pat: id(pat), key: None, iter: id(iter) }, span);
+
+	let whole = Box::new((Expr::Spread(len(Box::new(xs.clone()))), span));
+	let mut stmts = vec![bind("$v", v.clone()), bind("$at", index(whole, Box::new(at.clone())))];
+	let (mut cond, mut item) = (each("$i", "$at"), id("$v"));
+	if zip {
+		let same = (Expr::Binary(BinOp::Eq, len(id("$at")), len(id("$v"))), span);
+		let args = vec![same, (Expr::String("span and array lengths differ".into()), span)];
+		stmts.push((Expr::MacroCall { name: "assert".into(), args }, span));
+		let next = Box::new(each("$x", "$v"));
+		cond = (Expr::Binary(BinOp::And, Box::new(cond), next), span);
+		item = id("$x");
+	}
+
+	let (label, cond) = (None, Some(Box::new(cond)));
+	let body = vec![assign(index(Box::new(xs), id("$i")), Some(op), *item, span)];
+	stmts.extend([(Expr::Loop { label, cond, body }, span), (Expr::Tuple(vec![]), span)]);
+	(Expr::Block(stmts), span)
 }
 
 // `name` or `name.field`, the inverse of `place`.
@@ -930,38 +956,46 @@ fn unplace(e: &Expr) -> Option<(String, Option<String>)> {
 	}
 }
 
-fn set(mut place: Spanned<Expr>, value: Spanned<Expr>, span: Span) -> Spanned<Expr> {
+// Folds assignment ops at the leaf.
+fn set(mut place: Spanned<Expr>, op: Option<BinOp>, value: Spanned<Expr>, span: Span) -> Spanned<Expr> {
+	let fold = |place: &Spanned<Expr>, value| match op {
+		Some(op) => Box::new((Expr::Binary(op, Box::new(place.clone()), Box::new(value)), span)),
+		None => Box::new(value),
+	};
+
 	if let Expr::UnquoteBind(binder, inner) = &place.0
 		&& unplace(&inner.0).is_some()
 	{
-		return (
-			Expr::UnquoteBind(binder.clone(), Box::new(set(*inner.clone(), value, span))),
-			span,
-		);
+		let inner = set(*inner.clone(), None, *fold(&place, value), span);
+		return (Expr::UnquoteBind(binder.clone(), Box::new(inner)), span);
 	}
 
-	let mut value = Box::new(value);
 	if let Expr::Ident(_) | Expr::Unquote(_) | Expr::UnquoteExpr(_) | Expr::Dollar = place.0 {
+		let value = fold(&place, value);
 		return (Expr::Assign { key: Box::new(place), value }, span);
 	}
 	if let Some((name, Some(field))) = unplace(&place.0) {
+		let value = fold(&place, value);
 		return (Expr::FieldAssign { name, field, value }, span);
 	}
 
 	if let Expr::Deref(base) = &place.0
 		&& let Some((name, None)) = unplace(&base.0)
 	{
+		let value = fold(&place, value);
 		return (Expr::DerefAssign { name, value }, span);
 	}
 	if let Expr::Index { collection, index } = &place.0
 		&& let Some((name, field)) = unplace(&collection.0)
 	{
-		let index = index.clone();
+		let (index, value) = (index.clone(), fold(&place, value));
 		return (Expr::IndexAssign { name, field, index, value }, span);
 	}
 
 	// run the rhs _before_ the copy
-	let typ = (!pure(&value.0)).then(|| Box::new((TypeExpr::Infer(Box::new(place.clone())), span)));
+	let mut value = Box::new(value);
+	let held = !pure(&value.0);
+	let typ = (held && op.is_none()).then(|| Box::new((TypeExpr::Infer(Box::new(place.clone())), span)));
 	let hole = match &mut place.0 {
 		Expr::UnquoteBind(_, field) => &mut field.0,
 		place => place,
@@ -972,7 +1006,7 @@ fn set(mut place: Spanned<Expr>, value: Spanned<Expr>, span: Span) -> Spanned<Ex
 
 	let t = format!("$t{}_{}", base.1.start, base.1.end);
 	let mut stmts = vec![];
-	if typ.is_some() {
+	if held {
 		let name = format!("{t}v");
 		let held = Box::new((Expr::Ident(name.clone()), span));
 		let value = Some(std::mem::replace(&mut value, held));
@@ -983,8 +1017,8 @@ fn set(mut place: Spanned<Expr>, value: Spanned<Expr>, span: Span) -> Spanned<Ex
 	let out = bind(&format!("{t}r"), place.clone());
 	stmts.extend([
 		bind(&t, base.clone()),
-		set(place, *value, span),
-		set(base, (Expr::Ident(t), span), span),
+		set(place, op, *value, span),
+		set(base, None, (Expr::Ident(t), span), span),
 		out,
 	]);
 

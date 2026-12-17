@@ -1349,6 +1349,10 @@ main :: fn() {
 	marks[3..] = [7 9] # [0 0 0 7 9]
 	marks[..-2] = 1 # [1 1 1 7 9]
 
+	# `op=` on slices is per element or pairwise
+	marks[..] += 1 # [2 2 2 8 10]
+	marks[..2] *= [3 4] # [6 8 2 8 10]
+
 	# `sort` is in place and stable, `sorted` returns a copy
 	assert! even.sorted(>) == [8 6 4 2 0]
 	users.sort_by(.name)
