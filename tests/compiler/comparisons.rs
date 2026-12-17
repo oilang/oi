@@ -45,9 +45,11 @@ fn recursive_types_compare() {
 			a: J = [1 [2 :null], [[3]]]
 			b: J = [1 [2 :null], [[3]]]
 			c: J = [1 [2 :null], [[4]]]
-			print(a == b, a == c, a != c)
+			seen := [J]int.{}
+			seen[a] = 1
+			print(a == b, a == c, a != c, seen[b])
 		},
-		["true false true"],
+		["true false true 1"],
 	);
 }
 

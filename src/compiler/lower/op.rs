@@ -151,14 +151,23 @@ impl<'a, M: Module> Translator<'a, M> {
 		if typ.nominal().is_some() && self.cmp_fill(typ, role::EQ.path(), "eq", typ).is_some() {
 			return claimed;
 		}
-		match typ.newtype().unwrap_or(typ).clone() {
+		// recursive types
+		if self.eq_path.contains(typ) {
+			return true;
+		}
+
+		self.eq_path.push(typ.clone());
+		let eq = match typ.newtype().unwrap_or(typ).clone() {
 			typ if let Some(slots) = eq_slots(&typ) => slots.iter().all(|s| self.has_eq(s, claimed)),
 			Typ::Array(e) | Typ::FixedArray(e, _) | Typ::Map(_, e) => self.has_eq(&e, claimed),
 			typ if typ.is_enumish() && typ != Typ::Any => {
 				(self.variants_of(&typ).iter().flat_map(|v| &v.payload)).all(|p| self.has_eq(p, claimed))
 			}
 			typ => typ == Typ::Any || comparable(&typ),
-		}
+		};
+		self.eq_path.pop();
+
+		eq
 	}
 
 	// Hash a value fieldwise.

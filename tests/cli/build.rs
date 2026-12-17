@@ -31,6 +31,17 @@ fn hello_world() {
 }
 
 #[test]
+fn built_binary_recurses_deeply() {
+	let src = indoc! {"
+		f :: fn(n: int) int {
+			if n == 0 do 0 else { 1 + f(n - 1) }
+		}
+		print(f(1000000))
+	"};
+	assert_eq!(build_and_run(src, &["main.oi", "-o", "hi"], "hi"), "1000000");
+}
+
+#[test]
 fn macros_comp_foreign_and_leak_check() {
 	let main = indoc! {r#"
 		use util

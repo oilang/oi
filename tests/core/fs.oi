@@ -9,11 +9,13 @@ test! "read" {
 
 test! "write" {
 	d : fs.Path : "/tmp/oi_fs_dir"
+
 	fs.mkdir(d)
 	fs.write(d / "a.txt", "hi\n")
 	fs.append(d / "a.txt", "yo")
 	assert! fs.read(d / "a.txt") == "hi\nyo"
 	assert! fs.list(d) == [ "a.txt" ]
+
 	fs.remove(d / "a.txt")
 	fs.remove(d)
 	assert! !fs.exists(d)
@@ -21,10 +23,15 @@ test! "write" {
 
 test! "path" {
 	p : fs.Path : "a/b.txt"
-	assert! p.parent() == "a" && p.name() == "b.txt" && p.ext() == "txt"
+	assert! p.parent() == "a"
+	assert! p.name() == "b.txt"
+	assert! p.ext() == "txt"
+
 	rc : fs.Path : "/.rc"
-	assert! rc.parent() == "/" && rc.ext() == none
+	assert! rc.parent() == "/"
+	assert! rc.ext() == none
 	assert! fs.exists(p"fs.oi")
+
 	tmp :: "/tmp"
 	assert! !fs.exists("{tmp}/oi_nope")
 }
@@ -39,4 +46,17 @@ test! "open" {
 
 	fs.remove(d)
 	assert! fs.open("nope.txt") == error("cannot open nope.txt")
+}
+
+Flaky :: struct {}
+Flaky : Read < {
+	read :: fn(mut self; buf: []u8) (n: int, err: ?Error) {
+		(0, error("boom"))
+	}
+}
+
+test! "lines surfaces a read error" {
+	lines := Flaky.{}.lines()
+	assert! lines.next() == none
+	assert! lines.err != none
 }

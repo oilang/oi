@@ -1121,10 +1121,22 @@ static ARGS: OnceLock<Vec<CString>> = OnceLock::new();
 /// Record the process arguments, once, for `os.args`.
 /// # Safety
 /// `argv` must point to `argc` live NUL-terminated strings.
-#[unsafe(export_name = "oi_set_args")]
-pub unsafe extern "C" fn set_args(argc: i32, argv: *const *const c_char) {
+pub unsafe fn set_args(argc: i32, argv: *const *const c_char) {
 	let args = (0..argc.max(0)).map(|i| unsafe { CStr::from_ptr(*argv.add(i as usize)) }.to_owned());
 	let _ = ARGS.set(args.collect());
+}
+
+/// Run `entry` as the C `main`, on a big stack so deep recursion doesn't overflow.
+/// # Safety
+/// `argv` must point to `argc` live NUL-terminated strings.
+#[unsafe(export_name = "oi_main")]
+pub unsafe extern "C" fn run_main(argc: i32, argv: *const *const c_char, entry: extern "C" fn()) -> i32 {
+	unsafe { set_args(argc, argv) };
+	let worker = std::thread::Builder::new()
+		.stack_size(1 << 30)
+		.spawn(move || (entry(), epilogue()));
+	worker.expect("spawn").join().expect("join");
+	0
 }
 
 // Argument count the process was given.

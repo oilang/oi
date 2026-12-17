@@ -566,6 +566,7 @@ pub Read :: trait {
 
 pub ReadLines[R] :: struct {
 	source: R,
+	pub err: ?Error = none,
 	pending := "",
 	chunk: []u8 = u8.[4095 = 0],
 }
@@ -573,10 +574,10 @@ pub ReadLines[R] :: struct {
 ReadLines[R] : Iterator[string] < {
 	next :: fn(mut self) ?string {
 		loop !self.pending.contains("\n") {
-			n :: self.source.read(self.chunk) or 0
-			if n == 0 do break
-
+			n, err :: self.source.read(self.chunk)
 			self.pending += string.(self.chunk[..n])
+			self.err = err
+			if n == 0 || err != none do break
 		}
 
 		if self.pending.is_empty() do return none

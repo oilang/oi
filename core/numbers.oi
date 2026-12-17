@@ -30,11 +30,18 @@ float :< {
 	## Decimal text rounded to `places` digits after the point.
 	fixed :: fn(self; places: int) string {
 		shifted :: self * float.(10 ** places)
-		scaled :: int.(shifted + if shifted < 0.0 { -0.5 } else { 0.5 })
+		if !(shifted > -1e38 && shifted < 1e38) do return self.str()
+
+		scaled :: i128.(shifted + if shifted < 0.0 { -0.5 } else { 0.5 })
 		digits :: (if scaled < 0 { -scaled } else { scaled }).str().pad(places + 1, "0")
 		point :: digits.len() - places
 		sign :: if scaled < 0 do "-" else do ""
-		if places == 0 { sign + digits } else { "{sign}{digits[..point]}.{digits[point..]}" }
+
+		if places == 0 {
+			sign + digits
+		} else {
+			"{sign}{digits[..point]}.{digits[point..]}"
+		}
 	}
 
 	## Whether this is NaN.

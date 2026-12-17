@@ -863,46 +863,6 @@ impl Compiler<ObjectModule> {
 	}
 
 	fn emit_entry(&mut self, entry: FuncId) {
-		let sig = self.module.make_signature();
-		let ptr = self.module.target_config().pointer_type();
-		let mut calls = vec![entry];
-		let mut set_args = None;
-		if !self.lib {
-			// argc/argv
-			let mut asig = self.module.make_signature();
-			asig.params = vec![AbiParam::new(types::I32), AbiParam::new(ptr)];
-			set_args = Some(self.module.declare_function("oi_set_args", Linkage::Import, &asig).unwrap());
-			calls.push(self.module.declare_function("oi_epilogue", Linkage::Import, &sig).unwrap());
-			self.ctx.func.signature.params = asig.params.clone();
-			self.ctx.func.signature.returns.push(AbiParam::new(types::I32));
-		}
-		let mut b = FunctionBuilder::new(&mut self.ctx.func, &mut self.builder_ctx);
-		let block = b.create_block();
-		b.append_block_params_for_function_params(block);
-		b.switch_to_block(block);
-		b.seal_block(block);
-		if let Some(id) = set_args {
-			let argv = b.block_params(block).to_vec();
-			let f = self.module.declare_func_in_func(id, b.func);
-			b.ins().call(f, &argv);
-		}
-		for id in calls {
-			let f = self.module.declare_func_in_func(id, b.func);
-			b.ins().call(f, &[]);
-		}
-		let ret = if self.lib {
-			vec![]
-		} else {
-			vec![b.ins().iconst(types::I32, 0)]
-		};
-		b.ins().return_(&ret);
-		b.finalize(self.module.target_config());
-		let (name, linkage) = match self.lib {
-			true => ("oi_init", Linkage::Local),
-			false => ("main", Linkage::Export),
-		};
-		let id = self.module.declare_function(name, linkage, &self.ctx.func.signature).unwrap();
-		self.define_function(id);
 		if self.lib {
 			// seed statics because libs don't have a `main` fn entrypoint
 			let mut desc = DataDescription::new();
@@ -913,11 +873,46 @@ impl Compiler<ObjectModule> {
 				_ => ".init_array",
 			});
 			desc.define(vec![0; 8].into_boxed_slice());
-			let f = self.module.declare_func_in_data(id, &mut desc);
+
+			let f = self.module.declare_func_in_data(entry, &mut desc);
 			desc.write_function_addr(0, f);
+
 			let arr = self.module.declare_data("oi_init_array", Linkage::Local, true, false).unwrap();
 			self.module.define_data(arr, &desc).unwrap();
+			return;
 		}
+
+		// main(argc, argv) = oi_main(argc, argv, entry)
+
+		let ptr = self.module.target_config().pointer_type();
+		let sig = &mut self.ctx.func.signature;
+		sig.params = vec![AbiParam::new(types::I32), AbiParam::new(ptr)];
+		sig.returns = vec![AbiParam::new(types::I32)];
+
+		let mut run_sig = sig.clone();
+		run_sig.params.push(AbiParam::new(ptr));
+
+		let run = self.module.declare_function("oi_main", Linkage::Import, &run_sig).unwrap();
+		let mut b = FunctionBuilder::new(&mut self.ctx.func, &mut self.builder_ctx);
+		let block = b.create_block();
+		b.append_block_params_for_function_params(block);
+		b.switch_to_block(block);
+		b.seal_block(block);
+
+		let run = self.module.declare_func_in_func(run, b.func);
+		let entry = self.module.declare_func_in_func(entry, b.func);
+		let entry = b.ins().func_addr(ptr, entry);
+		let args = [b.block_params(block), &[entry]].concat();
+		let call = b.ins().call(run, &args);
+		let code = b.inst_results(call).to_vec();
+		b.ins().return_(&code);
+		b.finalize(self.module.target_config());
+
+		let id = self
+			.module
+			.declare_function("main", Linkage::Export, &self.ctx.func.signature)
+			.unwrap();
+		self.define_function(id);
 	}
 }
 
