@@ -321,6 +321,11 @@ pub(crate) fn fold_const(e: &Expr, consts: &HashMap<String, Spanned<Expr>>, scop
 				_ => ord.is_ge(),
 			})
 		}
+		Expr::Binary(op @ (BinOp::And | BinOp::Or), a, b) => match (fold(a)?, fold(b)) {
+			(Expr::Bool(lhs), _) if lhs == (*op == BinOp::Or) => Expr::Bool(lhs),
+			(Expr::Bool(_), Some(Expr::Bool(rhs))) => Expr::Bool(rhs),
+			_ => return None,
+		},
 		Expr::Binary(op, a, b) => match (fold(a)?, fold(b)?) {
 			(Expr::Int(a), Expr::Int(b)) => Expr::Int(match op {
 				BinOp::Add => a.wrapping_add(b),
@@ -345,8 +350,6 @@ pub(crate) fn fold_const(e: &Expr, consts: &HashMap<String, Spanned<Expr>>, scop
 				_ => return None,
 			}),
 			(Expr::String(a), Expr::String(b)) if *op == BinOp::Add => Expr::String(a + &b),
-			(Expr::Bool(a), Expr::Bool(b)) if *op == BinOp::And => Expr::Bool(a && b),
-			(Expr::Bool(a), Expr::Bool(b)) if *op == BinOp::Or => Expr::Bool(a || b),
 			_ => return None,
 		},
 		_ if is_literal(e) => e.clone(),

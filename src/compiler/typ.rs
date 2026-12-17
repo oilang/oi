@@ -525,9 +525,15 @@ impl PartialEq for Typ {
 pub(crate) fn type_expr(typ: &Typ) -> Option<TypeExpr> {
 	let named = |n: &String| (!n.contains('[')).then(|| TypeExpr::Resolved(n.clone()));
 	Some(match typ {
-		Typ::Int(_) | Typ::UInt(_) | Typ::ISize | Typ::USize | Typ::Float(_) | Typ::Bool | Typ::Str | Typ::CStr => {
-			TypeExpr::Name(typ.to_string())
-		}
+		Typ::Int(_)
+		| Typ::UInt(_)
+		| Typ::ISize
+		| Typ::USize
+		| Typ::Float(_)
+		| Typ::Bool
+		| Typ::Rune
+		| Typ::Str
+		| Typ::CStr => TypeExpr::Name(typ.to_string()),
 		Typ::Struct(n, fs) if n.starts_with("struct{") => TypeExpr::AnonStruct(
 			fs.iter()
 				.map(|f| Some(Param::new(f.name.clone(), type_expr(&f.typ)?, Span::default())))

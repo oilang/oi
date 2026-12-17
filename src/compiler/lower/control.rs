@@ -893,7 +893,7 @@ impl<'a, M: Module> Translator<'a, M> {
 	// Lists the names a pattern (including sub-patterns) binds.
 	fn pat_names(&self, pat: &Spanned<Expr>, typ: &Typ) -> Vec<(String, Typ)> {
 		let (shape, subs) = split_subs(&self.unpromote(pat, typ).unwrap_or_else(|_| pat.clone()));
-		let binds = match typ.is_enumish() {
+		let binds = match typ.is_enumish() && shape.0.bounds().is_none() {
 			true => self.enum_pattern(&shape, typ).map(|(_, binds)| binds),
 			false => self.pat_binds(&shape, typ),
 		};
@@ -976,7 +976,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		let (pat, subs) = &split_subs(&self.unpromote(pat, st)?);
 		let (mut hit, found) = match &pat.0 {
 			Expr::Ident("_") => (yes(self), None),
-			_ if st.is_enumish() => {
+			_ if st.is_enumish() && pat.0.bounds().is_none() => {
 				let (disc, binds) = self.enum_pattern(pat, st)?;
 				let tag = self.enum_tag(st, sv);
 				(self.b.ins().icmp_imm_s(IntCC::Equal, tag, disc), subject(binds))
@@ -2375,7 +2375,7 @@ impl<'a, M: Module> Translator<'a, M> {
 	fn picks(&self, pat: &Spanned<Expr>, typ: &Typ, place: &[i32]) -> Result<Option<Picks>, Diagnostic> {
 		let (shape, subs) = split_subs(&self.unpromote(pat, typ)?);
 		let (mut row, binds) = match (typ, &shape.0) {
-			_ if self.pat_view(pat)?.is_some() => return Ok(None),
+			_ if self.pat_view(pat)?.is_some() || shape.0.bounds().is_some() => return Ok(None),
 			(Typ::Enum(_) | Typ::Sum(..), _) => {
 				let (disc, binds) = self.enum_pattern(&shape, typ)?;
 				(Picks::from([(place.to_vec(), (typ.clone(), disc))]), binds)

@@ -14,7 +14,7 @@ use rt
 Span[T, S] :< {
 	pub str :: fn(self) string {
 		second :: if self.step == 1 || self.step == 0 { "" } else {
-			(self.start + self.step).str() + ".."
+			self.nth(1).str() + ".."
 		}
 		last :: match self.end {
 			.some.(e) => e.str(),
@@ -30,6 +30,24 @@ Span[T, S] :< {
 	}
 
 	pub collect :: fn(self) []T do self.map { $ }
+
+	## The value `i` steps from the start.
+	nth :: fn(self; i: int) T {
+		comp if T == rune || T is Number {
+			self.start + S.(i) * self.step
+		} else {
+			T.from_index(self.start.index() + i * self.step) or panic!("span index out of range")
+		}
+	}
+
+	## The steps from the start to `n`.
+	gap :: fn(self; n: T) S {
+		comp if T == rune || T is Number {
+			n - self.start
+		} else {
+			n.index() - self.start.index()
+		}
+	}
 
 	pub is_empty :: fn(self) bool do !self.contains(self.start)
 
@@ -90,9 +108,9 @@ Span[T, S] : Length < {
 		steps :: if T is Integer {
 			(int.(e) - int.(self.start)) / int.(self.step)
 		} else {
-			int.((e - self.start) / self.step)
+			int.(self.gap(e) / self.step)
 		}
-		steps + int.(self.inclusive || S.(steps) * self.step != e - self.start)
+		steps + int.(self.inclusive || S.(steps) * self.step != self.gap(e))
 	}
 }
 
@@ -110,7 +128,7 @@ Span[T, S] : Eq < {
 Span[T, S] : Contains[T] < {
 	contains :: fn(self; n: T) bool {
 		if (self.step >= 0 && n < self.start) || (self.step < 0 && n > self.start) { return false }
-		offset :: n - self.start
+		offset :: self.gap(n)
 		if self.step != 0 && S.(int.(offset / self.step)) * self.step != offset { return false }
 
 		match self.end {
@@ -126,7 +144,7 @@ Span[T, S] : Contains[T] < {
 Span[T, S] : Index[int, T] < {
 	index :: fn(self; i: int) T {
 		if i < 0 || self.end != none && i >= self.len() do panic!("span index out of range")
-		self.start + S.(i) * self.step
+		self.nth(i)
 	}
 }
 
@@ -135,13 +153,13 @@ Span[T, S] : Index[Span, Span[T, S]] < {
 	index :: fn(self; r: Span) Span[T, S] {
 		from :: if r.start < 0 { r.start + self.len() } else { r.start }
 		out := Span[T, S].{
-			self.start + S.(from) * self.step,
+			self.nth(from),
 			self.end,
 			self.step * S.(r.step),
 			self.inclusive,
 		}
 		if e := r.end {
-			out.end = self.start + S.(if e < 0 { e + self.len() } else { e }) * self.step
+			out.end = self.nth(if e < 0 { e + self.len() } else do e)
 			out.inclusive = r.inclusive
 		}
 		out
@@ -193,12 +211,18 @@ Span[T, S] : Keyed[int, T] < {
 		if self.step == 0 do panic!("an unstepped span has no elements to walk")
 
 		i :: (after or -1) + 1
-		n :: self.start +% S.(i) *% self.step
+		n :: comp if T == rune || T is Number {
+			at :: self.start +% S.(i) *% self.step
+			if i > 0 && (at -% self.step < at) != (self.step > 0) do return none
+			at
+		} else {
+			T.from_index(self.start.index() + i * self.step)?
+		}
 		spent :: match self.end {
 			.some.(e) => (n == e && !self.inclusive) || (if self.step > 0 { n > e } else { n < e }),
 			.none => false,
 		}
-		if spent || i > 0 && (n -% self.step < n) != (self.step > 0) do return none
+		if spent do return none
 
 		(n, i)
 	}

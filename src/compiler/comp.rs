@@ -14,7 +14,7 @@ use crate::runtime;
 
 use super::expand::Slot;
 use super::lower::generic::Infer;
-use super::{Compiler, Typ, TypeCtx, role, type_expr, typeid};
+use super::{Compiler, Typ, TypeCtx, builtin_claim, role, type_expr, typeid};
 
 pub(crate) const RT_COMP_YIELD: &str = "oi_rt_comp_yield";
 pub(crate) const RT_COMP_STRUCT: &str = "oi_rt_comp_struct";
@@ -287,6 +287,11 @@ pub(crate) fn instantiate(
 				&& let (Some(lt), Some(rt)) = (as_type(l), as_type(r))
 			{
 				*e = Expr::Bool((lt == rt) == (*op == BinOp::Eq));
+			} else if let Expr::Is { subject, typ, negated } = e
+				&& let (Some(of), TypeExpr::Name(tn)) = (as_type(subject), typ)
+				&& builtin_claim(&of, types.scope.lookup(tn).unwrap_or(tn))
+			{
+				*e = Expr::Bool(!*negated);
 			} else if let Expr::Ident(n) = e
 				&& let Some(Typ::Const(lit)) = types.type_params.get(n)
 			{

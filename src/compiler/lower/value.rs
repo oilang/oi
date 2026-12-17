@@ -896,12 +896,19 @@ impl<'a, M: Module> Translator<'a, M> {
 	) -> Result<TypedVal, Diagnostic> {
 		let name = role::SPAN.path();
 		let def = &self.types.generics.structs[name];
+		let opt = self.types.core_enum(role::OPTION, std::slice::from_ref(&elem));
 		let subst = def.type_params.iter().map(|p| p.name.clone()).zip([elem, step_typ]).collect();
 		let typ = self.types.instantiate(name, def, &subst, span)?;
 		let ptr = self.struct_slot(&typ, &[true; 4])?;
 		let tag = self.b.ins().iconst(self.int, end.is_some() as i64);
 		let inclusive = self.b.ins().iconst(types::I64, inclusive as i64);
-		self.store_slots(ptr, &[start, tag, end.unwrap_or(tag), step, inclusive]);
+
+		let slots = match self.types.opt_niche(&opt) {
+			Some(_) => vec![start, self.make_option(&opt, end), step, inclusive],
+			None => vec![start, tag, end.unwrap_or(tag), step, inclusive],
+		};
+
+		self.store_slots(ptr, &slots);
 		self.temp(ptr, &typ);
 		Ok((ptr, typ))
 	}
@@ -918,13 +925,13 @@ impl<'a, M: Module> Translator<'a, M> {
 		(start, end, step, open)
 	}
 
-	// Make a number or rune the span below it from its zero, passing tuples and collections through.
+	// Make a number, rune or enum the span below it from its zero.
 	pub(super) fn span_of(&mut self, (val, typ): TypedVal, span: Span) -> Result<TypedVal, Diagnostic> {
 		let whole = matches!(typ, Typ::Tuple(_) | Typ::Array(_) | Typ::FixedArray(..));
 		if whole || self.resolve_method(&typ, "collect").is_some() {
 			return Ok((val, typ));
 		}
-		if typ != Typ::Rune && !self.claims(&typ, role::NUMBER.path()) {
+		if !self.spans(&typ) {
 			return fail(format!("cannot spread {typ}"), span, "has no elements");
 		}
 
@@ -932,9 +939,17 @@ impl<'a, M: Module> Translator<'a, M> {
 		self.make_range((zero, typ), Some(val), step, false, span)
 	}
 
+	// Whether `elem` bounds a span.
+	fn spans(&self, elem: &Typ) -> bool {
+		*elem == Typ::Rune || self.plain_enum(elem) || self.claims(elem, role::NUMBER.path())
+	}
+
 	// Make the span of every `elem`, `T.min..=T.max`.
 	pub(super) fn type_span(&mut self, elem: &Typ, span: Span) -> Result<TypedVal, Diagnostic> {
-		let Some((min, max)) = elem.int_bounds().or((*elem == Typ::Rune).then_some((0, 0x10FFFF))) else {
+		let discs = (self.plain_enum(elem).then(|| self.variants_of(elem)))
+			.and_then(|vs| Some((vs.first()?.disc.into(), vs.last()?.disc.into())));
+		let bounds = elem.int_bounds().or((*elem == Typ::Rune).then_some((0, 0x10FFFF))).or(discs);
+		let Some((min, max)) = bounds else {
 			return fail(format!("cannot spread {elem}"), span, "has no span of its own");
 		};
 		let ty = cl_type(elem, self.int);
@@ -958,7 +973,7 @@ impl<'a, M: Module> Translator<'a, M> {
 	// Get the default step of a span of `elem`, 0 for a continuous float span.
 	fn unit_step(&mut self, elem: &Typ, span: Span) -> Result<TypedVal, Diagnostic> {
 		match elem {
-			Typ::Rune => self.check_expr(&(Expr::Int(1), span), &Typ::Int(64)),
+			Typ::Rune | Typ::Enum(_) => self.check_expr(&(Expr::Int(1), span), &Typ::Int(64)),
 			_ => self.check_expr(&(Expr::Int(!matches!(elem, Typ::Float(_)) as i128), span), elem),
 		}
 	}
@@ -1031,14 +1046,19 @@ impl<'a, M: Module> Translator<'a, M> {
 
 		let end = rhs.map(|(val, _)| val);
 		let elem = &start_val.1;
-		if *elem != Typ::Rune && !self.claims(elem, role::NUMBER.path()) {
+		if !self.spans(elem) {
 			return fail(
 				format!("cannot make a span of {elem}"),
 				span,
-				"bounds are numbers or runes",
+				"bounds are numbers, runes or enums",
 			);
 		}
 		let step = match second {
+			Some(second) if self.plain_enum(elem) => {
+				let next = self.check_expr(second, elem)?;
+				let (to, from) = (self.enum_index(elem, next.0), self.enum_index(elem, start_val.0));
+				(self.b.ins().isub(to, from), Typ::Int(64))
+			}
 			Some(second) => {
 				let next = self.check_expr(second, elem)?;
 				self.arith(BinOp::Sub, next, start_val.clone(), second, span)?
