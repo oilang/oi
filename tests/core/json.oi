@@ -1,4 +1,4 @@
-use json.{ Json, Arr, Obj, ToJson, parse, decode }
+use json.{ json!, Json, null, Arr, Obj, ToJson, parse, decode }
 
 as[T] :: fn(j: Json) T {
 	match j {
@@ -7,10 +7,60 @@ as[T] :: fn(j: Json) T {
 	}
 }
 
+test! "json! builds json" {
+	json!{ true } |> {
+		assert! $ == true
+		assert! $.str() == "true"
+	}
+	json!{ 4 } |> {
+		assert! $ == 4.0
+		assert! $.str() == "4"
+	}
+	json!{ "foo" } |> {
+		assert! $ == "foo"
+		assert! $.str() == "\"foo\""
+	}
+	json!{ ["a"] } |> {
+		assert! $ == ["a"]
+		assert! $.str() == r"""["a"]"""
+	}
+	json!{ { "a": 3 } } |> {
+		assert! $ == ["a" = 3.0]
+		assert! $.str() == r"""{"a":3}"""
+	}
+	json!{ { "a": [ null, true, 4, "s" ] } } |> {
+		assert! $ == ["a" = [null, true, 4.0, "s"]]
+		assert! $.str() == r"""{"a":[null,true,4,"s"]}"""
+	}
+	()
+}
+
+test! "json! supports variables" {
+	var :: true
+	json!{ %var } |> {
+		assert! $ == true
+		assert! $.str() == "true"
+	}
+
+	# TODO: feels like there's probably a better way to do this
+	var :: "doggo"
+	json!{ %{"hi there mr. " + var + "!"} } |> {
+		assert! $ == "hi there mr. doggo!"
+		assert! $.str() == "\"hi there mr. doggo!\""
+	}
+
+
+	()
+}
+
 test! "a hypothetical extension api dump allegedly with nested Obj and Arr, supposedly" {
-	src :: r"""{"header": {"version_major": 4}, "classes": [{"name": "Node", "methods": [{"name": "get_name", "hash": 3218959716}]}]}"""
+	src :: json!{ {
+		"header": {"version_major": 4},
+		"classes": [{"name": "Node", "methods": [{"name": "get_name", "hash": 3218959716}]}]
+	} }.str()
 	top :: as[Obj](parse(src)?)
 	assert! as[float](as[Obj](top["header"])["version_major"]) == 4.0
+
 	method :: as[Obj](as[Arr](as[Obj](as[Arr](top["classes"])[0])["methods"])[0])
 	assert! as[string](method["name"]) == "get_name"
 	assert! as[float](method["hash"]) == 3218959716.0
@@ -43,7 +93,13 @@ Inner :: struct { name: string, ok: bool }
 Outer :: struct { n: int, x: float, inner: Inner, tag: ?string, xs: []int }
 
 test! "decode fills structs, options and lists, ignoring extra keys" {
-	src :: r"""{"n": 3, "x": 1.5, "inner": {"name": "a", "ok": true}, "xs": [1, 2], "extra": 0}"""
+	src :: json!{ {
+		"n": 3,
+		"x": 1.5,
+		"inner": {"name": "a", "ok": true},
+		"xs": [1, 2],
+		"extra": 0
+	} }.str()
 	out :: decode[Outer](src)?
 	assert! out.n == 3
 	assert! out.x == 1.5

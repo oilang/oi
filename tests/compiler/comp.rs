@@ -487,7 +487,7 @@ fn comp_loops() {
 
 #[test]
 fn json_decode_runs_a_default_only_for_a_missing_key() {
-	let src = indoc! {r#"
+	let src = oi! {
 		use json
 		ids := 0
 		Counted :: struct { id: int = { ids += 1; ids } }
@@ -496,7 +496,7 @@ fn json_decode_runs_a_default_only_for_a_missing_key() {
 			missing :: json.decode[Counted]("{{}}") or panic!($.message())
 			print(seen.id, missing.id, ids)
 		}
-	"#};
+	};
 	check(src, "9 1 1");
 }
 

@@ -2,6 +2,7 @@ module json
 
 ## A JSON value.
 pub Json :: :null | bool | float | string | Arr | Obj
+pub null: Json : :null
 pub Arr :: []Json
 pub Obj :: [string]Json
 
@@ -273,4 +274,17 @@ Option[T] : ToJson < {
 		}
 		out
 	}
+}
+
+## Parse `body` as `Json`.
+pub json! :: fn(body: Tokens) Ast {
+	parts: []Ast
+	loop t in body.items {
+		if t.kind == "string" {
+			parts << `%{t.str()}`
+		} else {
+			parts << `(%t).to_json().str()`
+		}
+	}
+	`json.parse([%{..parts}].join(""))?`
 }
