@@ -54,6 +54,7 @@ run_tests :: fn() {
 settle[T] :: fn(result: T) {
 	comp match T {
 		?E => if result == none do unsafe rt.oi_fail("unwrapped `none`"),
-		_ => comp if T != () do result or unsafe rt.oi_fail("{$}{origin($)}"),
+		!V => result or unsafe rt.oi_fail("{$}{origin($)}"),
+		_ => {},
 	}
 }

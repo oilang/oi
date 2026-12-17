@@ -50,8 +50,9 @@ fn trailing_fn_in_a_header() {
 		oi! {
 			xs := [1 2]
 			if xs.all { $ > 0 } { print("all") }
+			if xs.len() > 0 && !xs.any { $ > 5 } do print("none big")
 		},
-		"all",
+		["all", "none big"],
 	);
 }
 

@@ -32,6 +32,22 @@ fn compound_assign() {
 }
 
 #[test]
+fn dot_assign() {
+	let src = oi! {
+		Node :: struct { v: int, next: ?^Node }
+		node := &Node.{ v = 1, next = ?^Node.(&Node.{ v = 2 }) }
+		node .= next or return
+		xs := [" a,b "]
+		i := 0
+		at :: fn(mut i: int) int { i += 1; i - 1 }
+		xs[at(mut i)] .= trim().split(",").join("-")
+		print(node.v, xs, i)
+	};
+	check(src, r#"2 ["a-b"] 1"#);
+	fail("x := 3; x .= 5", "takes a field or method chain");
+}
+
+#[test]
 fn nested_place_assign() {
 	check(
 		indoc! {"

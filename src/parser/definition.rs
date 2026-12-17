@@ -202,7 +202,10 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 		.map(|(name, args)| Expr::TypePat(TypeExpr::Generic(name, args.into_iter().map(|(t, _)| t).collect())));
 
 	// same-line trailing functions
-	let trail_from = |min: Trails| trail.clone().contextual().configure(move |_, ctx: &Trails| *ctx >= min);
+	let trail_from = |min: Trails| {
+		let fits = move |_, ctx: &Trails| *ctx >= min || *ctx == Trails::Off;
+		trail.clone().contextual().configure(fits)
+	};
 	let call_args = |bare: Trails| {
 		(p.same_line.clone().ignore_then(args.clone()))
 			.then(trail_from(Trails::Methods).or_not())
@@ -997,7 +1000,6 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 	// juxts
 	let trailing = p.same_line.clone().ignore_then(anon_fn.clone().or(p.block_ast.clone())).boxed();
 	let trail_only = trailing.clone().map(|t| (None, Some(t))).boxed();
-	trail.define(trailing.clone());
 
 	// labeled blocks
 	let labeled = label
@@ -1068,8 +1070,11 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 	let plain = none_of([Token::LBrace, Token::RBrace]).ignored();
 	let braces = recursive(|braces| brace(plain.or(braces).repeated()));
 	let body = p.same_line.clone().then(one_of([Token::LBrace, Token::Do]));
-	let body_next = plain.repeated().then(braces).then(body).rewind();
-	let header_trail = body_next.ignore_then(trail_only.clone()).boxed();
+	let fn_head = p.same_line.clone().then(plain).repeated().then(p.same_line.clone());
+	let body_next = fn_head.then(braces).then(body).rewind().ignored();
+	let outside = empty().contextual().configure(|_, ctx: &Trails| *ctx != Trails::Off);
+	trail.define(outside.or(body_next).ignore_then(trailing.clone()));
+	let header_trail = trail.clone().map(|func| (None, Some(func))).boxed();
 	header_expr.define(level(Some(header_trail), Trails::Off));
 
 	let lead = p

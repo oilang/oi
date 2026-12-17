@@ -1004,39 +1004,43 @@ pub fn dollar_is(typ: TypeExpr, span: Span) -> Spanned<Expr> {
 	(Expr::Is { subject, typ, negated }, span)
 }
 
+// Roots a dot chain's `.member` at `to`, or a bare chain's leading name.
+pub fn root((expr, span): &mut Spanned<Expr>, to: &Spanned<Expr>, bare: bool) -> bool {
+	let field = |tuple, field| Box::new((Expr::Field { tuple, field }, *span));
+	let recv = Box::new(to.clone());
+	*expr = match expr {
+		Expr::Binary(BinOp::And | BinOp::Or, lhs, rhs) if !bare => return root(lhs, to, bare) | root(rhs, to, bare),
+		Expr::Field { tuple: next, .. }
+		| Expr::MethodCall { recv: next, .. }
+		| Expr::Index { collection: next, .. }
+		| Expr::Propagate(next)
+		| Expr::OrElse { value: next, .. }
+		| Expr::Negative(next)
+		| Expr::Not(next)
+		| Expr::Binary(_, next, _) => return root(next, to, bare),
+		Expr::EnumShorthand { variant, args: [] } => variant.split('.').map(String::from).fold(recv, field).0,
+		Expr::Ident(name) if bare => field(recv, std::mem::take(name)).0,
+		Expr::Apply {
+			callee: (Expr::EnumShorthand { variant, args: [] }, _),
+			args,
+		} => {
+			let (method, args) = (variant.clone(), args.clone());
+			Expr::MethodCall { recv, method, type_args: vec![], args }
+		}
+		Expr::Call { name, type_args, args } if bare => {
+			let (method, type_args, args) = (std::mem::take(name), std::mem::take(type_args), std::mem::take(args));
+			Expr::MethodCall { recv, method, type_args, args }
+		}
+		_ => return false,
+	};
+	true
+}
+
 // Builds a closure from a chain or operator expression.
 pub fn dot_fn(expr: &Spanned<Expr>) -> Option<Spanned<Expr>> {
-	fn root((expr, span): &mut Spanned<Expr>) -> bool {
-		let recv = Box::new((Expr::Dollar, *span));
-		*expr = match expr {
-			Expr::Binary(BinOp::And | BinOp::Or, lhs, rhs) => return root(lhs) | root(rhs),
-			Expr::Field { tuple: next, .. }
-			| Expr::MethodCall { recv: next, .. }
-			| Expr::Propagate(next)
-			| Expr::Negative(next)
-			| Expr::Not(next)
-			| Expr::Binary(_, next, _) => {
-				return root(next);
-			}
-			Expr::EnumShorthand { variant, args: [] } => {
-				let field = |tuple, field| Box::new((Expr::Field { tuple, field }, *span));
-				variant.split('.').map(String::from).fold(recv, field).0
-			}
-			Expr::Apply {
-				callee: (Expr::EnumShorthand { variant, args: [] }, _),
-				args,
-			} => {
-				let (method, args) = (variant.clone(), args.clone());
-				Expr::MethodCall { recv, method, type_args: vec![], args }
-			}
-			_ => return false,
-		};
-		true
-	}
-
 	// skip cloning fn literals
 	let mut stage = (!matches!(expr.0, Expr::AnonFn { .. } | Expr::Block(_))).then(|| expr.clone())?;
-	root(&mut stage).then(|| (Expr::Block(vec![stage]), expr.1))
+	root(&mut stage, &(Expr::Dollar, expr.1), false).then(|| (Expr::Block(vec![stage]), expr.1))
 }
 
 // Builds closure from an operator.
@@ -1190,6 +1194,7 @@ pub fn refutable(pat: &Spanned<Expr>) -> bool {
 		Expr::Tuple(slots) => slots.iter().any(|(_, slot)| refutable(slot)),
 		Expr::Binary(BinOp::BitOr, lhs, rhs) => refutable(lhs) || refutable(rhs),
 		Expr::Ident(_) => pinned(pat),
+		_ if crate::loader::is_literal(&pat.0) => true,
 		_ => matches!(pat.0, Expr::EnumShorthand { .. } | Expr::Quote(_)) || string_pattern(pat).is_some(),
 	}
 }

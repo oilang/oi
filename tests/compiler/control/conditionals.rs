@@ -211,9 +211,10 @@ fn bind_as_value() {
 		if "{x: int}" := "q" or 7 do print(x)
 		.a.(m) | .b.(m) := E.b.(4) or return
 		.some.(k) :: ?int.(m) or return
-		print(m, k)
+		(lit, "", -3) := (5, "", 3) or 7
+		print(m, k, lit)
 	};
-	check(src, ["2", r#"some.((x = "1", y = "2")) false some.(6)"#, "7", "4 4"]);
+	check(src, ["2", r#"some.((x = "1", y = "2")) false some.(6)"#, "7", "4 4 7"]);
 	fail(["pt := (\"{x}\" := \"1\")", "print(x)"], "undefined variable `x`");
 	fail(["\"{x}\" :: \"1\" or return", "x = \"2\""], "immutable `x`");
 }

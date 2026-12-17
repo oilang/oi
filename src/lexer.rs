@@ -319,6 +319,8 @@ pub enum Token {
 	LtLtEq,
 	#[token(">>=")]
 	GtGtEq,
+	#[token(".=")]
+	DotEq,
 
 	// comparison operators
 	#[token("==")]
@@ -468,6 +470,7 @@ impl fmt::Display for Token {
 			Token::DotDotEq => write!(f, "..="),
 			Token::DotDot => write!(f, ".."),
 			Token::Dot | Token::SpaceDot => write!(f, "."),
+			Token::DotEq => write!(f, ".="),
 			Token::Colon => write!(f, ":"),
 			Token::Plus | Token::SpacePlus => write!(f, "+"),
 			Token::Minus | Token::SpaceMinus => write!(f, "-"),

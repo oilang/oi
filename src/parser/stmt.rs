@@ -217,6 +217,22 @@ pub(super) fn stmt<'token, I: Tokens<'token>>(
 		.then(rhs)
 		.map_with(|(place, (op, value)), ex| ast::assign(place, op, value, ex.span()));
 
+	// dot assign
+	let dot_assign = (target.clone().or(spanned(ident().map(Expr::Ident))))
+		.then_ignore(just(Token::DotEq))
+		.then(p.expr.clone())
+		.validate(|(mut place, mut chain), ex, emitter| {
+			let mut stmts = ast::pin(&mut place);
+			if !ast::root(&mut chain, &place, true) {
+				emitter.emit(I::fault(chain.1, "`.=` takes a field or method chain"));
+			}
+			stmts.push(ast::assign(place, None, chain, ex.span()));
+			match stmts.len() {
+				1 => stmts.remove(0),
+				_ => (Expr::Block(stmts), ex.span()),
+			}
+		});
+
 	// multiple assignment
 	let multi_assign = target
 		.or(spanned(ident().map(Expr::Ident)))
@@ -295,6 +311,7 @@ pub(super) fn stmt<'token, I: Tokens<'token>>(
 			.or(list_bind)
 			.or(unsafe_assign)
 			.or(place_assign)
+			.or(dot_assign)
 			.or(multi_assign)
 			.or(assign.clone())
 			.or(map_delete)

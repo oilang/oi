@@ -1580,6 +1580,10 @@ main :: fn() {
 
 	# claim `Not BitAnd BitOr BitXor Shl Shr` to overload these
 
+	# `.=` assigns through the target's own fields and methods
+	node .= next # `node = node.next`
+	s .= trim() # `s = s.trim()`
+
 	## types
 
 	# type aliases

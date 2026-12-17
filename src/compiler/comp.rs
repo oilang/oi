@@ -326,6 +326,10 @@ pub(crate) fn instantiate(
 
 // Bind a type pattern's free names against a given type.
 fn type_pattern(types: &TypeCtx, (pat, span): &Spanned<Expr>, typ: &Typ) -> Option<HashMap<String, Typ>> {
+	if let Expr::Not(ok) = pat {
+		return type_pattern(types, ok, &types.result_parts(typ)?.0);
+	}
+
 	let (mut te, mut free) = (TypeExpr::from_expr(pat)?, vec![]);
 	te.walk_mut(&mut |t| {
 		let name = match &*t {

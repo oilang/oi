@@ -104,6 +104,7 @@ fn comp_match() {
 				[]E => { first: E = 7; print("slice {first}") },
 				[N]E => print("{N} {E == bool}"),
 				string => print("str"),
+				!V => print("result {V}"),
 				_ => print("other"),
 			}
 		}
@@ -111,8 +112,9 @@ fn comp_match() {
 		f[[]int]()
 		f[[3]bool]()
 		f[int]()
+		f[ParseError!bool]()
 	"#};
-	check(src, ["str", "slice 7", "3 true", "other"]);
+	check(src, ["str", "slice 7", "3 true", "other", "result bool"]);
 
 	// comp match arm takes the return type
 	let src = indoc! {r#"
