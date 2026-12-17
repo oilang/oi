@@ -511,8 +511,8 @@ impl<'a, M: Module> Translator<'a, M> {
 		r: &Spanned<Expr>,
 		span: Span,
 	) -> Result<TypedVal, Diagnostic> {
-		// NOTE: saturating ops are int-only, so they skip overloads
-		if BinOp::SATURATING.contains(&op) {
+		// NOTE: saturating and wrapping ops are int-only, so they skip overloads
+		if BinOp::SATURATING.contains(&op) || BinOp::WRAPPING.contains(&op) {
 			let (lhs, rhs) = self.operands(l, r, |_, lt| lt.clone())?;
 			return self.arith(op, lhs, rhs, r, span);
 		}
@@ -702,6 +702,14 @@ impl<'a, M: Module> Translator<'a, M> {
 			return Ok((ptr, typ));
 		}
 
+		// wrapping ops
+		let (op, wrapping) = match op {
+			BinOp::AddWrap => (BinOp::Add, true),
+			BinOp::SubWrap => (BinOp::Sub, true),
+			BinOp::MulWrap => (BinOp::Mul, true),
+			_ => (op, false),
+		};
+
 		// shifts and offsets take the left operand's width
 		let int = |t: &Typ| matches!(t, Typ::Int(_) | Typ::UInt(_) | Typ::ISize | Typ::USize);
 		let rune = lt == Typ::Rune
@@ -740,24 +748,42 @@ impl<'a, M: Module> Translator<'a, M> {
 			}
 		};
 
-		if BinOp::SATURATING.contains(&op) {
+		// handling trapping in int ops (`+ - * **`)
+		let trapping =
+			!wrapping && matches!(op, BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Pow) && lt.int_bounds().is_some();
+		if BinOp::SATURATING.contains(&op) || trapping {
 			let cl = cl_type(&lt, self.int);
-			let Some((min, max)) = lt.int_bounds().filter(|_| cl != types::I128) else {
+			let Some((min, max)) = lt.int_bounds().filter(|_| cl != types::I128 || trapping) else {
 				return fail(format!("cannot apply `{op}` to {lt}"), span, "only ints up to 64 bits");
 			};
 
 			let flagged = match (op, min < 0) {
-				_ if max - min != (1 << cl.bits()) - 1 => None,
-				(BinOp::AddSat, true) => Some(self.b.ins().sadd_overflow(lv, rv)),
-				(BinOp::AddSat, false) => Some(self.b.ins().uadd_overflow(lv, rv)),
-				(BinOp::SubSat, true) => Some(self.b.ins().ssub_overflow(lv, rv)),
-				(BinOp::SubSat, false) => Some(self.b.ins().usub_overflow(lv, rv)),
-				(BinOp::MulSat, true) => Some(self.b.ins().smul_overflow(lv, rv)),
-				(BinOp::MulSat, false) => Some(self.b.ins().umul_overflow(lv, rv)),
+				(BinOp::Mul | BinOp::Pow, signed) if cl == types::I128 => {
+					let exp = self.numcast(rv, &rt, &Typ::ISize);
+					let out = match op {
+						BinOp::Mul => self.b.ins().imul(lv, rv),
+						_ => self.rt_call("pow_wide", &[lv, exp]).unwrap(),
+					};
+					let [signed, pow] =
+						[signed, op == BinOp::Pow].map(|flag| self.b.ins().iconst(self.int, flag as i64));
+					Some((out, self.rt_call("overflows_wide", &[lv, rv, signed, pow]).unwrap()))
+				}
+				_ if cl != types::I128 && max - min != (1 << cl.bits()) - 1 => None,
+				(BinOp::AddSat | BinOp::Add, true) => Some(self.b.ins().sadd_overflow(lv, rv)),
+				(BinOp::AddSat | BinOp::Add, false) => Some(self.b.ins().uadd_overflow(lv, rv)),
+				(BinOp::SubSat | BinOp::Sub, true) => Some(self.b.ins().ssub_overflow(lv, rv)),
+				(BinOp::SubSat | BinOp::Sub, false) => Some(self.b.ins().usub_overflow(lv, rv)),
+				(BinOp::MulSat | BinOp::Mul, true) => Some(self.b.ins().smul_overflow(lv, rv)),
+				(BinOp::MulSat | BinOp::Mul, false) => Some(self.b.ins().umul_overflow(lv, rv)),
 				_ => None,
 			};
 
 			if let Some((out, over)) = flagged {
+				if trapping {
+					self.trap_if(over, "integer overflow", span)?;
+					return Ok((out, lt));
+				}
+
 				// an overflow clamps
 				let under = match (op, min < 0) {
 					(BinOp::MulSat, true) => {
@@ -776,10 +802,10 @@ impl<'a, M: Module> Translator<'a, M> {
 			let wide = Typ::Int(128);
 			let (left, right) = (self.numcast(lv, &lt, &wide), self.numcast(rhs.0, &rhs.1, &wide));
 			let out = match op {
-				BinOp::AddSat => self.b.ins().iadd(left, right),
-				BinOp::SubSat => self.b.ins().isub(left, right),
-				BinOp::MulSat => self.b.ins().imul(left, right),
-				BinOp::PowSat => self.rt_call("pow_sat", &[left, right]).unwrap(),
+				BinOp::AddSat | BinOp::Add => self.b.ins().iadd(left, right),
+				BinOp::SubSat | BinOp::Sub => self.b.ins().isub(left, right),
+				BinOp::MulSat | BinOp::Mul => self.b.ins().imul(left, right),
+				BinOp::PowSat | BinOp::Pow => self.rt_call("pow_sat", &[left, right]).unwrap(),
 				_ => {
 					if self.types.const_int(&r.0).is_some_and(|n| n < 0) {
 						return fail("negative shift count", r.1, "must be 0 or more");
@@ -799,9 +825,13 @@ impl<'a, M: Module> Translator<'a, M> {
 			let wrapped = min == 0 && op != BinOp::SubSat;
 			let [low, high] = [min, max].map(|n| self.int_const(types::I128, n));
 			let under = self.b.ins().icmp(IntCC::SignedLessThan, out, low);
-			let out = self.b.ins().select(under, if wrapped { high } else { low }, out);
-			let out = self.b.ins().smin(out, high);
-			return Ok((self.numcast(out, &wide, &lt), lt));
+			let clamped = self.b.ins().select(under, if wrapped { high } else { low }, out);
+			let clamped = self.b.ins().smin(clamped, high);
+			if trapping {
+				let over = self.b.ins().icmp(IntCC::NotEqual, clamped, out);
+				self.trap_if(over, "integer overflow", span)?;
+			}
+			return Ok((self.numcast(clamped, &wide, &lt), lt));
 		}
 
 		if let (BinOp::Mod | BinOp::FloorMod, NumKind::Float) = (op, kind) {
@@ -857,24 +887,13 @@ impl<'a, M: Module> Translator<'a, M> {
 			}
 		}
 
-		// NOTE: cranelift apparently has no pow instruction, so `**` widens to 64 bits and calls into the runtime
-		let pow = matches!(op, BinOp::Pow).then(|| {
-			let (name, wide, t) = match kind {
-				NumKind::Float => ("pow_float", Typ::Float(64), types::F64),
-				_ if cl_type(&lt, self.int) == types::I128 => {
-					let exp = self.numcast(rv, &rt, &Typ::ISize);
-					return self.rt_call("pow_wide", &[lv, exp]).unwrap();
-				}
-				_ => ("pow_int", Typ::ISize, types::I64),
-			};
+		// NOTE: cranelift apparently has no pow instruction, so float `**` widens to 64 bits and calls into the runtime
+		if op == BinOp::Pow {
+			let wide = Typ::Float(64);
 			let (l, r) = (self.numcast(lv, &lt, &wide), self.numcast(rv, &rt, &wide));
-			let out = self.rt_call(name, &[l, r]).unwrap();
-			match cl_type(&lt, self.int) {
-				cl if cl == t => out,
-				cl if cl.is_float() => self.b.ins().fdemote(cl, out),
-				cl => self.intcast(out, cl, matches!(kind, NumKind::Int)),
-			}
-		});
+			let out = self.rt_call("pow_float", &[l, r]).unwrap();
+			return Ok((self.numcast(out, &wide, &lt), lt));
+		}
 
 		if matches!(op, BinOp::Div | BinOp::Mod) && !matches!(kind, NumKind::Float) {
 			let zero = self.b.ins().icmp_imm_s(IntCC::Equal, rv, 0);
@@ -888,8 +907,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		}
 
 		if op == BinOp::Div && matches!(kind, NumKind::Int) {
-			let bits = self.b.func.dfg.value_type(lv).bits();
-			let min = self.b.ins().icmp_imm_s(IntCC::Equal, lv, i64::MIN >> (64 - bits));
+			let min = self.b.ins().icmp_imm_s(IntCC::Equal, lv, lt.int_bounds().unwrap().0 as i64);
 			let neg = self.b.ins().icmp_imm_s(IntCC::Equal, rv, -1);
 			let overflow = self.b.ins().band(min, neg);
 			self.trap_if(overflow, "division overflow", span)?;
@@ -897,7 +915,6 @@ impl<'a, M: Module> Translator<'a, M> {
 
 		let b = self.b.ins();
 		let out = match (op, kind) {
-			(BinOp::Pow, _) => pow.unwrap(),
 			(BinOp::Add, NumKind::Float) => b.fadd(lv, rv),
 			(BinOp::Add, _) => b.iadd(lv, rv),
 			(BinOp::Sub, NumKind::Float) => b.fsub(lv, rv),

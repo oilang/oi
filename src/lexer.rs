@@ -115,9 +115,9 @@ fn lex_long(lex: &mut Lexer<Token>, escaped: bool) -> Option<Sym> {
 	None
 }
 
-// Name a saturating operator, with or without its `=`.
+// Name a saturating or wrapping operator, with or without its `=`.
 fn saturating(lex: &mut Lexer<Token>) -> Option<BinOp> {
-	(BinOp::SATURATING.into_iter()).find(|op| lex.slice().starts_with(&op.to_string()))
+	(BinOp::SATURATING.into_iter().chain(BinOp::WRAPPING)).find(|op| lex.slice().starts_with(&op.to_string()))
 }
 
 // Bit pattern, so the whole 128-bit range lexes.
@@ -288,10 +288,10 @@ pub enum Token {
 	#[token("%%")]
 	PercentPercent,
 
-	// saturating operators and their assign forms
-	#[regex(r"(\+|-|\*\*?|<<)\|", saturating)]
+	// saturating and wrapping operators and their assign forms
+	#[regex(r"(\+|-|\*\*?|<<)\||(\+|-|\*)%", saturating)]
 	Sat(BinOp),
-	#[regex(r"(\+|-|\*\*?|<<)\|=", saturating)]
+	#[regex(r"((\+|-|\*\*?|<<)\||(\+|-|\*)%)=", saturating)]
 	SatEq(BinOp),
 
 	// compound assignment operators

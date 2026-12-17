@@ -663,6 +663,9 @@ pub enum BinOp {
 	MulSat,
 	PowSat,
 	ShlSat,
+	AddWrap,
+	SubWrap,
+	MulWrap,
 	BitAnd,
 	BitOr,
 	BitXor,
@@ -682,6 +685,7 @@ pub enum BinOp {
 
 impl BinOp {
 	pub const SATURATING: [Self; 5] = [Self::AddSat, Self::SubSat, Self::MulSat, Self::PowSat, Self::ShlSat];
+	pub const WRAPPING: [Self; 3] = [Self::AddWrap, Self::SubWrap, Self::MulWrap];
 }
 
 // An operator as a fn value.
@@ -703,6 +707,9 @@ impl fmt::Display for BinOp {
 			BinOp::MulSat => "*|",
 			BinOp::PowSat => "**|",
 			BinOp::ShlSat => "<<|",
+			BinOp::AddWrap => "+%",
+			BinOp::SubWrap => "-%",
+			BinOp::MulWrap => "*%",
 			BinOp::Div => "/",
 			BinOp::Mod => "%",
 			BinOp::FloorMod => "%%",

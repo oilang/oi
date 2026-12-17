@@ -247,6 +247,10 @@ impl<'a, M: Module> Translator<'a, M> {
 			Expr::Negative(e) => {
 				let (v, typ) = self.expr(e)?;
 				let out = match self.own_field(&typ, role::NEG.path()) {
+					int @ Typ::Int(_) if !matches!(e.0, Expr::Int(_)) => {
+						let zero = self.int_const(cl_type(int, self.int), 0);
+						self.arith(BinOp::Sub, (zero, int.clone()), (v, int.clone()), e, expr.1)?.0
+					}
 					Typ::Int(_) => self.b.ins().ineg(v),
 					Typ::Float(16) => {
 						let wide = self.widen_f16(v, &typ);

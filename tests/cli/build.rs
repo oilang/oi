@@ -51,8 +51,8 @@ fn macros_comp_foreign_and_leak_check() {
 	"#};
 	let util = indoc! {"
 		module util
-		pub cube :: fn(n: isize) isize { unsafe oi_pow_int(n, 3) }
-		oi_pow_int : fn(base: isize, exp: isize) isize : foreign
+		pub cube :: fn(n: i128) i128 { unsafe oi_pow_sat(n, 3) }
+		oi_pow_sat : fn(base: i128, exp: i128) i128 : foreign
 	"};
 	let dir = Project::new().file("main.oi", main).file("util.oi", util);
 	dir.ok(&["build"]);

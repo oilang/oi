@@ -44,7 +44,7 @@ Span[T, S] :< {
 		}
 		if (up && end < self.start) || (!up && end > self.start) do return 0
 
-		gap :: u64.(if up { end - self.start } else { self.start - end })
+		gap :: u64.(if up { end -% self.start } else { self.start -% end })
 		by :: u64.(if up { self.step } else { -self.step })
 
 		int.(
@@ -193,12 +193,12 @@ Span[T, S] : Keyed[int, T] < {
 		if self.step == 0 do panic!("an unstepped span has no elements to walk")
 
 		i :: (after or -1) + 1
-		n :: self.start + S.(i) * self.step
+		n :: self.start +% S.(i) *% self.step
 		spent :: match self.end {
 			.some.(e) => (n == e && !self.inclusive) || (if self.step > 0 { n > e } else { n < e }),
 			.none => false,
 		}
-		if spent || i > 0 && (n - self.step < n) != (self.step > 0) do return none
+		if spent || i > 0 && (n -% self.step < n) != (self.step > 0) do return none
 
 		(n, i)
 	}

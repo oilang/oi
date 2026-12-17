@@ -178,7 +178,7 @@ pub extern "C" fn div_wide(a: i128, b: i128, signed: i64, rem: i64) -> i128 {
 		fatal!("division by zero");
 	}
 	match (signed != 0, rem != 0) {
-		(true, false) => a.wrapping_div(b),
+		(true, false) => a.checked_div(b).unwrap_or_else(|| fatal!("division overflow")),
 		(true, true) => a.wrapping_rem(b),
 		(false, false) => ((a as u128) / (b as u128)) as i128,
 		(false, true) => ((a as u128) % (b as u128)) as i128,
@@ -219,15 +219,6 @@ pub unsafe extern "C" fn panic_oob(ctx: *const i64, index: i64, len: i64, at: *c
 	unsafe { abort_with(ctx, at, "", &msg) }
 }
 
-// Wrap integer exponents.
-#[unsafe(export_name = "oi_pow_int")]
-pub extern "C" fn pow_int(base: i64, exp: i64) -> i64 {
-	if exp < 0 {
-		fatal!("negative exponent: {exp}");
-	}
-	base.wrapping_pow(exp as u32)
-}
-
 // Saturate integer exponents.
 #[unsafe(export_name = "oi_pow_sat")]
 pub extern "C" fn pow_sat(base: i128, exp: i128) -> i128 {
@@ -244,6 +235,18 @@ pub extern "C" fn pow_wide(base: i128, exp: i64) -> i128 {
 		fatal!("negative exponent: {exp}");
 	}
 	base.wrapping_pow(exp as u32)
+}
+
+// Whether a 128-bit `*` or `**` overflows.
+#[unsafe(export_name = "oi_overflows_wide")]
+pub extern "C" fn overflows_wide(a: i128, b: i128, signed: i64, pow: i64) -> i64 {
+	let exp = u32::try_from(b).unwrap_or(u32::MAX);
+	(match (signed != 0, pow != 0) {
+		(true, false) => a.checked_mul(b).is_none(),
+		(false, false) => (a as u128).checked_mul(b as u128).is_none(),
+		(true, true) => a.checked_pow(exp).is_none(),
+		(false, true) => (a as u128).checked_pow(exp).is_none(),
+	}) as i64
 }
 
 #[unsafe(export_name = "oi_f16_to_f32")]

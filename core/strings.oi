@@ -358,7 +358,7 @@ bool : Scan < {
 				d :: int.(text[end]) - '0'
 				if d < 0 || d > 9 do break
 
-				n :: if neg { out * 10 - T.(d) } else { out * 10 + T.(d) }
+				n :: if neg { out *% 10 -% T.(d) } else { out *% 10 +% T.(d) }
 				if wraps && n / 10 != out { return }
 
 				out = n

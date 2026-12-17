@@ -937,6 +937,9 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 				binop(11, Token::Sat(BinOp::AddSat), BinOp::AddSat),
 				binop(11, Token::Sat(BinOp::SubSat), BinOp::SubSat),
 				binop(10, Token::Sat(BinOp::ShlSat), BinOp::ShlSat),
+				binop(12, Token::Sat(BinOp::MulWrap), BinOp::MulWrap),
+				binop(11, Token::Sat(BinOp::AddWrap), BinOp::AddWrap),
+				binop(11, Token::Sat(BinOp::SubWrap), BinOp::SubWrap),
 			),
 			// bitwise
 			(
