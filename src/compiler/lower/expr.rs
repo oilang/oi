@@ -476,14 +476,14 @@ impl<'a, M: Module> Translator<'a, M> {
 					&& !self.has_fill(&instance, method)
 				{
 					let typ = Typ::Enum(instance.clone());
-					if method == "from_index" && args.len() == 1 && self.plain_enum(&typ) {
+					if method == "from_index" && args.len() == 1 && self.types.plain_enum(&typ) {
 						return self.enum_from_index(typ, args);
 					}
 					if matches!(method.as_str(), "from" | "try_from") {
 						return self.enum_from(&instance, args, expr.1);
 					}
 
-					if method == "scan" && self.plain_enum(&typ) {
+					if method == "scan" && self.types.plain_enum(&typ) {
 						let backing = self.variants_of(&typ).first().and_then(|v| v.backing.clone());
 						let scans = backing.as_ref().is_some_and(|raw| self.claims(raw, role::SCAN.path()));
 						let role = if scans { role::SCAN_BACKED } else { role::SCAN_VARIANTS };
@@ -555,7 +555,7 @@ impl<'a, M: Module> Translator<'a, M> {
 
 					if matches!(method.as_str(), "index" | "ord")
 						&& args.is_empty()
-						&& self.plain_enum(&recv_typ)
+						&& self.types.plain_enum(&recv_typ)
 						&& method_owner(&recv_typ).is_none_or(|o| !self.funcs.contains_key(&format!("{o}.{method}")))
 					{
 						self.hover(recv.1.end..expr.1.end, method, |name| {
@@ -647,7 +647,7 @@ impl<'a, M: Module> Translator<'a, M> {
 				if let Some((_, rt)) = bound.as_ref().filter(|_| base == "fn") {
 					let fit = |(k, d): (&String, &GenericFnDef)| {
 						let shape = d.self_typ.as_ref().filter(|_| k.split('#').next() == Some(&gkey))?;
-						self.fits_shape(shape, &d.type_params, rt).then(|| k.clone())
+						self.world.fits_shape(&self.types, shape, &d.type_params, rt).then(|| k.clone())
 					};
 					gkey = self.world.generic_fns.iter().filter_map(fit).min().unwrap_or_default();
 					key.clone_from(&gkey);

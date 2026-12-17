@@ -262,27 +262,7 @@ impl<'a, M: Module> Translator<'a, M> {
 
 	// Whether `typ` claims `tn`.
 	pub(super) fn claims(&self, typ: &Typ, tn: &str) -> bool {
-		let key = typ.key();
-		let generic = self
-			.world
-			.generic_claims
-			.get(&(rc::base_name(&key).to_string(), tn.to_string()));
-		self.world.trait_impls.contains(&(key.clone(), tn.to_string()))
-			|| generic.is_some_and(|tps| {
-				let args = self.types.generics.instance_args(&key).unwrap_or_default();
-				(tps.iter().zip(&args))
-					.all(|(p, a)| self.types.value_param(p) || p.bound.as_ref().is_none_or(|b| self.claims(a, b)))
-			})
-			|| builtin_claim(typ, tn)
-			|| (matches!(role::key(tn), Some(role::EQ | role::PARTIAL_CMP | role::CMP))
-				&& matches!(typ, Typ::Tuple(fs) if !fs.is_empty() && fs.iter().all(|(_, t)| self.claims(t, tn))))
-			|| (self.world.fn_claims.iter()).any(|(t, shape, tps)| t == tn && self.fits_shape(shape, tps, typ))
-			|| (self.world.blankets.iter())
-				.any(|(bound, (t, _))| t == tn && bound.as_ref().is_some_and(|b| self.claims(typ, b)))
-				&& (tn != role::ORDINAL.path() || self.types.assoc_int(&typ.to_string(), "count").is_some())
-			|| (tn == role::ISOLATED_TRAIT.path() && self.types.unisolated(typ, &mut Vec::new()).is_none())
-			|| ((tn == role::ORDINAL.path() || tn == role::TRY_FROM.path() || tn == role::SCAN.path())
-				&& self.plain_enum(typ))
+		self.world.claims(&self.types, typ, tn)
 	}
 
 	// Compare two heap blocks field by field, from byte `base`.

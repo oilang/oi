@@ -2195,7 +2195,13 @@ impl<M: Module> Compiler<M> {
 				if let Some(typ) = self_type.filter(|_| item.default) {
 					let me = HashMap::from([("Self".to_string(), base.named(typ, Span::default())?)]);
 					let module = Some(item.scope.module.as_str()).filter(|m| !m.is_empty()).unwrap_or("main");
-					comp::instantiate(body.to_mut(), &types.with_type_params(&me), module, &self.consts)?;
+					comp::instantiate(
+						body.to_mut(),
+						&types.with_type_params(&me),
+						module,
+						&self.consts,
+						Some(&self.world),
+					)?;
 				}
 
 				let def = FnDef {
@@ -2231,7 +2237,7 @@ impl<M: Module> Compiler<M> {
 			let self_key = me.as_ref().map(Typ::key);
 			subst.extend(me.map(|t| ("Self".to_string(), t)));
 			let types = base.with_type_params(&subst).with_scope(home);
-			let bound = comp::instantiate(&mut def.body, &types, module, &self.consts)?;
+			let bound = comp::instantiate(&mut def.body, &types, module, &self.consts, Some(&self.world))?;
 			subst.extend(bound);
 			let types = base.with_type_params(&subst).with_scope(home);
 			let sig = self.out.mono[&sym].clone();

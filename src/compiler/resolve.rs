@@ -529,6 +529,11 @@ impl TypeCtx<'_> {
 		}
 	}
 
+	// Whether a type is a fieldless enum.
+	pub fn plain_enum(&self, typ: &Typ) -> bool {
+		matches!(typ, Typ::Enum(n) if !enum_boxed(self.enums.borrow().get(n).map_or(&[], |vs| vs)))
+	}
+
 	// A type's args to its generic claims.
 	pub fn claim_args(&self, typ: &Typ) -> Vec<Typ> {
 		match typ {
@@ -676,6 +681,7 @@ impl TypeCtx<'_> {
 		for (i, param) in params.iter().enumerate() {
 			let typ = match (args.get(i), &param.default) {
 				(Some(arg), _) if args.len() <= params.len() => self.arg_typ(param, arg, span)?,
+				(None, Some(_)) if i == 1 && name == role::SPAN.path() => Typ::step(&subst[&params[0].name]),
 				// let defaults name earlier params
 				(None, Some((default, _))) => self.with_type_params(&subst).arg_typ(param, default, span)?,
 				_ => return arity_err(&format!("`{name}`"), params.len(), args.len(), "type argument", span),
@@ -763,7 +769,7 @@ impl TypeCtx<'_> {
 				} else {
 					&def.scope.module
 				};
-				comp::instantiate(&mut comps, &inner, module, self.consts.map)?;
+				comp::instantiate(&mut comps, &inner, module, self.consts.map, None)?;
 				comp::splice_fields(&mut comps, Some(&mut yielded));
 				self.generics.yielded.borrow_mut().insert(display.clone(), yielded.clone());
 				yielded

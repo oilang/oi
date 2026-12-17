@@ -106,6 +106,39 @@ pub(super) fn mangle(name: &str, subst: &HashMap<String, Typ>, order: &[TypePara
 	sym
 }
 
+impl World {
+	// Whether `typ` claims a given trait.
+	pub(crate) fn claims(&self, types: &TypeCtx, typ: &Typ, tn: &str) -> bool {
+		let key = typ.key();
+		let generic = self.generic_claims.get(&(rc::base_name(&key).to_string(), tn.to_string()));
+		self.trait_impls.contains(&(key.clone(), tn.to_string()))
+			|| generic.is_some_and(|tps| {
+				let args = types.generics.instance_args(&key).unwrap_or_default();
+				(tps.iter().zip(&args))
+					.all(|(p, a)| types.value_param(p) || p.bound.as_ref().is_none_or(|b| self.claims(types, a, b)))
+			})
+			|| builtin_claim(typ, tn)
+			|| (matches!(role::key(tn), Some(role::EQ | role::PARTIAL_CMP | role::CMP))
+				&& matches!(typ, Typ::Tuple(fs) if !fs.is_empty() && fs.iter().all(|(_, t)| self.claims(types, t, tn))))
+			|| (self.fn_claims.iter()).any(|(t, shape, tps)| t == tn && self.fits_shape(types, shape, tps, typ))
+			|| (self.blankets.iter())
+				.any(|(bound, (t, _))| t == tn && bound.as_ref().is_some_and(|b| self.claims(types, typ, b)))
+				&& (tn != role::ORDINAL.path() || types.assoc_int(&typ.to_string(), "count").is_some())
+			|| (tn == role::ISOLATED_TRAIT.path() && types.unisolated(typ, &mut Vec::new()).is_none())
+			|| ((tn == role::ORDINAL.path() || tn == role::TRY_FROM.path() || tn == role::SCAN.path())
+				&& types.plain_enum(typ))
+	}
+
+	// Whether a fn type fits a claimed fn shape and meets its bounds.
+	pub(crate) fn fits_shape(&self, types: &TypeCtx, shape: &TypeExpr, tps: &[TypeParam], typ: &Typ) -> bool {
+		let mut infer = Infer::new(tps, types.generics);
+		let unified = infer.unify(shape, typ).is_ok();
+		let mut bounds = tps.iter().filter_map(|p| Some((p.bound.as_ref()?, infer.subst.get(&p.name)?)));
+		let found = types.with_type_params(&infer.subst).resolve(shape, Span::default());
+		unified && found.is_ok_and(|t| t.key() == typ.key()) && bounds.all(|(b, t)| self.claims(types, t, b))
+	}
+}
+
 impl<'a, M: Module> Translator<'a, M> {
 	// Emit a call to a generic fn, declaring a monomorphed instance on first use.
 	pub(super) fn call_generic(
@@ -308,15 +341,6 @@ impl<'a, M: Module> Translator<'a, M> {
 		let params = def.params.iter().map(|p| Some(access_wrap(p.access, resolve(&p.typ)?)));
 		let ret = def.ret.as_deref().and_then(|(te, _)| resolve(te));
 		Some((params.collect::<Option<_>>()?, ret))
-	}
-
-	// Whether a fn type fits a claimed fn shape and meets its bounds.
-	pub(super) fn fits_shape(&self, shape: &TypeExpr, tps: &[TypeParam], typ: &Typ) -> bool {
-		let mut infer = Infer::new(tps, self.types.generics);
-		let unified = infer.unify(shape, typ).is_ok();
-		let mut bounds = tps.iter().filter_map(|p| Some((p.bound.as_ref()?, infer.subst.get(&p.name)?)));
-		let found = self.types.with_type_params(&infer.subst).resolve(shape, Span::default());
-		unified && found.is_ok_and(|t| t.key() == typ.key()) && bounds.all(|(b, t)| self.claims(t, b))
 	}
 
 	// Resolve the trait args of a type's trait claim.

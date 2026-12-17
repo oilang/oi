@@ -541,11 +541,6 @@ impl<'a, M: Module> Translator<'a, M> {
 		Some(v.payload[0].clone())
 	}
 
-	// Fieldless enums claim `Ordinal`, `TryFrom` and `Scan` implicitly.
-	pub(super) fn plain_enum(&self, typ: &Typ) -> bool {
-		matches!(typ, Typ::Enum(_)) && !enum_boxed(&self.variants_of(typ))
-	}
-
 	// Get an enum value from a given index.
 	pub(super) fn enum_from_index(&mut self, typ: Typ, args: &[Spanned<Expr>]) -> Result<TypedVal, Diagnostic> {
 		let index = self.check_typed(&args[0], &Typ::Int(64), "not an int")?;
@@ -941,12 +936,12 @@ impl<'a, M: Module> Translator<'a, M> {
 
 	// Whether `elem` bounds a span.
 	fn spans(&self, elem: &Typ) -> bool {
-		*elem == Typ::Rune || self.plain_enum(elem) || self.claims(elem, role::NUMBER.path())
+		*elem == Typ::Rune || self.types.plain_enum(elem) || self.claims(elem, role::NUMBER.path())
 	}
 
 	// Make the span of every `elem`, `T.min..=T.max`.
 	pub(super) fn type_span(&mut self, elem: &Typ, span: Span) -> Result<TypedVal, Diagnostic> {
-		let discs = (self.plain_enum(elem).then(|| self.variants_of(elem)))
+		let discs = (self.types.plain_enum(elem).then(|| self.variants_of(elem)))
 			.and_then(|vs| Some((vs.first()?.disc.into(), vs.last()?.disc.into())));
 		let bounds = elem.int_bounds().or((*elem == Typ::Rune).then_some((0, 0x10FFFF))).or(discs);
 		let Some((min, max)) = bounds else {
@@ -972,10 +967,7 @@ impl<'a, M: Module> Translator<'a, M> {
 
 	// Get the default step of a span of `elem`, 0 for a continuous float span.
 	fn unit_step(&mut self, elem: &Typ, span: Span) -> Result<TypedVal, Diagnostic> {
-		match elem {
-			Typ::Rune | Typ::Enum(_) => self.check_expr(&(Expr::Int(1), span), &Typ::Int(64)),
-			_ => self.check_expr(&(Expr::Int(!matches!(elem, Typ::Float(_)) as i128), span), elem),
-		}
+		self.check_expr(&(Expr::Int(!matches!(elem, Typ::Float(_)) as i128), span), &elem.step())
 	}
 
 	// Lower a span literal.
@@ -1054,7 +1046,7 @@ impl<'a, M: Module> Translator<'a, M> {
 			);
 		}
 		let step = match second {
-			Some(second) if self.plain_enum(elem) => {
+			Some(second) if self.types.plain_enum(elem) => {
 				let next = self.check_expr(second, elem)?;
 				let (to, from) = (self.enum_index(elem, next.0), self.enum_index(elem, start_val.0));
 				(self.b.ins().isub(to, from), Typ::Int(64))

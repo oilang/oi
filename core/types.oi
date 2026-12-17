@@ -25,7 +25,9 @@ Span[T, S] :< {
 
 	## New array with `f` applied to each element.
 	pub map[U] :: fn(self; f: fn(T) U) []U {
-		if self.end == none do panic!("an open span never ends")
+		comp if T == rune || T is Number {
+			if self.end == none do panic!("an open span never ends")
+		}
 		loop x in self do f(x)
 	}
 

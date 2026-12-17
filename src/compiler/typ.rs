@@ -258,6 +258,14 @@ impl Typ {
 		}
 	}
 
+	// Get the type of `self - self`, a span's step.
+	pub fn step(&self) -> Typ {
+		match self {
+			Typ::Rune | Typ::Enum(_) => Typ::Int(64),
+			typ => typ.clone(),
+		}
+	}
+
 	// Bounds of an int type, as i128 bits.
 	pub fn int_bounds(&self) -> Option<(i128, i128)> {
 		match self {

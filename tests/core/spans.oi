@@ -67,11 +67,14 @@ test! "enum spans step by variant" {
 
 	assert! r.len() == 3
 	assert! r[1] == .hearts
-	assert! (loop s in Suit.hearts.. do s) == [.hearts .spades]
+	assert! (Suit.hearts..).collect() == [.hearts .spades]
 	assert! [..(Suit.spades..Suit.diamonds..=.clubs)] == [.spades .diamonds]
 	assert! [..Suit.hearts] == [.clubs .diamonds]
 	assert! [..E] == [.a .b .c]
 	assert! match Suit.diamonds { ..Suit.hearts => true, _ => false }
+
+	typed: Span[Suit] = .clubs..
+	assert! typed[1] == .diamonds
 }
 
 test! "algebra" {
