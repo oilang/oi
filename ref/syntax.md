@@ -969,7 +969,7 @@ World :: struct {
 # `!T` -> `Result[T, Error]`
 # `E!T` -> `Result[T, E]`
 # the long form and `E!T` pin the error to a specific type
-read :: fn(path: string) Result[[]u8, io.Error] { ... } # error pinned
+count :: fn(src: string) Result[int, ParseError] { ... } # error pinned
 slurp :: fn(path: string) ![]u8 { ... } # error left open
 parse :: fn(src: string) ParseError!Ast { ... } # shorthand pin
 
@@ -1039,21 +1039,45 @@ main :: fn() {
 	integer :: 1337
 	flt :: 69.420
 
-	# ranges
+	# spans
 	# half-open by default, `..=` makes it inclusive
-	between := 1..3                    # 1, 2
-	inclusive := 1..=3                 # 1, 2, 3
-	# an omitted start is the type's zero, postfix `x..` is open-ended
-	until := ..3                       # 0..3
-	upto_z := ..='z'
+	between := 1..3 # 1, 2
+	inclusive := 1..=3 # 1, 2, 3
 	after := 1..
-	all := ..                          # 0..
+	# prefix `..x` is the values below x, from its type's zero. a list or the vararg slot receives them spread
+	until := ..3 # 0..3
+	upto_z := ..='z'
+	assert! [..3] == [0 1 2]
+	# bare `..` is as much as the receiver can take
+	all := .. # 0..
+	bytes: Span[u8] = .. # 0..=255
+	assert! [4]int.[7, .., 9] == [7 1 2 9]
+	# `..T` spreads an int or rune type, every value it has
+	assert! [..u8].len() == 256
+	# `..x..` splits at x, the pair `..x, x..`
+	left, right := [10 20 30 40 50][..2..] # [10 20], [30 40 50]
 	assert! u8.(200) in 100..250
 	crossing_over_with_john_edward := -4..4
 
 	# first, second, last: step and its sign are inferred
 	evens := 0..2..=10
 	countdown := 10..9..0
+	# every form steps, a prefix takes the whole span to its right
+	assert! (..2)..10 == 0..2..10
+
+	# `..` binds tighter than every binary operator but `**`, and a span is a value with operators
+	assert! 2..4 + 3 == 5..7
+	assert! 0..5 * 2 == 0..2..10
+	# `|` `&` `~` `-` are set ops, `|` `-` `~` yield a `Spans` and `&` stays a span
+	assert! 0..10 & 5..20 == 5..10
+	assert! 1..3 | 3..5 == 1..5
+	assert! 0..3 | 7..9 <= 0..10
+	gaps := -4..4 - -2..2 # -4..-2 | 2..4
+	# a span casts to an array or a set
+	assert! []int.(2..=4) == [2 3 4]
+	assert! [int]().(2..4) == .[2 3]
+	# a span is a value, and `.iter()` is its lazy cursor
+	assert! (3..).iter().map { $ * $ }.take(2).collect() == [9 16]
 
 	# paths
 	# `fs.Path` is `/`-separated, and any string arg converts through its `From[string]`
@@ -1808,8 +1832,8 @@ main :: fn() {
 	# a header is `;`-separated groups of `,`-separated clauses
 	# `,` steps every clause in the group each round, and the round ends when any clause ends
 	loop x in xs, y in ys { print(x, y) } # zip, shortest wins
-	loop x in xs, y := q.pop() { }        # until pop misses
-	loop x in xs, x < limit { }           # until the test fails
+	loop x in xs, y := q.pop() { } # until pop misses
+	loop x in xs, x < limit { } # until the test fails
 	# `;` nests. a comprehension over a nest is flat
 	grid :: loop y in ..h; x in ..w do (x, y) # [](int, int)
 	# `break` leaves the whole header, `continue` advances the innermost group
@@ -2044,11 +2068,11 @@ main :: fn() {
 	}
 
 	# sum types may be used for errors, either named type aliases or inline
-	load :: fn(path: string) (io.Error | ParseError)!Config {
-		src := fs.read(path)?
-		parse(src)?
+	load :: fn(url: string) (NetError | ParseError)!Config {
+		res := fetch(url)?
+		parse(res.body)?
 	}
-	cfg := load(path) or match $ {
+	cfg := load(url) or match $ {
 		is ParseError => panic!("bad config at {$.line}"),
 		_ => Config.{},
 	}
@@ -2846,6 +2870,9 @@ main :: fn() {
 	algo := `hash.sha256`
 	imp := `use %algo`
 	noted := `@%note %name :: fn() {}`
+
+	# quotes may nest inside unquotes
+	dub! :: fn(x: Ast) Ast { `1 + %{`%x * 2`}` }
 
 	# quotes are bidirectional
 	match expr {

@@ -1,7 +1,6 @@
 Perm :: enum { read write exec }
-Perms :: [Perm]()
 
-test! "sets" {
+test! "int sets take union, intersection and difference" {
 	a: [int]() = .[1 2 3]
 	b: [int]() = .[2 3 4]
 	assert! 1 in a
@@ -22,7 +21,7 @@ test! "sets" {
 	assert! (loop k in d do k) == [1]
 }
 
-test! "subsets" {
+test! "subset operators compare by inclusion" {
 	a: [int]() = .[1 2]
 	b: [int]() = .[1 2 3]
 	assert! a <= b
@@ -41,7 +40,8 @@ test! "subsets" {
 	assert! !(p > .[.write])
 }
 
-test! "enum sets" {
+test! "enum sets take set ops, print, cast to bits and complement" {
+	Perms :: [Perm]()
 	p: [Perm]() = .[.read .exec]
 	q: [Perm]() = .[.write .exec]
 
@@ -76,31 +76,38 @@ Quad : Ordinal < {
 	from_index :: fn(i: int) ?Quad { if i < 4 { Quad.{ i * 90 } } else { none } }
 }
 
-test! "ordinal sets" {
+test! "bool and Ordinal types make sets" {
 	b: [bool]() = .[true]
-	q: [Quad]() = .[Quad.{90} Quad.{270}]
 	assert! true in b
 	assert! !(false in b)
+	assert! b.str() == "{{true}}"
+
+	q: [Quad]() = .[Quad.{90} Quad.{270}]
 	assert! Quad.{270} in q
 	assert! !(Quad.{0} in q)
 	assert! (loop x in q do x.deg) == [90 270]
+}
 
+test! "rune sets test membership" {
 	r: [rune]() = .['a' '☃']
 	assert! '☃' in r
 	assert! !('b' in r)
+}
 
+test! "an i8 set holds its extremes" {
 	i: [i8]() = .[-128 127]
 	assert! -128 in i
 	assert! !(0 in i)
 	assert! (!i).len() == 254
 	assert! (loop x in i do x) == [-128 127]
-	assert! b.str() == "{{true}}"
 	assert! i.str() == "{{-128 127}}"
 }
 
-Wide :: enum { v0 v1 v2 v3 v4 v5 v6 v7 v8 v9 v10 v11 v12 v13 v14 v15 v16 v17 v18 v19 v20 v21 v22 v23 v24 v25 v26 v27 v28 v29 v30 v31 v32 v33 v34 v35 v36 v37 v38 v39 v40 v41 v42 v43 v44 v45 v46 v47 v48 v49 v50 v51 v52 v53 v54 v55 v56 v57 v58 v59 v60 v61 v62 v63 v64 v65 v66 v67 v68 v69 }
-
-test! "enum sets past 64 variants" {
+test! "an enum set holds more than 64 variants" {
+	Wide :: enum {
+		v0 v1 v2 v3 v4 v5 v6 v7 v8 v9 v10 v11 v12 v13 v14 v15 v16 v17 v18 v19 v20 v21 v22 v23 v24 v25 v26 v27 v28 v29 v30 v31 v32 v33 v34
+		v35 v36 v37 v38 v39 v40 v41 v42 v43 v44 v45 v46 v47 v48 v49 v50 v51 v52 v53 v54 v55 v56 v57 v58 v59 v60 v61 v62 v63 v64 v65 v66 v67 v68 v69
+	}
 	s: [Wide]() = .[.v1 .v69]
 	assert! .v69 in s
 	assert! !(.v5 in s)
@@ -109,14 +116,14 @@ test! "enum sets past 64 variants" {
 	assert! (!s).len() == 68
 }
 
-test! "enum set insert" {
+test! "indexing an enum set inserts a member" {
 	s: [Perm]() = .[]
 	s[.write] = ()
 	assert! .write in s
 	assert! s.len() == 1
 }
 
-test! "enum arrays act as maps" {
+test! "an enum-keyed array takes map ops" {
 	a: [Status]int = .[.ok = 1, .missing = 2]
 	b: [Status]int = .[.ok = 10, .missing = 20]
 	assert! .missing in a

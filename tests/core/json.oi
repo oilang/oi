@@ -7,7 +7,7 @@ as[T] :: fn(j: Json) T {
 	}
 }
 
-test! "extension api" {
+test! "a hypothetical extension api dump allegedly with nested Obj and Arr, supposedly" {
 	src :: r"""{"header": {"version_major": 4}, "classes": [{"name": "Node", "methods": [{"name": "get_name", "hash": 3218959716}]}]}"""
 	top :: as[Obj](parse(src)?)
 	assert! as[float](as[Obj](top["header"])["version_major"]) == 4.0
@@ -16,17 +16,25 @@ test! "extension api" {
 	assert! as[float](method["hash"]) == 3218959716.0
 }
 
-test! "escapes" {
-	assert! as[string](parse(r""" "a\n\"b\u00e9" """)?) == "a\n\"bé"
-	assert! as[string](parse(r""" "\ud83d\ude00" """)?) == "😀"
+test! "strings parse escapes" {
+	loop (input, want) in [
+		(r""" "a\n\"b\u00e9" """, "a\n\"bé"),
+		(r""" "\ud83d\ude00" """, "😀"),
+	] {
+		assert! as[string](parse(input)?) == want
+	}
 }
 
-test! "malformed" {
-	assert! parse("[1, 2") == error("expected a comma at 5")
-	assert! parse(r"""{"a": }""") == error("invalid number at 6")
+test! "malformed input reports what and where" {
+	loop (input, want) in [
+		("[1, 2", "expected a comma at 5"),
+		(r"""{"a": }""", "invalid number at 6"),
+	] {
+		assert! parse(input) == error(want)
+	}
 }
 
-test! "str" {
+test! "str prints compact source back" {
 	src :: r"""{"a":[1,2.5,true,null,"x\ny"]}"""
 	assert! parse(src)?.str() == src
 }
@@ -34,14 +42,20 @@ test! "str" {
 Inner :: struct { name: string, ok: bool }
 Outer :: struct { n: int, x: float, inner: Inner, tag: ?string, xs: []int }
 
-test! "decode" {
+test! "decode fills structs, options and lists, ignoring extra keys" {
 	src :: r"""{"n": 3, "x": 1.5, "inner": {"name": "a", "ok": true}, "xs": [1, 2], "extra": 0}"""
 	out :: decode[Outer](src)?
-	assert! out.n == 3 && out.x == 1.5 && out.inner.name == "a" && out.inner.ok
-	assert! out.tag == none && out.xs == [1, 2]
+	assert! out.n == 3
+	assert! out.x == 1.5
+	assert! out.inner.name == "a"
+	assert! out.inner.ok
+	assert! out.tag == none
+	assert! out.xs == [1, 2]
 	assert! decode[Inner](r"""{"ok": true}""") == error("missing field name")
+
 	sparse :: decode[Outer](r"""{"n": 3, "x": 1.5, "inner": {"name": "a"}}""")?
-	assert! !sparse.inner.ok && sparse.xs.len() == 0
+	assert! !sparse.inner.ok
+	assert! sparse.xs.len() == 0
 	assert! decode[int]("3.5") == error("expected int, got 3.5")
 }
 
@@ -53,28 +67,29 @@ test! "decode a generic named like a json type" {
 	assert! out.p.item.name == "a"
 }
 
-Raw :: struct { n: int, rest: Json }
-
 test! "decode keeps a Json field raw" {
+	Raw :: struct { n: int, rest: Json }
 	out :: decode[Raw](r"""{"n": 1, "rest": [1, {"a": null}]}""")?
 	assert! out.rest.str() == r"""[1,{"a":null}]"""
 }
 
-Defaulted :: struct { n: int = 7, tag: ?string = "t", name: string }
-
-test! "decode fills a missing field from its default" {
+test! "decode fills missing fields from its defaults" {
+	Defaulted :: struct { n: int = 7, tag: ?string = "t", name: string }
 	out :: decode[Defaulted](r"""{"name": "a"}""")?
-	assert! out.n == 7 && out.tag == "t" && out.name == "a"
+	assert! out.n == 7
+	assert! out.tag == "t"
+	assert! out.name == "a"
 	kept :: decode[Defaulted](r"""{"n": 1, "tag": null, "name": "b"}""")?
-	assert! kept.n == 1 && kept.tag == none
+	assert! kept.n == 1
+	assert! kept.tag == none
 }
 
-Point :: struct { x: float, y: float }
-Point :< ToJson
 Inner :< ToJson
 Outer :< ToJson
 
-test! "to_json" {
+test! "to_json encodes structs and round trips decoding" {
+	Point :: struct { x: float, y: float }
+	Point :< ToJson
 	assert! Point.{ 1.0, 2.0 }.to_json().str() == r"""{"x":1,"y":2}"""
 	src :: r"""{"n":3,"x":1.5,"inner":{"name":"a","ok":true},"tag":null,"xs":[1,2]}"""
 	assert! decode[Outer](src)?.to_json().str() == src
