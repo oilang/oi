@@ -210,7 +210,7 @@ string :< {
 	}
 }
 
-pub FindIter :: struct { text: string, sub: string, at: int }
+pub FindIter :: struct { text, sub: string, at: int }
 
 FindIter : Iterator[int] < {
 	next :: fn(mut self) ?int {

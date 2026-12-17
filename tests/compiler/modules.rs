@@ -348,6 +348,23 @@ fn consts_resolve_types_in_their_module() {
 }
 
 #[test]
+fn memo_wraps_a_pub_module_fn() {
+	Project::new()
+		.main(["use m", "print(m.fib(50))"])
+		.lib(
+			"m",
+			[
+				"@memo! pub fib :: fn(n: int) int {
+					if n < 2 do n else {
+						fib(n - 1) + fib(n - 2)
+					}
+				}",
+			],
+		)
+		.check("12586269025");
+}
+
+#[test]
 fn imported_alias_body_resolves_in_its_module() {
 	Project::new()
 		.file("main.oi", ["use m", "print(m.get())"])

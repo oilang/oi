@@ -814,7 +814,11 @@ pub fn expand(mut out: Program) -> Result<(Program, Option<Compiler>), Diagnosti
 				// add module prefixes
 				let defs = expanded.iter_mut().filter(|_| call).filter_map(|it| wrapped_def(&mut it.0));
 				for (public, name) in defs.filter(|(_, name)| module_of(name).is_none()) {
-					*name = format!("{}::{name}", m.name);
+					let bare = std::mem::replace(name, format!("{}::{name}", m.name));
+					m.scope
+						.files
+						.iter_mut()
+						.for_each(|(_, file)| _ = file.env.insert(bare.clone(), name.clone()));
 					if let Some(vis) = public {
 						ex.publics.vis.insert(name.clone(), vis);
 					}
