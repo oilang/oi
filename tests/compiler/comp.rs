@@ -387,7 +387,7 @@ fn def_reflects_a_definition() {
 #[test]
 fn macros_and_comp_share_one_stage0() {
 	let src = indoc! {"
-		twice! :: fn(e: Ast) Ast { `%e + %e` }
+		twice! :: fn(e: Ast) Ast { `%e+%e` }
 		SEED :: 21
 		print(twice!(SEED))
 		print(comp SEED * 2)

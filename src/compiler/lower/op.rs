@@ -511,7 +511,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		r: &Spanned<Expr>,
 		span: Span,
 	) -> Result<TypedVal, Diagnostic> {
-		// NOTE: saturating and wrapping ops are int-only, so they skip overloads
+		// saturating and wrapping ops skip overloads
 		if BinOp::SATURATING.contains(&op) || BinOp::WRAPPING.contains(&op) {
 			let (lhs, rhs) = self.operands(l, r, |_, lt| lt.clone())?;
 			return self.arith(op, lhs, rhs, r, span);
@@ -748,7 +748,7 @@ impl<'a, M: Module> Translator<'a, M> {
 			}
 		};
 
-		// handling trapping in int ops (`+ - * **`)
+		// int `+ - * **` trap on overflow
 		let trapping =
 			!wrapping && matches!(op, BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Pow) && lt.int_bounds().is_some();
 		if BinOp::SATURATING.contains(&op) || trapping {

@@ -45,7 +45,7 @@ Span[T, S] :< {
 		if (up && end < self.start) || (!up && end > self.start) do return 0
 
 		gap :: u64.(if up { end -% self.start } else { self.start -% end })
-		by :: u64.(if up { self.step } else { -self.step })
+		by :: u64.(if up { self.step } else { 0 -% self.step })
 
 		int.(
 			gap / by +| u64.(closed || (gap % by != 0))

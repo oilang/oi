@@ -763,6 +763,15 @@ pub fn lex_at(src: &str, base: usize) -> Vec<(Token, SimpleSpan)> {
 				}
 				_ => out.push((*tok, *span)),
 			},
+			Token::Sat(op)
+				if BinOp::WRAPPING.contains(op)
+					&& raw.get(i + 1).is_some_and(|(next, at)| {
+						at.start == span.end && matches!(next, Token::Ident(_) | Token::LBrace)
+					}) =>
+			{
+				out.extend(raw_lex(text(span.start, span.end - 1), span.start));
+				out.push((Token::Percent, (span.end - 1..span.end).into()));
+			}
 			Token::String(s) => out.extend(expand_string(s, *span, text(span.start, span.end))),
 			Token::RawString(s) => out.push((Token::String(*s), *span)),
 			_ => out.push((*tok, *span)),
