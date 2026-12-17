@@ -353,13 +353,11 @@ fn memo_wraps_a_pub_module_fn() {
 		.main(["use m", "print(m.fib(50))"])
 		.lib(
 			"m",
-			[
-				"@memo! pub fib :: fn(n: int) int {
+			["@memo! pub fib :: fn(n: int) int {
 					if n < 2 do n else {
 						fib(n - 1) + fib(n - 2)
 					}
-				}",
-			],
+				}"],
 		)
 		.check("12586269025");
 }

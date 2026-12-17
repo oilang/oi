@@ -630,9 +630,13 @@ impl<'a, M: Module> Translator<'a, M> {
 				};
 
 				// call sibling defaults
-				let shadowed = format!("{key}#default");
-				if self.default && self.self_type.as_ref() == Some(&sname) && self.funcs.contains_key(&shadowed) {
-					key = shadowed;
+				let shadowed = (format!("{key}#default"), format!("{gkey}#default"));
+				if self.default && self.self_type.as_ref() == Some(&sname) {
+					let sig = |k: &str| self.self_sig(k, &bound.as_ref()?.1);
+					let differs = sig(&shadowed.1).is_some_and(|default| sig(&gkey) != Some(default));
+					if self.funcs.contains_key(&shadowed.0) || differs {
+						(key, gkey) = shadowed;
+					}
 				}
 				self.check_type_args(method, &gkey, type_args, expr.1)?;
 

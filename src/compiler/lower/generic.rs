@@ -297,13 +297,17 @@ impl<'a, M: Module> Translator<'a, M> {
 		self.declare_instance(key, &def, infer.subst).ok()
 	}
 
-	// Whether a generic `from` fill takes an arg that fits, without instantiating it.
-	pub(super) fn takes_from(&self, def: &GenericFnDef, typ: &Typ, fits: impl Fn(&Typ) -> bool) -> bool {
+	// Resolve a generic fill's param and return types on `typ`, without instantiating it.
+	pub(super) fn self_sig(&self, key: &str, typ: &Typ) -> Option<(Vec<Typ>, Option<Typ>)> {
+		let def = self.world.generic_fns.get(key)?;
 		let mut infer = Infer::new(&def.type_params, self.types.generics);
-		let unified = def.self_typ.as_ref().is_some_and(|me| infer.unify(me, typ).is_ok());
+		infer.unify(def.self_typ.as_ref()?, typ).ok()?;
+
 		let types = self.types.with_type_params(&infer.subst).with_scope(self.home_scope(def));
-		let param = def.params.first().filter(|_| unified);
-		param.is_some_and(|p| types.resolve(&p.typ, def.span).is_ok_and(|t| fits(access_peel(&t))))
+		let resolve = |te: &TypeExpr| types.resolve(te, def.span).ok();
+		let params = def.params.iter().map(|p| Some(access_wrap(p.access, resolve(&p.typ)?)));
+		let ret = def.ret.as_deref().and_then(|(te, _)| resolve(te));
+		Some((params.collect::<Option<_>>()?, ret))
 	}
 
 	// Whether a fn type fits a claimed fn shape and meets its bounds.

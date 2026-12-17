@@ -393,9 +393,11 @@ impl<'a, M: Module> Translator<'a, M> {
 			.map(|(_, s)| s.clone())
 			.collect();
 		let base = format!("{}.from", rc::base_name(&typ.key()));
-		let own: Vec<_> = (self.world.generic_fns.iter())
-			.filter(|(k, def)| k.split('#').next() == Some(&base) && self.takes_from(def, typ, &fits))
-			.map(|(k, _)| k.clone())
+		let takes = |(params, _): (Vec<Typ>, _)| params.first().is_some_and(|t| fits(access_peel(t)));
+		let own: Vec<_> = (self.world.generic_fns.keys())
+			.filter(|k| !k.ends_with("#default") && k.split('#').next() == Some(&base))
+			.filter(|k| self.self_sig(k, typ).is_some_and(takes))
+			.cloned()
 			.collect();
 
 		for key in own.into_iter().chain(self.blanket_fills(typ, "from")) {

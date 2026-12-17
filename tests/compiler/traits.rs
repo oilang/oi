@@ -125,16 +125,17 @@ fn own_method_shadows_default() {
 		Animal :: trait {
 			speak : fn(self) string
 			shout :: fn(self) string { self.speak() + "!" }
+			loud :: fn(self) string { self.shout() }
 		}
 		Pup[T] :: struct {}
-		Pup[T] :< { shout :: fn(self) string { "YIP" } }
-		Pup[T] : Animal < { speak :: fn(self) string { "yip" } }
+		Pup[T] :< { shout :: fn(self; times: int) string do "YIP" }
+		Pup[T] : Animal < { speak :: fn(self) string do "yip" }
 		Cub[T] :: struct {}
-		Cub[T] : Animal < { speak :: fn(self) string { "grr" } }
-		Cub[T] :< { shout :: fn(self) string { "GRR" } }
-		Pup[int].{}.shout() + Cub[int].{}.shout()
+		Cub[T] : Animal < { speak :: fn(self) string do "grr" }
+		Cub[T] :< { shout :: fn(self) string do "GRR" }
+		Pup[int].{}.shout(2) + Pup[int].{}.loud() + Cub[int].{}.shout() + Cub[int].{}.loud()
 	};
-	check(src, "YIPGRR");
+	check(src, "YIPyip!GRRGRR");
 }
 
 #[test]
@@ -908,6 +909,22 @@ fn a_value_coerces_through_from() {
 }
 
 #[test]
+fn a_claim_with_trait_args_keeps_its_other_fills() {
+	let src = oi! {
+		V :: struct { n: int }
+		V : From[int], Neg < {
+			from :: fn(n: int) Self do .{ n }
+			neg :: fn(self) Self do .{ -self.n }
+		}
+		V : TryFrom[string] < {
+			try_from :: fn(s: string) ParseError!Self do .{ s.len() }
+		}
+		print(-V.from(3), V.try_from("ab") or V.{ 0 })
+	};
+	check(src, "V.{n = -3} V.{n = 2}");
+}
+
+#[test]
 fn a_type_argument_fills_a_field_slot() {
 	let src = oi! {
 		Wrap[T] :: trait {
@@ -1005,18 +1022,27 @@ fn embedding_promotes_a_parameterized_claim() {
 fn embedding_promotes_a_generic_claim() {
 	let src = oi! {
 		Speak :: trait { speak: fn(self) string }
+		Get[T] :: trait { get: fn(self) T }
 		Box[T] :: struct { v: T }
 		Box[T] : Speak < {
 			speak :: fn(self) string { "box {self.v}" }
 		}
+		Box[T: Cmp] : Get[T] < { get :: fn(self) T do self.v }
 
 		say[T: Speak] :: fn(x: T) string do x.speak()
+		show[G: Get[int]] :: fn(g: G) int do g.get()
 		C :: struct { Box[int]; c: int }
 		W :: struct { b: Box[int] }
 		W :< Speak via b
-		print(say(C.{ Box = Box[int].{ 3 } }), say(W.{ Box[int].{ 4 } }))
+		L :: struct { Box[[]int] }
+		print(
+			say(C.{ Box = Box[int].{ 3 } }),
+			say(W.{ Box[int].{ 4 } }),
+			show(C.{ Box = Box[int].{ 5 } }),
+			L is Get,
+		)
 	};
-	check(src, "box 3 box 4");
+	check(src, "box 3 box 4 5 false");
 }
 
 #[test]

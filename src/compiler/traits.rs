@@ -180,14 +180,13 @@ fn unliftable(f: &Func, by: &[(String, TypeExpr)]) -> bool {
 
 // Embedding promotes the embedded type's claims, routed like an implicit `via`.
 pub(super) fn promote_embeds<'p>(
-	structs: &HashMap<String, Vec<FieldDef>>,
+	types: TypeCtx,
 	world: &mut World,
 	claims: &[TraitBody<'p>],
-	traits: &HashMap<&str, TraitItem>,
 	scope_of: impl Fn(&str) -> &'p Scope,
 ) -> Vec<TraitBody<'p>> {
-	let lifts = |tn: &str, args| {
-		traits.get(tn).is_some_and(|(_, def, _)| {
+	let lifts = |tn: &str, args: &[Spanned<TypeExpr>]| {
+		types.traits.get(tn).is_some_and(|(_, def, _)| {
 			let by = trait_args(&def.type_params, args);
 			!def.fields.iter().any(is_assoc_type) && !trait_fns(&def.methods).any(|f| unliftable(f, &by))
 		})
@@ -196,28 +195,40 @@ pub(super) fn promote_embeds<'p>(
 	let (mut out, mut settled) = (vec![], usize::MAX);
 	while out.len() != settled {
 		settled = out.len();
-		for (typ, fields) in structs {
+		for (typ, fields) in types.structs {
 			for f in fields.iter().filter(|f| f.embedded) {
 				let sn = lends(f);
-				// a trait object claims its own trait
-				let tns: Vec<String> = match f.typ {
+
+				// inherit claims from embedded types
+				let inherited = |tn: &str| {
+					let body = claims.iter().chain(&out).find(|b| b.typ == sn && b.trait_name == tn);
+					body.map_or(&[][..], |b| b.args)
+				};
+
+				// trait objects
+				let tns: Vec<(String, &[_])> = match f.typ {
 					Typ::Struct(..) => {
 						// generic claims
-						let generic = (world.generic_claims.keys()).filter(|k| {
-							k.0 == lower::base_name(&sn) && world.claim_args.get(*k).is_none_or(Vec::is_empty)
+						let inst = types.generics.instance_args(&sn).unwrap_or_default();
+						let bind = |(p, arg): (&TypeParam, &Typ)| {
+							let has = |b| builtin_claim(arg, b) || world.trait_impls.contains(&(arg.key(), b.into()));
+							let met = types.value_param(p) || p.bound.as_deref().is_none_or(has);
+							met.then(|| (p.name.clone(), TypeExpr::Resolved(arg.key())))
+						};
+						let generic = world.generic_claims.iter().filter(|(k, _)| k.0 == lower::base_name(&sn));
+						let generic = generic.filter_map(|(k, tps)| {
+							let by: Vec<_> = tps.iter().zip(&inst).map(bind).collect::<Option<_>>()?;
+							let args = world.claim_args[k].iter().map(|(te, sp)| (subst(te, &by), *sp));
+							Some((k.1.clone(), &*Box::leak(args.collect::<Box<[_]>>())))
 						});
 						let own = world.trait_impls.iter().filter(|(t, _)| *t == sn);
-						own.chain(generic).map(|(_, tn)| tn.clone()).collect()
+						own.map(|(_, tn)| (tn.clone(), inherited(tn))).chain(generic).collect()
 					}
-					Typ::Trait(_) | Typ::Error => vec![sn.clone()],
+					Typ::Trait(_) | Typ::Error => vec![(sn.clone(), inherited(&sn))],
 					_ => continue,
 				};
 
-				for tn in tns {
-					// a promoted claim inherits the embedded type's type arguments
-					let args = (claims.iter().chain(out.iter()))
-						.find(|b| b.typ == sn && b.trait_name == tn)
-						.map_or(&[][..], |b| b.args);
+				for (tn, args) in tns {
 					if is_hook_trait(&tn) || !lifts(&tn, args) || !world.trait_impls.insert((typ.clone(), tn.clone())) {
 						continue;
 					}
@@ -395,6 +406,16 @@ pub(super) fn check_impls<'p>(
 			{
 				gother.typ = wother.typ.clone();
 			}
+
+			// `!T` takes any `Error`
+			if let (Typ::Fn(_, gret), Typ::Fn(_, wret)) = (&mut got, &want)
+				&& let Some((ok, gerr)) = types.result_parts(gret)
+				&& types.result_parts(wret) == Some((ok, Typ::Error))
+				&& world.trait_impls.contains(&(gerr.key(), role::ERROR.path().into()))
+			{
+				gret.clone_from(wret);
+			}
+
 			same_sig(&fill.name, got, want, m.1)?;
 		}
 

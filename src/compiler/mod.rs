@@ -99,7 +99,7 @@ type EnumItem<'a> = (&'a str, Option<&'a Spanned<TypeExpr>>, &'a [EnumVariant]);
 #[derive(Default, Clone, Copy)]
 struct Fills<'a, 'b> {
 	decls: &'b [&'a Func],
-	generic: bool,
+	generic: &'b [&'a Func],
 	targs: &'b [(String, TypeExpr)],
 	ext: bool,
 	recv: Option<&'a TypeExpr>,
@@ -970,12 +970,13 @@ impl<M: Module> Compiler<M> {
 			let Expr::Fn(fill) = &m.0 else { continue };
 			let name = &fill.name;
 			let plain = format!("{typ}.{name}");
+			let generic = claim.generic.iter().any(|d| d.name == *name);
 
 			// key claims by type+name to handle generics
-			let key = match claim.generic && type_params.is_empty() {
+			let mut key = match generic && type_params.is_empty() {
 				true => format!("{plain}#{}", m.1.start),
 				// blanket claims
-				false if type_params.iter().any(|p| p.name == typ) => match claim.generic {
+				false if type_params.iter().any(|p| p.name == typ) => match generic {
 					true => format!("[{typ}].{name}#{}", m.1.start),
 					false => format!("[{typ}].{name}"),
 				},
@@ -985,20 +986,16 @@ impl<M: Module> Compiler<M> {
 					format!("{plain}${}", scope.module.replace('.', "$"))
 				}
 				// repeated claims
-				false if (claim.generic || claim.recv.is_some()) && self.world.generic_fns.contains_key(&plain) => {
+				false if (generic || claim.recv.is_some()) && self.world.generic_fns.contains_key(&plain) => {
 					format!("{plain}#{}", self.world.generic_fns.len())
 				}
 				// bare claims take the keys from args claims
 				false if !claim.default && self.world.repeated.remove(&plain) => {
-					let moved = format!("{plain}#{}", self.world.generic_fns.len());
-					let def = self.world.generic_fns.remove(&plain).expect("an args fill");
-					self.world.generic_fns.insert(moved.clone(), def);
-					let anns = self.annotations.remove(&plain).unwrap_or_default();
-					self.annotations.insert(moved, anns);
+					self.move_fill(&plain, format!("{plain}#{}", self.world.generic_fns.len()));
 					plain
 				}
 				false => {
-					if claim.generic {
+					if generic {
 						self.world.repeated.insert(plain.clone());
 					}
 					plain
@@ -1009,11 +1006,10 @@ impl<M: Module> Compiler<M> {
 			let own = others.iter().any(|f| f.key == key);
 			match self.world.generic_fns.get(&key).map(|def| def.default) {
 				None if !own => {}
-				Some(false) | None if claim.default => continue,
-				Some(true) if !claim.default => {
-					self.world.generic_fns.remove(&key);
-					self.annotations.remove(&key);
-				}
+				None if claim.default => continue,
+				// pick between generic methods and defaults based on signature
+				Some(false) if claim.default => key += "#default",
+				Some(true) if !claim.default => self.move_fill(&key, format!("{key}#default")),
 				_ => return fail(format!("duplicate fill `{key}`"), m.1, "one fill per name"),
 			}
 
@@ -1077,6 +1073,15 @@ impl<M: Module> Compiler<M> {
 			self.world.generic_fns.insert(key, def);
 		}
 		Ok(())
+	}
+
+	// Move a generic fill and its annotations to another key.
+	fn move_fill(&mut self, from: &str, to: String) {
+		let def = self.world.generic_fns.remove(from).expect("a generic fill");
+		self.world.generic_fns.insert(to.clone(), def);
+
+		let anns = self.annotations.remove(from).unwrap_or_default();
+		self.annotations.insert(to, anns);
 	}
 
 	// An 8-byte vtable cell holding a trait const's value.
@@ -1400,7 +1405,6 @@ impl<M: Module> Compiler<M> {
 					}
 
 					let ext = claimed.is_empty() && (TypeCtx::builtin_type(typ) || !in_module(typ)) && !in_core;
-					let generic = claimed.iter().any(|(_, args)| !args.is_empty());
 					let claimed_traits =
 						|| claimed.iter().filter_map(|(tn, args)| Some((traits.get(tn.as_str())?, *args)));
 					let assoc = |t: &TraitDef, args| claim_assoc(fills, &t.fields, &trait_args(&t.type_params, args));
@@ -1481,9 +1485,11 @@ impl<M: Module> Compiler<M> {
 					}
 
 					let decls: Vec<_> = claimed_traits().flat_map(|(t, _)| trait_fns(&t.1.methods)).collect();
+					let with_args = claimed_traits().filter(|(_, args)| !args.is_empty());
+					let generic: Vec<_> = with_args.flat_map(|(t, _)| trait_fns(&t.1.methods)).collect();
 					let claim = Fills {
 						decls: &decls,
-						generic,
+						generic: &generic,
 						targs: &targs,
 						ext,
 						recv: recv.as_ref(),
@@ -1768,7 +1774,7 @@ impl<M: Module> Compiler<M> {
 			return fail(msg, b.span, "claim `Drop` too");
 		}
 
-		let promoted = promote_embeds(&structs, &mut self.world, &trait_bodies, &traits, scope_of);
+		let promoted = promote_embeds(base, &mut self.world, &trait_bodies, scope_of);
 		trait_bodies.extend(promoted);
 
 		// generic claims
@@ -2239,6 +2245,7 @@ impl<M: Module> Compiler<M> {
 				self_fn: def.self_name.as_deref().map(|n| (n, &sig)),
 				foreign: sig.foreign,
 				root_ctx: self.out.roots.contains(&sym),
+				default: def.default,
 				..FnDef::default()
 			};
 			self.lower_fn(&sym, &sig, (&def.params, &def.ret), fn_def, &funcs, types)?;
