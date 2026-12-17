@@ -917,8 +917,8 @@ pub fn assign(mut place: Spanned<Expr>, op: Option<BinOp>, value: Spanned<Expr>,
 	}
 }
 
-// Elementwise / pairwise array assignment ops
-pub fn span_update(xs: Spanned<Expr>, at: &Spanned<Expr>, op: BinOp, v: &Spanned<Expr>, zip: bool) -> Spanned<Expr> {
+// A span write as a loop, per element or pairwise.
+pub fn span_set(xs: Spanned<Expr>, at: Spanned<Expr>, op: Option<BinOp>, v: Spanned<Expr>, zip: bool) -> Spanned<Expr> {
 	let span = v.1;
 	let id = |name: &str| Box::new((Expr::Ident(name.into()), span));
 	let len = |recv| {
@@ -930,7 +930,7 @@ pub fn span_update(xs: Spanned<Expr>, at: &Spanned<Expr>, op: BinOp, v: &Spanned
 	let each = |pat, iter| (Expr::Gen { pat: id(pat), key: None, iter: id(iter) }, span);
 
 	let whole = Box::new((Expr::Spread(len(Box::new(xs.clone()))), span));
-	let mut stmts = vec![bind("$v", v.clone()), bind("$at", index(whole, Box::new(at.clone())))];
+	let mut stmts = vec![bind("$v", v), bind("$at", index(whole, Box::new(at)))];
 	let (mut cond, mut item) = (each("$i", "$at"), id("$v"));
 	if zip {
 		let same = (Expr::Binary(BinOp::Eq, len(id("$at")), len(id("$v"))), span);
@@ -942,7 +942,7 @@ pub fn span_update(xs: Spanned<Expr>, at: &Spanned<Expr>, op: BinOp, v: &Spanned
 	}
 
 	let (label, cond) = (None, Some(Box::new(cond)));
-	let body = vec![assign(index(Box::new(xs), id("$i")), Some(op), *item, span)];
+	let body = vec![assign(index(Box::new(xs), id("$i")), op, *item, span)];
 	stmts.extend([(Expr::Loop { label, cond, body }, span), (Expr::Tuple(vec![]), span)]);
 	(Expr::Block(stmts), span)
 }

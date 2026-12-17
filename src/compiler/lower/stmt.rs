@@ -365,20 +365,24 @@ impl<'a, M: Module> Translator<'a, M> {
 
 					let (ptr, typ) = self.deref(ptr, &typ);
 					let (key, typ) = (typ.keyed().map(|(k, _)| k), typ.unkeyed().clone());
-					let spanned = self.type_of(index).is_ok_and(|t| is_range(&t));
 
-					// per-element ops
-					if let (true, Typ::Array(elem)) = (spanned, &typ)
-						&& let Expr::Binary(op, read, rhs) = &value.0
-						&& matches!(&read.0, Expr::Index { index: at, .. } if at.1 == index.1)
+					// span writes
+					if let Typ::Array(elem) | Typ::FixedArray(elem, _) = &typ
+						&& self.type_of(index).is_ok_and(|t| is_range(&t))
 					{
+						let (op, rhs) = match &value.0 {
+							Expr::Binary(op, read, rhs) if matches!(&read.0, Expr::Index { index: at, .. } if at.1 == index.1) => {
+								(Some(*op), &**rhs)
+							}
+							_ => (None, &**value),
+						};
 						let zip = self.type_of(rhs).is_ok_and(|t| t != **elem);
-						self.expr(&crate::ast::span_update(collection, index, *op, rhs, zip))?;
+						self.expr(&crate::ast::span_set(collection, *index.clone(), op, rhs.clone(), zip))?;
 						continue;
 					}
 
 					let elem = match &typ {
-						Typ::Array(e) | Typ::FixedArray(e, _) if !spanned => (**e).clone(),
+						Typ::Array(e) | Typ::FixedArray(e, _) => (**e).clone(),
 						Typ::Str => {
 							return fail(
 								format!("cannot assign into `{name}`, strings are immutable"),
@@ -592,7 +596,10 @@ impl<'a, M: Module> Translator<'a, M> {
 					self.unsafely -= danger;
 					match flow? {
 						Some((v, t)) if !want => self.release_value(v, &t),
-						Some(vt) => last = vt,
+						Some(vt) => {
+							self.temp(vt.0, &vt.1);
+							last = vt
+						}
 						None => return Ok(None),
 					}
 				}
@@ -732,6 +739,12 @@ impl<'a, M: Module> Translator<'a, M> {
 		if let Some(read) = &read {
 			last = match tail {
 				Some(t) if t.is_unit() || self.types.fallible(t) => self.unit_value(),
+				_ if let Expr::Index { collection, index } = &read.0
+					&& let Ok(Typ::FixedArray(..)) = self.type_of(collection)
+					&& self.type_of(index).is_ok_and(|t| is_range(&t)) =>
+				{
+					self.unit_value()
+				}
 				Some(t) => self.check_expr(read, t)?,
 				None => self.expr(read)?,
 			};

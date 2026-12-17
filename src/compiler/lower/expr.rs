@@ -1204,7 +1204,7 @@ impl<'a, M: Module> Translator<'a, M> {
 					self.isolated = true;
 					self.lower(expr, Some(t))
 				}
-				_ => self.block_expr(body, hint, expr.1),
+				_ => self.block_expr(body, hint, expr.1).inspect(|(val, typ)| self.temp(*val, typ)),
 			},
 
 			Expr::StructLit { name, type_args, fields } => self.struct_lit(name, type_args, fields, expr.1, hint),

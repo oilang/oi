@@ -166,9 +166,14 @@ fn span_op_assign() {
 			i
 		}
 		xs[at(mut i)..] -= 1
-		print(xs, g, i)
+		fs: [3]int = .[1, 2, 3]
+		fs[1..] *= 2
+		fs[..1] = [9]
+		print(xs, g, i, fs)
+		fs[..] = 0
 	};
-	check(src, "[2, 4, 6, 8] [[1, 2], [30, 40]] 1");
+	check(src, "[2, 4, 6, 8] [[1, 2], [30, 40]] 1 [9, 4, 6]");
+	assert_clean(src);
 	fail_rt("xs := [1, 2, 3]; xs[1..] *= [2]", "lengths differ");
 }
 

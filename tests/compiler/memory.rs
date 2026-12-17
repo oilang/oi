@@ -491,3 +491,11 @@ fn printed_display_strings_are_freed() {
 fn comp_frees_what_it_yields() {
 	assert_clean(oi!(r#"print(comp ["a" "b"].map { "{$}{$}" })"#));
 }
+
+#[test]
+fn block_values_have_one_owner() {
+	assert_clean(oi! {
+		x := { t := [1, 2]; t }
+		print(x, { "a{1 + 1}" })
+	});
+}
