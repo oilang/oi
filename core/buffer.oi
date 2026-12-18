@@ -37,9 +37,8 @@ Buffer : Write[[]u8] < {
 	write :: fn(mut self; bytes: []u8) do self.data << bytes
 }
 
-# TODO: handle index oob
-Buffer : Index[int, u8] < {
-	index :: fn(self; i: int) u8 {
+Buffer : Index[int, ?u8] < {
+	index :: fn(self; i: int) ?u8 {
 		self.data[i]
 	}
 }

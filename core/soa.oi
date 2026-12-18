@@ -16,6 +16,8 @@ pub soa! :: fn(t: Ast) Ast {
 	o := gensym("out")
 	fields := def(e).items
 	first := fields[0].name
+	miss := `i < 0 || i >= self.len()`
+
 	loop f in fields {
 		k := f.name
 		if k == "len" do panic!("@soa " + e.str() + ": a `len` field collides with `len()`")
@@ -25,6 +27,7 @@ pub soa! :: fn(t: Ast) Ast {
 		pushes << `%o.%k << v.%k`
 		slices << `self.%k[r]`
 	}
+
 	if !fixed {
 		grow << `
 			%n : Shl[%e] < {
@@ -54,8 +57,9 @@ pub soa! :: fn(t: Ast) Ast {
 		%n : Length < {
 			len :: fn(self) int { self.%first.len() }
 		}
-		%n : Index[int, %e] < {
-			index :: fn(self; i: int) %e {
+		%n : Index[int, ?%e] < {
+			index :: fn(self; i: int) ?%e {
+				if %miss do return none
 				%e.{ %{..gets} }
 			}
 		}

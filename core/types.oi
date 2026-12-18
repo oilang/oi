@@ -150,9 +150,9 @@ Span[T, S] : Contains[T] < {
 	}
 }
 
-Span[T, S] : Index[int, T] < {
-	index :: fn(self; i: int) T {
-		if i < 0 || self.end != none && i >= self.len() do panic!("span index out of range")
+Span[T, S] : Index[int, ?T] < {
+	index :: fn(self; i: int) ?T {
+		if i < 0 || self.end != none && i >= self.len() do return none
 		self.nth(i)
 	}
 }

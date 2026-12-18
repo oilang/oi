@@ -1193,6 +1193,7 @@ main :: fn() {
 	# indexing is by byte and bounds-checked, like arrays
 	assert!("abc"[1] == 98)
 	assert!("abc".1 == 98)
+	assert!(("abc"[9] or 0) == 0) # a miss panics unless control flow sees the `?u8`
 
 	# range indexing gives a view into the same buffer, no copy
 	assert!("hello"[1..3] == "el")
@@ -2068,7 +2069,7 @@ main :: fn() {
 	n := read(buf)? # `?` propagates err and yields n
 	# n := read(buf) # error, one binding would hide the error slot
 
-	# operators like casts and map index drop the ok slot, reading zero on a miss
+	# operators like casts and map index drop the ok slot, reading zero on a miss. other subscripts panic
 	a: any = "five"
 	n := int.(a) # 0
 	n := int.(a) or -1

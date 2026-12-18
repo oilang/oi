@@ -70,6 +70,26 @@ fn index_reads_zero_and_flow_sees_option() {
 }
 
 #[test]
+fn core_claims_miss_into_options() {
+	let src = oi! {
+		P :: struct { x: int }
+		sp := 3..10
+		ps: @soa []P
+		ps <<= P.{ x = 4 }
+		print(
+			sp[7] or 0,
+			sp[2],
+			Buffer.{}[0] or 9,
+			(ps[1] or P.{ x = 1 }).x,
+			ps[0].x,
+			sp[-2..],
+		)
+	};
+	check(src, ["0 5 9 1 4 8..10"]);
+	fail_rt(src.replace("sp[2]", "sp[7]").as_str(), "index out of range");
+}
+
+#[test]
 fn producers_by_consumer() {
 	let src = indoc! {r#"
 		find :: fn(n: int) ?int { if n > 0 do n else do none }
