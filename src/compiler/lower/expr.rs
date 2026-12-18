@@ -99,11 +99,23 @@ impl<'a, M: Module> Translator<'a, M> {
 		(out, opt)
 	}
 
-	// `val` when `hit`, else zero.
+	// Yield `val` when `hit`, else zero.
 	pub(super) fn or_zero(&mut self, hit: Value, val: Value, typ: &Typ, span: Span) -> Result<TypedVal, Diagnostic> {
-		let zero = self.zero_or_err(typ, span)?;
-		self.temp(zero, typ);
-		Ok((self.b.ins().select(hit, val, zero), typ.clone()))
+		let out = self.b.declare_var(self.b.func.dfg.value_type(val));
+		let (owner, null) = (self.b.declare_var(self.int), self.b.ins().iconst(self.int, 0));
+		let miss = self.b.ins().icmp_imm_s(IntCC::Equal, hit, 0);
+
+		self.b.def_var(out, val);
+		self.b.def_var(owner, null);
+		self.when(miss, |s| {
+			let zero = s.zero_or_err(typ, span)?;
+			s.b.def_var(out, zero);
+			s.needs_release(typ).then(|| s.b.def_var(owner, zero));
+			Ok::<_, Diagnostic>(())
+		})?;
+		self.own_local(owner, typ);
+		self.flagged.push(owner);
+		Ok((self.b.use_var(out), typ.clone()))
 	}
 
 	// Lower const `key`, checked against its type if declared.

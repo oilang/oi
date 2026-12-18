@@ -127,6 +127,19 @@ fn c_struct_array_field_lays_out_inline() {
 }
 
 #[test]
+fn fixed_array_view_indexes_in_place() {
+	let src = oi! {
+		buf: []int = .[1 2 3 4]
+		r := unsafe ^[4]int.(buf.ptr)
+		r[1] = 5
+		unsafe [4]int.(buf.ptr)[2] += 10
+		print(r[1], buf)
+	};
+	check(src, ["5 [1, 5, 13, 4]"]);
+	fail("P :: struct { x: int }\nq := unsafe ^[2]P.([0].ptr)", "needs C scalars");
+}
+
+#[test]
 fn unowned_ref_does_not_become_owned() {
 	let src = indoc! {"
 		buf: []int = .[7, 0]

@@ -308,41 +308,55 @@ impl<'a, M: Module> Translator<'a, M> {
 			&& p == role::PTR.path()
 		{
 			self.require_unsafe(&format!("{target} cast"), span)?;
+
 			if let view @ Typ::Struct(name, _) = peel(target)
 				&& is_c_struct(self.types.consts.anns, name)
 			{
 				let msg = format!("`{view}` is a `@c` struct, C layout behind a `ptr`");
 				return fail(msg, span, "copy it with `p.read[T]()`");
 			}
+
+			if let Typ::FixedArray(elem, _) = peel(target)
+				&& !elem.is_c_repr(&self.types)
+			{
+				let msg = format!("`{elem}` has no C layout");
+				return fail(msg, span, "a `[N]T` view needs C scalars");
+			}
+
 			let typ = match target {
 				Typ::Ref(_) => Typ::Annotated(vec![role::UNOWNED.into()], Box::new(target.clone())),
 				_ => target.clone(),
 			};
 			return Ok((val, typ));
 		}
+
 		if let (Typ::CStr, Typ::TupleStruct(p, _)) = (target, &typ)
 			&& p == role::PTR.path()
 		{
 			self.require_unsafe("cstr cast", span)?;
 			return Ok((val, Typ::CStr));
 		}
+
 		if let (Typ::Fn(..) | Typ::Annotated(..), Typ::TupleStruct(p, _)) = (target, &typ)
 			&& p == role::PTR.path()
 		{
 			return self.cast_fn_ptr(val, target, span);
 		}
+
 		if let (Typ::TupleStruct(p, _), Typ::Annotated(anns, _)) = (target, &typ)
 			&& p == role::PTR.path()
 			&& anns.iter().any(|a| a == role::C.path())
 		{
 			return Ok((val, target.clone()));
 		}
+
 		if let (Typ::TupleStruct(p, _), Typ::Fn(params, ret)) = (target, &typ)
 			&& p == role::PTR.path()
 		{
 			check_c_sig(self.types, "@c fn", params, ret, value.1)?;
 			return Ok((self.c_addr(value, val, params.len(), &typ)?, target.clone()));
 		}
+
 		if let (Typ::Array(e), Typ::Str) = (target, &typ)
 			&& **e == Typ::UInt(8)
 		{
@@ -350,6 +364,7 @@ impl<'a, M: Module> Translator<'a, M> {
 			let data = self.rt_call("ptr_buffer", &[data, len]).unwrap();
 			return Ok((self.make_array(data, len, target), target.clone()));
 		}
+
 		if let (Typ::Struct(_, fs), Typ::Tuple(ts)) = (target, &typ)
 			&& fs.len() == ts.len()
 			&& let Some(slots) = (0..fs.len())

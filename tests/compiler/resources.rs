@@ -172,6 +172,16 @@ fn map_values_drop_with_their_last_owner() {
 }
 
 #[test]
+fn map_miss_and_count_drop_once() {
+	let src = [
+		FILE,
+		"m: [int]File = .[1 = File.{fd = 5}]",
+		"print(m[1].fd, m[2].fd, [File.{fd = 1}].count())",
+	];
+	check(src, ["5 0 1", "drop 1", "drop 0", "drop 5"]);
+}
+
+#[test]
 fn index_and_field_stores_move_and_drop_the_old_value() {
 	check(
 		[

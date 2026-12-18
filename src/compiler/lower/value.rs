@@ -508,6 +508,7 @@ impl<'a, M: Module> Translator<'a, M> {
 	// Read through `^T`, loading a non-struct payload from its slot.
 	pub(super) fn deref(&mut self, val: Value, typ: &Typ) -> TypedVal {
 		match (typ, self.peeled(typ)) {
+			(Typ::Annotated(a, _), t @ Typ::FixedArray(..)) if a == &[role::UNOWNED] => (val, t),
 			(Typ::Annotated(a, t), _) if a == &[role::UNOWNED] => self.deref(val, t),
 			(Typ::Ref(_), t) if t.slots().is_none() => (self.ld_typ(val, 0, &t), t),
 			(_, t) => (val, t),

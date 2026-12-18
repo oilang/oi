@@ -475,8 +475,11 @@ ScanIter[I, T, U] : Iterator[U] < {
 	min :: fn(self) ?V where V: Cmp { self.iter().min() }
 	max :: fn(self) ?V where V: Cmp { self.iter().max() }
 
-	count :: fn(self; predicate: fn(V) bool = do true) int {
-		self.iter().count(predicate)
+	count :: fn(self; predicate: fn(V) bool = do true) hits: int {
+		loop v in self {
+			if predicate(v) do hits += 1
+		}
+		return
 	}
 
 	any :: fn(self; predicate: fn(V) bool) bool {
