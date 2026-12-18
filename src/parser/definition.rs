@@ -1026,12 +1026,28 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 				(Expr::OrElse { value, body }, ex.span())
 			})
 	};
+
+	// checks the callee before a juxt parses its block
+	let callee = empty().contextual().configure(|_, (inner, _): &Spanned<Expr>| {
+		matches!(
+			inner,
+			Expr::Ident(_)
+				| Expr::Field { .. }
+				| Expr::Call { .. }
+				| Expr::MethodCall { .. }
+				| Expr::Apply { .. }
+				| Expr::Index { .. }
+				| Expr::Deref(_)
+				| Expr::Propagate(_)
+		)
+	});
+
 	let level = |juxt: Option<P<'token, I, Juxt>>, trails: Trails| {
 		let inner = match juxt {
 			None => core.clone().boxed(),
 			Some(juxt) => labeled
 				.clone()
-				.or(core.clone().then(juxt.or_not()))
+				.or(core.clone().then_with_ctx(callee.ignore_then(juxt.with_ctx(trails)).or_not()))
 				.try_map(|((inner, s), jx), span| {
 					let Some((lead, trail)) = jx else { return Ok((inner, s)) };
 					let has_lead = lead.is_some();
