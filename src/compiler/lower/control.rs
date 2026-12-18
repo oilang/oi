@@ -1822,7 +1822,7 @@ impl<'a, M: Module> Translator<'a, M> {
 
 		let (typ, place) = match &src.0 {
 			Expr::Ident(local) => (self.vars.get(local)?.typ.clone(), false),
-			Expr::Field { .. } | Expr::Index { .. } => (self.type_of(src).ok()?, true),
+			Expr::Field { .. } | Expr::Index { .. } => (self.dead_typ(|s| s.flow_operand(src, None)).ok()?, true),
 			_ => return None,
 		};
 

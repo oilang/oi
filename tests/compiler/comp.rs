@@ -590,7 +590,7 @@ fn comp_folds_generic_instances_called_from_comptime() {
 	let src = oi! {
 		big :: comp fn(n: int) bool do n > 3
 		f[N: int] :: fn() int {
-			comp if big(N) { 1 } else { 2 },
+			comp if big(N) do 1 else do 2
 		}
 		pick :: comp fn() int do f[5]() + f[1]()
 		print(pick(), f[4]())

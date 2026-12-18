@@ -177,8 +177,9 @@ fn map_miss_and_count_drop_once() {
 		FILE,
 		"m: [int]File = .[1 = File.{fd = 5}]",
 		"print(m[1].fd, m[2].fd, [File.{fd = 1}].count())",
+		"if r := m[1] do print(r.fd)",
 	];
-	check(src, ["5 0 1", "drop 1", "drop 0", "drop 5"]);
+	check(src, ["5 0 1", "drop 1", "5", "drop 0", "drop 5"]);
 }
 
 #[test]

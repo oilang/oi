@@ -87,6 +87,11 @@ impl<'a, M: Module> Translator<'a, M> {
 	// Make a `typ` Option of `val` when `hit`.
 	pub(super) fn some_if(&mut self, hit: Value, val: Value, typ: &Typ) -> TypedVal {
 		let opt = self.types.core_enum(role::OPTION, std::slice::from_ref(typ));
+		if self.is_affine(typ) && !self.temps.contains_key(&val) && self.types.opt_niche(&opt).is_none() {
+			let tag = self.intcast(hit, self.int, false);
+			return (self.frame_slots(&[tag, val]), opt);
+		}
+
 		let out = self.make_option(&opt, None);
 		if self.types.opt_niche(&opt).is_some() {
 			return (self.b.ins().select(hit, val, out), opt);
@@ -986,7 +991,7 @@ impl<'a, M: Module> Translator<'a, M> {
 					};
 
 					let idx = self.b.ins().iconst(self.int, n);
-					if self.keeps_option(hint) {
+					if self.keeps_option(hint) && hint != Some(array_elem(&typ)) {
 						return Ok(self.load_index_opt((ptr, &typ), idx));
 					}
 					return Ok((self.load_index((ptr, &typ), idx, expr.1), array_elem(&typ).clone()));
@@ -1124,7 +1129,7 @@ impl<'a, M: Module> Translator<'a, M> {
 						let hit = self.map_rt("find", ptr, tag, bits, &[slot]);
 						let raw = self.ld_word(slot, 0);
 						let val = self.unmap_bits(raw, &v);
-						if !keep {
+						if !keep || hint == Some(&v) {
 							return self.or_zero(hit, val, &v, expr.1);
 						}
 
@@ -1160,7 +1165,7 @@ impl<'a, M: Module> Translator<'a, M> {
 					}
 				};
 
-				if keep {
+				if keep && hint != Some(array_elem(arr)) {
 					return Ok(self.load_index_opt((ptr, arr), idx));
 				}
 
