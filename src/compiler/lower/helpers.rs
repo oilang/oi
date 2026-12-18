@@ -307,11 +307,11 @@ impl<M: Module> Translator<'_, M> {
 		self.vars.insert(name, Local::plain(var, typ, false));
 	}
 
-	// Lower an expr once and name the result with a hidden ident.
-	fn pin(&mut self, expr: &Spanned<Expr>) -> Result<Box<Spanned<Expr>>, Diagnostic> {
-		let ((val, typ), name) = (self.expr(expr)?, format!("$split{}", self.vars.len()));
+	// Name a lowered value with a hidden ident.
+	fn pin(&mut self, (val, typ): TypedVal, span: Span) -> Box<Spanned<Expr>> {
+		let name = format!("$split{}", self.vars.len());
 		self.hidden_local(name.clone(), val, typ);
-		Ok(Box::new((Expr::Ident(name), expr.1)))
+		Box::new((Expr::Ident(name), span))
 	}
 
 	// Lower a split to a pair of ranges or slices, evaluating the collection and x once.
@@ -319,10 +319,27 @@ impl<M: Module> Translator<'_, M> {
 		&mut self,
 		collection: Option<&Spanned<Expr>>,
 		at: &Spanned<Expr>,
+		keep: bool,
 		span: Span,
 	) -> Result<TypedVal, Diagnostic> {
-		let collection = collection.map(|collection| self.pin(collection)).transpose()?;
-		let at = Some(self.pin(at)?);
+		let collection = collection
+			.map(|collection| self.expr(collection).map(|val| (val, collection.1)))
+			.transpose()?;
+		let (mut mid, mut typ) = self.expr(at)?;
+		let mut fits = None;
+
+		if let Some(((ptr, arr), _)) = collection.as_ref().filter(|_| keep) {
+			let (ptr, _) = self.deref(*ptr, arr);
+			let len = self.array_len(ptr);
+			let back = self.intcast(mid, self.int, true);
+			let back = self.count_back(back, len);
+			let hit = self.b.ins().icmp(IntCC::UnsignedLessThanOrEqual, back, len);
+			let zero = self.b.ins().iconst(self.int, 0);
+			(mid, typ, fits) = (self.b.ins().select(hit, back, zero), Typ::Int(64), Some(hit));
+		}
+
+		let collection = collection.map(|(val, span)| self.pin(val, span));
+		let at = Some(self.pin((mid, typ), at.1));
 		let part = |start, end| {
 			let range = Box::new((Expr::Range { start, end, inclusive: false }, span));
 			let expr = match collection.clone() {
@@ -331,7 +348,9 @@ impl<M: Module> Translator<'_, M> {
 			};
 			(None, (expr, span))
 		};
-		self.expr(&(Expr::Tuple(vec![part(None, at.clone()), part(at, None)]), span))
+
+		let pair = self.expr(&(Expr::Tuple(vec![part(None, at.clone()), part(at, None)]), span))?;
+		Ok(fits.map_or(pair.clone(), |fits| self.some_if(fits, pair.0, &pair.1)))
 	}
 
 	// Build a method call on a lowered value.

@@ -1067,6 +1067,7 @@ main :: fn() {
 
 	# `..x..` splits at x, the pair `..x, x..`
 	left, right := [10 20 30 40 50][..2..] # [10 20], [30 40 50]
+	assert! ([10 20][..5..] or ([], [])) == ([], [])
 	assert! u8.(200) in 100..250
 	crossing_over_with_john_edward := -4..4
 

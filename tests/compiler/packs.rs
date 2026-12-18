@@ -61,6 +61,7 @@ fn index_reads_zero_and_flow_sees_option() {
 		print(stats["xp"], stats["xp"] or 100, hp, found, s[3], stored, Strict.{ at = 3 }[4])
 		print(xs[9] or 0, xs[1] or 0, at, hit, "abc"[9] or 0)
 		assert!((xs[1..9] or []) == [] && ("hello"[2..4] or "") == "ll")
+		assert!((xs[..9..] or ([], [])) == ([], []) && (xs[..-1..] or ([], [])) == ([1, 2], [3]) && (xs.9 or 0) == 0)
 	};
 	check(
 		src,

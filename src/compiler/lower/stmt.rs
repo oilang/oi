@@ -126,7 +126,12 @@ impl<'a, M: Module> Translator<'a, M> {
 							let val = self.check_typed(value, &target, "does not match the declared type")?;
 							(val, target)
 						}
-						(Some(value), None) if matches!(value.0, Expr::Index { .. } | Expr::Cast { .. }) => {
+						(Some(value), None)
+							if matches!(
+								value.0,
+								Expr::Index { .. } | Expr::Slice { .. } | Expr::Cast { .. } | Expr::Field { .. }
+							) =>
+						{
 							self.lower(value, stmt_target)?
 						}
 						(Some(value), None) => {
@@ -237,7 +242,11 @@ impl<'a, M: Module> Translator<'a, M> {
 				Expr::PatBind { pat, value, mutable } => {
 					let (mut ptr, mut typ) = match &pat.0 {
 						Expr::Tuple(names) if let Some(typed) = self.typed_names(value, names.len())? => typed,
-						Expr::Tuple(names) if names.len() == 2 => {
+						// split patterns
+						Expr::Tuple(names)
+							if names.len() == 2
+								&& !matches!(&value.0, Expr::Slice { range: Some(range), .. } if range.0.split(range.1).is_some()) =>
+						{
 							let (val, typ) = self.take_operand(value, None)?;
 							self.regroup(val, typ, value.1)?
 						}

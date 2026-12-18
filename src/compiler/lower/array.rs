@@ -466,7 +466,7 @@ impl<'a, M: Module> Translator<'a, M> {
 	}
 
 	// Count a negative slice bound back from `len`.
-	fn count_back(&mut self, index: Value, len: Value) -> Value {
+	pub(super) fn count_back(&mut self, index: Value, len: Value) -> Value {
 		let wrapped = self.b.ins().iadd(index, len);
 		let neg = self.b.ins().icmp_imm_s(IntCC::SignedLessThan, index, 0);
 		self.b.ins().select(neg, wrapped, index)

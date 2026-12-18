@@ -46,7 +46,7 @@ impl<'a, M: Module> Translator<'a, M> {
 	// Lowers a flow operand, keeping the `?V` an index or cast drops in value position.
 	pub(super) fn flow_operand(&mut self, value: &Spanned<Expr>, hint: Option<&Typ>) -> Result<TypedVal, Diagnostic> {
 		match &value.0 {
-			Expr::Index { .. } | Expr::Slice { .. } | Expr::Cast { .. } | Expr::Bind { .. } => {
+			Expr::Index { .. } | Expr::Slice { .. } | Expr::Cast { .. } | Expr::Field { .. } | Expr::Bind { .. } => {
 				let (mut val, mut typ) = self.lower(value, Some(&Typ::Enum(role::OPTION.path().into())))?;
 				// rebind what the tail moved out by a read
 				if let Expr::Bind { name, mutable, .. } = &value.0
@@ -961,22 +961,23 @@ impl<'a, M: Module> Translator<'a, M> {
 
 				// expose array/string fields
 				if let Typ::Array(_) | Typ::FixedArray(..) | Typ::Str = &typ {
-					let elem = array_elem(&typ).clone();
-					let (data, _) = self.array_parts(ptr, &typ);
 					if field == "ptr" {
-						let typ = self.types.resolve(&TypeExpr::Name(role::PTR.path().into()), expr.1)?;
-						return Ok((data, typ));
+						let data = self.array_parts(ptr, &typ).0;
+						return Ok((
+							data,
+							self.types.resolve(&TypeExpr::Name(role::PTR.path().into()), expr.1)?,
+						));
 					}
-					return match field.parse::<i64>() {
-						Ok(n) => {
-							let idx = self.b.ins().iconst(self.int, n);
-							Ok((self.load_index((ptr, &typ), idx, expr.1), elem))
-						}
-						Err(_) => Err(Diagnostic::new(
-							format!("{typ} has no field `{field}`"),
-							expr.1.into_range(),
-						)),
+
+					let Ok(n) = field.parse::<i64>() else {
+						return fail(format!("{typ} has no field `{field}`"), expr.1, "no such field");
 					};
+
+					let idx = self.b.ins().iconst(self.int, n);
+					if self.keeps_option(hint) {
+						return Ok(self.load_index_opt((ptr, &typ), idx));
+					}
+					return Ok((self.load_index((ptr, &typ), idx, expr.1), array_elem(&typ).clone()));
 				}
 
 				// expose map fields
@@ -1155,10 +1156,10 @@ impl<'a, M: Module> Translator<'a, M> {
 			}
 
 			Expr::Slice { collection, range: Some(range) } if let Some(at) = range.0.split(range.1) => {
-				self.split_pair(Some(collection), at, expr.1)
+				self.split_pair(Some(collection), at, self.keeps_option(hint), expr.1)
 			}
 
-			Expr::Spread(_) if let Some(at) = expr.0.split(expr.1) => self.split_pair(None, at, expr.1),
+			Expr::Spread(_) if let Some(at) = expr.0.split(expr.1) => self.split_pair(None, at, false, expr.1),
 
 			Expr::Slice { collection, range } => {
 				let (ptr, typ) = self.expr(collection)?;
