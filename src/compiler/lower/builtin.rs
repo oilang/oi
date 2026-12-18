@@ -11,16 +11,13 @@ impl<'a, M: Module> Translator<'a, M> {
 		span: Span,
 	) -> Result<Option<TypedVal>, Diagnostic> {
 		let qualified = self.qualify(name).into_owned();
-		let path = match has_ann(self.types.consts.anns, &qualified, role::INTRINSIC.path()) {
-			true => qualified.as_str(),
-			false if self.funcs.contains_key(&qualified) || self.world.generic_fns.contains_key(&qualified) => {
-				return Ok(None);
-			}
-			false => name,
-		};
+		if !has_ann(self.types.consts.anns, &qualified, role::INTRINSIC.path()) {
+			return Ok(None);
+		}
 
+		let path = qualified.as_str();
 		match path {
-			"error" => {
+			"core::error" => {
 				if args.len() != 1 {
 					return fail(
 						format!("`error` takes 1 argument, got {}", args.len()),
@@ -58,7 +55,7 @@ impl<'a, M: Module> Translator<'a, M> {
 				}
 			}
 
-			"type" => {
+			"core::type" => {
 				let [x] = args else {
 					return fail("`type` takes 1 argument", span, "wrong number of arguments");
 				};

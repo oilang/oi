@@ -194,7 +194,9 @@ impl<'a, M: Module> Translator<'a, M> {
 					_ => String::new(),
 				};
 				if let Expr::Call { name, args, .. } = &subject.0
-					&& let ("type", [x]) = (name.as_str(), args.as_slice())
+					&& let [x] = args.as_slice()
+					&& !self.vars.contains_key(name)
+					&& self.qualify(name) == "core::type"
 				{
 					let typ = self.type_of(x)?;
 					let holds = self.claims(&typ, &tn) ^ negated;

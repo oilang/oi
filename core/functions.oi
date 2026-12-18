@@ -7,6 +7,12 @@ use rt
 
 # intrinsics
 
+## Raise `value` as the enclosing fn's error, or a boxed `Error` when claimed.
+@intrinsic pub error[T] :: fn(value: T) {}
+
+## The static type of `value`, which never runs.
+@intrinsic pub type[T] :: fn(value: T) typeid {}
+
 ## Copy a value into one that shares no buffers.
 @intrinsic pub(package) __unshare[T] :: fn(value: T) T {}
 

@@ -81,7 +81,9 @@ impl<'a, M: Module> Translator<'a, M> {
 						&& typ.is_none()
 						&& let Some(v) = value
 						&& let Some(te) = match &v.0 {
-							Expr::Call { name: "type", args: [arg], .. } => {
+							Expr::Call { name, args: [arg], .. }
+								if !self.vars.contains_key(name) && self.qualify(name) == "core::type" =>
+							{
 								Some(TypeExpr::Infer(Box::new(arg.clone())))
 							}
 							Expr::Call { name, .. }
