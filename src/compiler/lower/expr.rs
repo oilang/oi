@@ -46,7 +46,7 @@ impl<'a, M: Module> Translator<'a, M> {
 	// Lowers a flow operand, keeping the `?V` an index or cast drops in value position.
 	pub(super) fn flow_operand(&mut self, value: &Spanned<Expr>, hint: Option<&Typ>) -> Result<TypedVal, Diagnostic> {
 		match &value.0 {
-			Expr::Index { .. } | Expr::Cast { .. } | Expr::Bind { .. } => {
+			Expr::Index { .. } | Expr::Slice { .. } | Expr::Cast { .. } | Expr::Bind { .. } => {
 				let (mut val, mut typ) = self.lower(value, Some(&Typ::Enum(role::OPTION.path().into())))?;
 				// rebind what the tail moved out by a read
 				if let Expr::Bind { name, mutable, .. } = &value.0
@@ -1121,7 +1121,7 @@ impl<'a, M: Module> Translator<'a, M> {
 					Typ::Array(_) | Typ::FixedArray(..) | Typ::Str => {
 						let (idx, ityp) = self.expr(index)?;
 						if is_range(&ityp) {
-							return self.range_slice((ptr, typ), idx, collection.1);
+							return self.range_slice((ptr, typ), idx, keep, collection.1);
 						}
 						let Typ::Int(_) = ityp else {
 							return fail(format!("index must be Int, got {ityp}"), index.1, "not an Int");
@@ -1168,15 +1168,10 @@ impl<'a, M: Module> Translator<'a, M> {
 					let call = self.call_on((ptr, typ), "index", vec![r.clone()], expr.1);
 					return self.expr(&call);
 				}
-				if typ == Typ::Str {
-					let len = self.array_len(ptr);
-					let (lo, hi) = self.slice_bounds(range, len)?;
-					return Ok((self.rt_call("str_slice", &[ptr, lo, hi]).unwrap(), Typ::Str));
-				}
-				let (out, _, elem) = self.slice_copy((ptr, typ), collection.1, range)?;
-				let typ = Typ::Array(Box::new(elem));
-				self.temp(out, &typ);
-				Ok((out, typ))
+
+				let len = self.array_len(ptr);
+				let bounds = self.slice_bounds(range, len)?;
+				self.span_slice((ptr, typ), bounds, self.keeps_option(hint), collection.1)
 			}
 
 			Expr::If { .. } | Expr::Match { .. } | Expr::Loop { .. } => match self.branching(expr, hint, true)? {

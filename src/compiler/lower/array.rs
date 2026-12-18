@@ -448,12 +448,8 @@ impl<'a, M: Module> Translator<'a, M> {
 		len: Value,
 	) -> Result<(Value, Value), Diagnostic> {
 		let (start, end, inclusive) = range.and_then(|r| r.0.bounds()).unwrap_or_default();
-		if start.is_some_and(|e| matches!(e.0, Expr::Range { .. })) {
-			return fail(
-				"strided views aren't supported yet",
-				start.unwrap().1,
-				"an array slice has no step",
-			);
+		if let Some((Expr::Range { .. }, at)) = start {
+			return fail("strided views aren't supported yet", *at, "an array slice has no step");
 		}
 		let lo = match start {
 			Some(e) => self.int_value(e, "slice start").map(|v| self.count_back(v, len))?,
@@ -476,43 +472,31 @@ impl<'a, M: Module> Translator<'a, M> {
 		self.b.ins().select(neg, wrapped, index)
 	}
 
-	// Slice an already-evaluated array operand into a fresh copy.
+	// Copy `lo..hi` of an array, retaining its elements.
 	pub(super) fn slice_copy(
 		&mut self,
-		(ptr, typ): TypedVal,
+		(ptr, typ): (Value, &Typ),
+		(lo, hi): (Value, Value),
 		span: Span,
-		range: Option<&Spanned<Expr>>,
-	) -> Result<(Value, Value, Typ), Diagnostic> {
+	) -> Result<Value, Diagnostic> {
 		match typ {
-			Typ::Array(_) => {}
-			Typ::FixedArray(..) => {
-				return fail(
-					"slicing fixed arrays is not supported yet",
-					span,
-					"only dynamic arrays can be sliced for now",
-				);
+			Typ::Array(elem) => {
+				let size = self.stride_val(elem);
+				let out = self.rt_call("slice", &[ptr, lo, hi, size]).unwrap();
+				Ok(self.owning(out, elem))
 			}
-			_ => {
-				return fail(format!("cannot slice {typ}"), span, "not an array");
-			}
+			Typ::FixedArray(..) => fail("slicing fixed arrays is not supported yet", span, "not dynamic"),
+			_ => fail(format!("cannot slice {typ}"), span, "not an array"),
 		}
-		let elem = array_elem(&typ).clone();
-		let len = self.array_len(ptr);
-		let (lo, hi) = self.slice_bounds(range, len)?;
-		let size = self.stride_val(&elem);
-		let out = self.rt_call("slice", &[ptr, lo, hi, size]).unwrap();
-		Ok((self.owning(out, &elem), lo, elem))
 	}
 
 	pub(super) fn range_slice(
 		&mut self,
 		(ptr, typ): TypedVal,
 		range: Value,
+		keep: bool,
 		span: Span,
 	) -> Result<TypedVal, Diagnostic> {
-		if !matches!(typ, Typ::Array(_) | Typ::Str) {
-			return fail(format!("cannot slice {typ}"), span, "not an array");
-		}
 		let (lo, end, step, open) = self.range_parts(range);
 		let strided = self.b.ins().icmp_imm_s(IntCC::NotEqual, step, 1);
 		self.trap_if(strided, "strided views aren't supported yet", span)?;
@@ -523,16 +507,35 @@ impl<'a, M: Module> Translator<'a, M> {
 		let inclusive = self.ld_word(range, 32);
 		let end = self.b.ins().iadd(end, inclusive);
 		let hi = self.b.ins().select(open, len, end);
-		if typ == Typ::Str {
-			return Ok((self.rt_call("str_slice", &[ptr, lo, hi]).unwrap(), Typ::Str));
-		}
-		let elem = array_elem(&typ).clone();
-		let size = self.stride_val(&elem);
-		let out = self.rt_call("slice", &[ptr, lo, hi, size]).unwrap();
-		let out = self.owning(out, &elem);
-		let typ = Typ::Array(Box::new(elem));
-		self.temp(out, &typ);
-		Ok((out, typ))
+		self.span_slice((ptr, typ), (lo, hi), keep, span)
+	}
+
+	// Slice `lo..hi` of a string or array.
+	pub(super) fn span_slice(
+		&mut self,
+		(ptr, typ): TypedVal,
+		(mut lo, mut hi): (Value, Value),
+		keep: bool,
+		span: Span,
+	) -> Result<TypedVal, Diagnostic> {
+		let fits = keep.then(|| {
+			let len = self.array_len(ptr);
+			let ordered = self.b.ins().icmp(IntCC::UnsignedLessThanOrEqual, lo, hi);
+			let inside = self.b.ins().icmp(IntCC::UnsignedLessThanOrEqual, hi, len);
+			let (fits, zero) = (self.b.ins().band(ordered, inside), self.b.ins().iconst(self.int, 0));
+			[lo, hi] = [lo, hi].map(|at| self.b.ins().select(fits, at, zero));
+			fits
+		});
+
+		let val = if typ == Typ::Str {
+			self.rt_call("str_slice", &[ptr, lo, hi]).unwrap()
+		} else {
+			let out = self.slice_copy((ptr, &typ), (lo, hi), span)?;
+			self.temp(out, &typ);
+			out
+		};
+
+		Ok(fits.map_or_else(|| (val, typ.clone()), |fits| self.some_if(fits, val, &typ)))
 	}
 
 	// (data pointer, length) for an array.

@@ -712,11 +712,14 @@ impl<'a, M: Module> Translator<'a, M> {
 				let Expr::Ident(name) = &collection.0 else {
 					unreachable!("check_muts admits only ident-based slices")
 				};
+
 				let parent = self.local(name, collection.1.into_range())?;
-				let opnd = self.expr(collection)?;
-				let (copy, lo, elem) = self.slice_copy(opnd, collection.1, range.as_deref())?;
+				let (ptr, typ) = self.expr(collection)?;
+				let len = self.array_len(ptr);
+				let (lo, hi) = self.slice_bounds(range.as_deref(), len)?;
+				let copy = self.slice_copy((ptr, &typ), (lo, hi), collection.1)?;
 				let len = self.array_len(copy);
-				(copy, Typ::Array(Box::new(elem)), Lent::Slice { parent, lo, len })
+				(copy, typ, Lent::Slice { parent, lo, len })
 			}
 			Expr::Ident(name) => {
 				let local = self.local(name, inner.1.into_range())?;
