@@ -1136,8 +1136,10 @@ impl<'a, M: Module> Translator<'a, M> {
 							return Ok(self.rebox(val, typ));
 						};
 
-						let (ok, payload) = (self.enum_tag(&typ, val), self.flow_payload(val, &typ, &inner));
-						return self.or_zero(ok, payload, &inner, expr.1);
+						let ok = self.enum_tag(&typ, val);
+						let miss = self.b.ins().icmp_imm_s(IntCC::Equal, ok, 0);
+						self.trap_if(miss, "index out of range", expr.1)?;
+						return Ok((self.flow_payload(val, &typ, &inner), inner));
 					}
 					_ => {
 						let fix = format!("implement `{}` for `{typ}` to index it", role::INDEX.path());

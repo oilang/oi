@@ -5,7 +5,6 @@ test! "grid cells read and write by point" {
 	g[(1 0)] = '#'
 	assert! g.str() == "##\n..\n.#"
 	assert! (2 0) !in g
-	assert! g[(-1 0)] == 0
 	assert! (g[(2 0)] or '.') == '.'
 
 	counts := Grid.new(2, 2, 0)

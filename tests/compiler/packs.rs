@@ -58,14 +58,15 @@ fn index_reads_zero_and_flow_sees_option() {
 		s := Sparse.{ at = 3 }
 		stored: ?int = s[4]
 
-		print(stats["xp"], stats["xp"] or 100, hp, found, s[3], s[4], stored, Strict.{ at = 3 }[4])
+		print(stats["xp"], stats["xp"] or 100, hp, found, s[3], stored, Strict.{ at = 3 }[4])
 		print(xs[9] or 0, xs[1] or 0, at, hit, "abc"[9] or 0)
 		assert!((xs[1..9] or []) == [] && ("hello"[2..4] or "") == "ll")
 	};
 	check(
 		src,
-		["2", "miss", r#"0 100 0 false 30 0 none err.("off")"#, "0 2 0 false 0"],
+		["2", "miss", r#"0 100 0 false 30 none err.("off")"#, "0 2 0 false 0"],
 	);
+	fail_rt(src.replace("s[3], stored", "s[4]").as_str(), "index out of range");
 }
 
 #[test]
