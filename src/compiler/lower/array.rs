@@ -573,14 +573,23 @@ impl<'a, M: Module> Translator<'a, M> {
 		self.b.ins().trap(TrapCode::HEAP_OUT_OF_BOUNDS);
 
 		self.b.switch_to_block(ok_block);
-		let stride = self.elem_stride(array_elem(typ));
-		let off = self.b.ins().imul_imm_s(idx, stride);
-		self.b.ins().iadd(data, off)
+		self.nth_addr(data, idx, array_elem(typ))
 	}
 
 	pub(super) fn load_index(&mut self, array: (Value, &Typ), idx: Value, span: Span) -> Value {
 		let addr = self.elem_addr(array, idx, span);
 		self.load_elem(addr, 0, array_elem(array.1))
+	}
+
+	// An element as `?T`.
+	pub(super) fn load_index_opt(&mut self, (header, typ): (Value, &Typ), idx: Value) -> TypedVal {
+		let ((data, len), elem) = (self.array_parts(header, typ), array_elem(typ));
+		let hit = self.b.ins().icmp(IntCC::UnsignedLessThan, idx, len);
+		let spare = self.stack_slot(self.elem_stride(elem) as u32);
+		let addr = self.nth_addr(data, idx, elem);
+		let addr = self.b.ins().select(hit, addr, spare);
+		let val = self.load_elem(addr, 0, elem);
+		self.some_if(hit, val, elem)
 	}
 
 	pub(super) fn store_index(&mut self, array: (Value, &Typ), idx: Value, val: Value, span: Span) {

@@ -84,6 +84,21 @@ impl<'a, M: Module> Translator<'a, M> {
 		matches!(hint, Some(Typ::Enum(n)) if n.split('[').next() == Some(role::OPTION.path()))
 	}
 
+	// Make a `typ` Option of `val` when `hit`.
+	pub(super) fn some_if(&mut self, hit: Value, val: Value, typ: &Typ) -> TypedVal {
+		let opt = self.types.core_enum(role::OPTION, std::slice::from_ref(typ));
+		let out = self.make_option(&opt, None);
+		if self.types.opt_niche(&opt).is_some() {
+			return (self.b.ins().select(hit, val, out), opt);
+		}
+		self.when(hit, |s| {
+			let payload = s.copy_in(val, typ);
+			s.st(out, 0, hit);
+			s.st(out, 8, payload)
+		});
+		(out, opt)
+	}
+
 	// `val` when `hit`, else zero.
 	pub(super) fn or_zero(&mut self, hit: Value, val: Value, typ: &Typ, span: Span) -> Result<TypedVal, Diagnostic> {
 		let zero = self.zero_or_err(typ, span)?;
@@ -1085,35 +1100,24 @@ impl<'a, M: Module> Translator<'a, M> {
 				let keep = self.keeps_option(hint);
 				let (ptr, typ) = self.expr(collection)?;
 				let (ptr, typ) = self.deref(ptr, &typ);
-				match &typ {
+
+				let (arr, idx) = match &typ {
 					Typ::Map(k, v) => {
 						let (k, v) = (*k.clone(), *v.clone());
 						let (tag, bits) = self.map_key(index, &k)?;
 						let (slot, none) = (self.stack_slot(8), self.b.ins().iconst(self.int, 0));
 						self.st(slot, 0, none);
+
 						let hit = self.map_rt("find", ptr, tag, bits, &[slot]);
 						let raw = self.ld_word(slot, 0);
 						let val = self.unmap_bits(raw, &v);
 						if !keep {
 							return self.or_zero(hit, val, &v, expr.1);
 						}
-						let opt = self.types.core_enum(role::OPTION, std::slice::from_ref(&v));
-						if self.types.opt_niche(&opt).is_some() {
-							let none = self.make_option(&opt, None);
-							return Ok((self.b.ins().select(hit, raw, none), opt));
-						}
-						let out = self.make_option(&opt, None);
-						self.when(hit, |s| {
-							let payload = s.copy_in(val, &v);
-							s.st(out, 0, hit);
-							s.st(out, 8, payload)
-						});
-						Ok((out, opt))
+
+						return Ok(self.some_if(hit, val, &v));
 					}
-					t if let Some((key, arr)) = t.keyed() => {
-						let idx = self.key_slot(index, &key)?;
-						Ok((self.load_index((ptr, arr), idx, collection.1), array_elem(arr).clone()))
-					}
+					t if let Some((key, arr)) = t.keyed() => (arr, self.key_slot(index, &key)?),
 					Typ::Array(_) | Typ::FixedArray(..) | Typ::Str => {
 						let (idx, ityp) = self.expr(index)?;
 						if is_range(&ityp) {
@@ -1122,9 +1126,8 @@ impl<'a, M: Module> Translator<'a, M> {
 						let Typ::Int(_) = ityp else {
 							return fail(format!("index must be Int, got {ityp}"), index.1, "not an Int");
 						};
-						let elem = array_elem(&typ).clone();
-						let idx = self.intcast(idx, self.int, true);
-						Ok((self.load_index((ptr, &typ), idx, collection.1), elem))
+
+						(&typ, self.intcast(idx, self.int, true))
 					}
 					t if self.claims(t, role::INDEX.path()) => {
 						let call = self.call_on((ptr, typ), "index", vec![(**index).clone()], expr.1);
@@ -1134,14 +1137,19 @@ impl<'a, M: Module> Translator<'a, M> {
 						};
 
 						let (ok, payload) = (self.enum_tag(&typ, val), self.flow_payload(val, &typ, &inner));
-						self.or_zero(ok, payload, &inner, expr.1)
+						return self.or_zero(ok, payload, &inner, expr.1);
 					}
-					_ => fail(
-						format!("cannot index {typ}"),
-						collection.1,
-						format!("implement `{}` for `{typ}` to index it", role::INDEX.path()),
-					),
+					_ => {
+						let fix = format!("implement `{}` for `{typ}` to index it", role::INDEX.path());
+						return fail(format!("cannot index {typ}"), collection.1, fix);
+					}
+				};
+
+				if keep {
+					return Ok(self.load_index_opt((ptr, arr), idx));
 				}
+
+				Ok((self.load_index((ptr, arr), idx, collection.1), array_elem(arr).clone()))
 			}
 
 			Expr::Slice { collection, range: Some(range) } if let Some(at) = range.0.split(range.1) => {

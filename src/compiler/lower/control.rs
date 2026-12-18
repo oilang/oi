@@ -2349,21 +2349,8 @@ impl<'a, M: Module> Translator<'a, M> {
 			let (flag, flag_typ) = match err {
 				None => (tag, Typ::Bool),
 				Some(err) => {
-					let flag_typ = self.types.core_enum(role::OPTION, std::slice::from_ref(&err));
-					if self.types.opt_niche(&flag_typ).is_some() {
-						let (e, none) = (self.ld_typ(val, 8, &err), self.make_option(&flag_typ, None));
-						(self.b.ins().select(tag, e, none), flag_typ)
-					} else {
-						let flag = self.call_alloc(2);
-						self.st(flag, 0, tag);
-						self.when(tag, |s| {
-							let e = s.ld_typ(val, 8, &err);
-							let e = s.copy_in(e, &err);
-							s.st(flag, 8, e)
-						});
-						self.temp(flag, &flag_typ);
-						(flag, flag_typ)
-					}
+					let err_val = self.ld_typ(val, 8, &err);
+					self.some_if(tag, err_val, &err)
 				}
 			};
 			self.bind_pat(value_pat, payload, &inner, mutable)?;

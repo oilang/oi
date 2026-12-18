@@ -45,6 +45,9 @@ fn index_reads_zero_and_flow_sees_option() {
 		stats["mp"] += 2
 		hp, found := stats["xp"]
 		if mp := stats["mp"] do print(mp)
+		xs := [1, 2, 3]
+		at, hit := xs[9]
+		if x := xs[9] do print(x) else do print("miss")
 
 		Strict :: struct { at: int }
 		Strict : Index[int, string!int] < {
@@ -56,8 +59,12 @@ fn index_reads_zero_and_flow_sees_option() {
 		stored: ?int = s[4]
 
 		print(stats["xp"], stats["xp"] or 100, hp, found, s[3], s[4], stored, Strict.{ at = 3 }[4])
+		print(xs[9] or 0, xs[1] or 0, at, hit, "abc"[9] or 0)
 	};
-	check(src, ["2", r#"0 100 0 false 30 0 none err.("off")"#]);
+	check(
+		src,
+		["2", "miss", r#"0 100 0 false 30 0 none err.("off")"#, "0 2 0 false 0"],
+	);
 }
 
 #[test]
