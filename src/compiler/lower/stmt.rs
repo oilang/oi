@@ -235,13 +235,18 @@ impl<'a, M: Module> Translator<'a, M> {
 					return self.block_tail(&[kept, stmts[i + 1..].to_vec()].concat(), tail);
 				}
 				Expr::PatBind { pat, value, mutable } => {
-					let (ptr, typ) = match &pat.0 {
+					let (mut ptr, mut typ) = match &pat.0 {
+						Expr::Tuple(names) if let Some(typed) = self.typed_names(value, names.len())? => typed,
 						Expr::Tuple(names) if names.len() == 2 => {
 							let (val, typ) = self.take_operand(value, None)?;
 							self.regroup(val, typ, value.1)?
 						}
 						_ => self.expr(value)?,
 					};
+
+					if let Expr::Tuple(names) = &pat.0 {
+						(ptr, typ) = self.span_names(value, (ptr, typ), names.len())?;
+					}
 					if i + 1 == stmts.len() && !self.is_affine(&typ) {
 						last = (ptr, typ.clone());
 					}

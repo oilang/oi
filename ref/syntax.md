@@ -1040,6 +1040,7 @@ main :: fn() {
 	flt :: 69.420
 
 	# spans
+
 	# half-open by default, `..=` makes it inclusive
 	between := 1..3 # 1, 2
 	inclusive := 1..=3 # 1, 2, 3
@@ -1052,8 +1053,18 @@ main :: fn() {
 	all := .. # 0..
 	bytes: Span[u8] = .. # 0..=255
 	assert! [4]int.[7, .., 9] == [7 1 2 9]
-	# `..T` spreads an int or rune type, every value it has
+
+	# names take one element each, the first of a longer span. a shorter one is an error
+	a, b, c := .. # 0, 1, 2
+	lo, hi := 5.. # 5, 6
+
+	# `..T` spreads an int, rune or enum type, every value it has
 	assert! [..u8].len() == 256
+
+	# a wider int fits in it or clamps to it, and stays an int
+	big := 300
+	assert! big !in ..u8 && big.clamp(..u8) == 255
+
 	# `..x..` splits at x, the pair `..x, x..`
 	left, right := [10 20 30 40 50][..2..] # [10 20], [30 40 50]
 	assert! u8.(200) in 100..250
@@ -1062,6 +1073,7 @@ main :: fn() {
 	# first, second, last: step and its sign are inferred
 	evens := 0..2..=10
 	countdown := 10..9..0
+
 	# every form steps, a prefix takes the whole span to its right
 	assert! (..2)..10 == 0..2..10
 
@@ -2040,6 +2052,10 @@ main :: fn() {
 	maybe :: ?int.(42)
 	ok :: !int.(7)
 	broken :: !int.(error("oops"))
+
+	# bare `none`/`error(..)` branches lift into Options/Results
+	half := if n % 2 == 0 { n / 2 } else { none } # ?int
+	port := match key { "port" => 80 } else { error("unknown {key}") } # !int
 
 	# in return position `?T` and `!T` are packs, `(T, bool)` and `(T, ?Error)`
 	# one binding keeps the enum, two split it, and a miss leaves the value zeroed

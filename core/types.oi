@@ -33,6 +33,13 @@ Span[T, S] :< {
 
 	pub collect :: fn(self) []T do self.map { $ }
 
+	## Lists the first `n` elements.
+	## Panics when a closed span holds fewer.
+	names :: fn(self; n: int) []T {
+		if self.end != none && self.len() < n do panic!("{n} names cannot destructure {self}")
+		loop i in ..n do self.nth(i)
+	}
+
 	## The value `i` steps from the start.
 	nth :: fn(self; i: int) T {
 		comp if T == rune || T is Number {

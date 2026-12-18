@@ -237,9 +237,10 @@ fn spans_of_a_type() {
 		full: Span[i8] = ..
 		bytes := ..u8
 		n: u8 = 7
-		print(r, low, full, bytes, [..u8].len(), n in ..u8)
+		big := 300
+		print(r, low, full, bytes, [..u8].len(), n in ..u8, big in ..u8, big.clamp(..u8))
 	};
-	check(src, "3..9 0..5 -128..=127 0..=255 256 true");
+	check(src, "3..9 0..5 -128..=127 0..=255 256 true false 255");
 	fail("r := ..f64", "cannot spread float");
 }
 
@@ -254,4 +255,18 @@ fn spans_fill_arrays() {
 		src,
 		["[1, 2, 3] [a, b] [0, 1, 2] 256 [1, 0, 1]", "[0.0, 1.0] [0.5, 0.0, 1.0]"],
 	);
+}
+
+#[test]
+fn spans_into_names() {
+	let src = oi! {
+		a, b, c := ..
+		d, e := 5..
+		f, g: u8 = ..
+		h, i: u8 = 3..9
+		print(a, b, c, d, e, f + g, h, i)
+	};
+	check(src, "0 1 2 5 6 1 3 4");
+	fail("a, b, c := 3..5", "3 names cannot destructure this span");
+	fail_rt(["r := 0..2", "a, b, c := r"], "3 names cannot destructure 0..2");
 }

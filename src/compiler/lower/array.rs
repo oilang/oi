@@ -279,6 +279,38 @@ impl<'a, M: Module> Translator<'a, M> {
 		Ok((ptr, typ.clone()))
 	}
 
+	// Lower the span literal that typed names take.
+	pub(super) fn typed_names(&mut self, value: &Spanned<Expr>, n: usize) -> Result<Option<TypedVal>, Diagnostic> {
+		if let Expr::Bind { name, typ, value: Some(inner), .. } = &value.0
+			&& let Some((TypeExpr::Tuple(slots), at)) = typ
+			&& let Some(bounds) = inner.0.bounds().filter(|_| name.starts_with('$'))
+		{
+			let elem = self.types.resolve(&slots[0].1, *at)?;
+			if let (None, None, _) = bounds {
+				return self.fixed_lit(std::slice::from_ref(inner), Some((&elem, n)), inner.1).map(Some);
+			}
+			let got = self.range_value(bounds, Some(&elem), inner.1)?;
+			return self.span_names(inner, got, n).map(Some);
+		}
+		Ok(None)
+	}
+
+	// Spread a span into the fixed array taken by `n` names.
+	pub(super) fn span_names(&mut self, rhs: &Spanned<Expr>, got: TypedVal, n: usize) -> Result<TypedVal, Diagnostic> {
+		let Some(elem) = self.span_elem(Some(&got.1)).filter(|_| matches!(got.1, Typ::Struct(..))) else {
+			return Ok(got);
+		};
+		let counted = rhs.0.bounds().and(self.types.const_keys(rhs, None));
+		if counted.is_some_and(|keys| keys.take(n).count() < n) {
+			return fail(format!("{n} names cannot destructure this span"), rhs.1, "too few");
+		}
+
+		let sig = self.resolve_method(&got.1, "names").expect("core::Span.names");
+		let len = self.b.ins().iconst(self.int, n as i64);
+		let (arr, _) = self.emit_call(&sig, &[got.0, len]);
+		self.array_to_fixed(arr, &Typ::FixedArray(Box::new(elem), n), rhs.1)
+	}
+
 	// Count the elements `e` adds to a list, if static.
 	fn known_len(&mut self, e: &Spanned<Expr>) -> Option<usize> {
 		let Expr::Spread(inner) = &e.0 else { return Some(1) };

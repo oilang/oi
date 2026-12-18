@@ -1277,7 +1277,7 @@ impl<'a, M: Module> Translator<'a, M> {
 				let hint = self.through_sum(hint, |t| matches!(t, Typ::Array(_)));
 				let elem = self.span_elem(hint.as_ref());
 				let out = match self.named_type(inner) {
-					Some(typ) => self.type_span(&typ, inner.1)?,
+					Some(typ) => self.type_span(&typ, elem.as_ref(), inner.1)?,
 					None if let Expr::Range { .. } = inner.0 => self.lower(inner, hint.as_ref())?,
 					None => {
 						let operand = self.lower(inner, elem.as_ref().filter(|_| inner.0.anon()))?;

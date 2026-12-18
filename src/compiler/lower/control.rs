@@ -221,10 +221,11 @@ impl<'a, M: Module> Translator<'a, M> {
 	) -> Result<Option<TypedVal>, Diagnostic> {
 		// branches only need to agree on a type if the value is read
 		let want = want && !hint.is_some_and(Typ::is_unit);
+		let lift = if want && hint.is_none() { self.lift(expr) } else { None };
 		self.discard = !want;
 
 		let unit = Typ::unit();
-		let hint = if want { hint } else { Some(&unit) };
+		let hint = if want { hint.or(lift.as_ref()) } else { Some(&unit) };
 		self.header_scoped(|s| match &expr.0 {
 			Expr::If { .. } => s.conditional(expr, hint),
 			Expr::Match { subject, arms, else_body } => {
@@ -236,6 +237,41 @@ impl<'a, M: Module> Translator<'a, M> {
 			}
 			Expr::Labeled { label, body } => s.looped(|s| s.labeled(label, body, expr.1)),
 			_ => unreachable!(),
+		})
+	}
+
+	// Swaps the bare `none` (true) or `error(..)` (false) each branch yields for `unreachable!()`.
+	fn swap_wrappers(&self, tail: &mut Expr) -> Option<bool> {
+		let swap = |body: &mut Vec<Spanned<Expr>>| self.swap_wrappers(&mut body.last_mut()?.0);
+		let none = match tail {
+			Expr::Ident(name) if name == "none" => true,
+			Expr::Call { name, .. } if self.qualify(name) == "core::error" => false,
+			Expr::If { then, els, .. } => return swap(then).or(els.as_mut().and_then(swap)),
+			Expr::Match { arms, else_body, .. } => {
+				let bodies = arms.iter_mut().map(|arm| &mut arm.body).chain(else_body);
+				return bodies.map(swap).fold(None, Option::or);
+			}
+			_ => return None,
+		};
+
+		*tail = Expr::MacroCall { name: "unreachable".into(), args: vec![] };
+		Some(none)
+	}
+
+	// Lifts the type the other branches agree on to the Option or Error named by a bare `none` or `error(..)`
+	fn lift(&mut self, expr: &Spanned<Expr>) -> Option<Typ> {
+		let mut probe = expr.clone();
+		let none = self.swap_wrappers(&mut probe.0)?;
+		if diverges(std::slice::from_ref(&probe)) {
+			return None;
+		}
+
+		let typ = self.type_of(&probe).ok()?;
+		let err = self.ret.as_ref().and_then(|(ret, _)| self.fallible_split(ret)?.1);
+		Some(match none {
+			_ if self.fallible_split(&typ).is_some() => typ,
+			true => self.types.core_enum(role::OPTION, &[typ]),
+			false => self.types.core_enum(role::RESULT, &[typ, err.unwrap_or(Typ::Error)]),
 		})
 	}
 
@@ -2478,6 +2514,9 @@ impl<'a, M: Module> Translator<'a, M> {
 					binds.push((name.clone(), typ.clone(), if after == 0 { at as i32 } else { -after }));
 				}
 				Ok(binds)
+			}
+			(Expr::Tuple(elems), Typ::FixedArray(elem, n)) if elems.len() == *n => {
+				field_binds(elems.iter().map(|(_, e)| (e, &**elem)), 0, 1)
 			}
 			_ if crate::ast::refutable(pat) => fail("this pattern can miss", pat.1, "needs an `or`, `and` or `is`"),
 			_ => fail(

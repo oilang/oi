@@ -939,14 +939,17 @@ impl<'a, M: Module> Translator<'a, M> {
 		*elem == Typ::Rune || self.types.plain_enum(elem) || self.claims(elem, role::NUMBER.path())
 	}
 
-	// Make the span of every `elem`, `T.min..=T.max`.
-	pub(super) fn type_span(&mut self, elem: &Typ, span: Span) -> Result<TypedVal, Diagnostic> {
+	// Make the span of every `elem`, `T.min..=T.max`, widened to an int that holds it.
+	pub(super) fn type_span(&mut self, elem: &Typ, holder: Option<&Typ>, span: Span) -> Result<TypedVal, Diagnostic> {
 		let discs = (self.types.plain_enum(elem).then(|| self.variants_of(elem)))
 			.and_then(|vs| Some((vs.first()?.disc.into(), vs.last()?.disc.into())));
 		let bounds = elem.int_bounds().or((*elem == Typ::Rune).then_some((0, 0x10FFFF))).or(discs);
 		let Some((min, max)) = bounds else {
 			return fail(format!("cannot spread {elem}"), span, "has no span of its own");
 		};
+
+		let fits = |to: &&Typ| (elem.int_bounds().and(to.int_bounds())).is_some_and(|(lo, hi)| lo <= min && max <= hi);
+		let elem = holder.filter(fits).unwrap_or(elem);
 		let ty = cl_type(elem, self.int);
 		let (lo, hi) = (self.int_const(ty, min), self.int_const(ty, max));
 		let step = self.unit_step(elem, span)?;
@@ -984,7 +987,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		};
 
 		if let Some(every) = every {
-			return self.type_span(&every, span);
+			return self.type_span(&every, elem, span);
 		}
 		if let Some((Expr::Range { start: b, end: None, .. }, _)) = end {
 			let start = start.cloned().map(Box::new);
