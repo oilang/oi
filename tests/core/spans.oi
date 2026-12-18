@@ -9,7 +9,7 @@ test! "spans index and slice by position" {
 
 test! "equal by elements" {
 	assert! ..3 == 0..=2
-	assert! 4..4 == 9..2
+	assert! 4..4 == 9..9
 	assert! 0..3 != 0..4
 
 	assert! !(..3).is_empty()

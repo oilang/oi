@@ -41,6 +41,12 @@ fn stepped_ranges() {
 }
 
 #[test]
+fn reversed_literal_span_warns() {
+	assert!(run_streams("[..(4..2)]").1.contains("write `4..3..2`"));
+	fail(["x := 4..2", "print(y)"], "undefined");
+}
+
+#[test]
 fn stepped_pattern_and_membership() {
 	check(
 		[

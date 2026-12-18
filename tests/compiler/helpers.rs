@@ -28,7 +28,7 @@ fn failure(src: impl Lines, at_compile_time: bool, expected: &str) -> String {
 	let out = exec(&src);
 	let err = trim(&out.stderr);
 	// the compiler's own diagnostics carry ariadne's banner; a runtime abort never does
-	let compiled = !err.starts_with("Error:");
+	let compiled = !err.lines().any(|line| line.starts_with("Error:"));
 	assert!(
 		!out.status.success() && compiled == !at_compile_time && err.contains(expected),
 		"expected a {} containing {expected:?}\nsrc:\n{src}\nstatus: {:?}\nstdout:\n{}\nstderr:\n{err}",

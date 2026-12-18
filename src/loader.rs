@@ -759,6 +759,9 @@ impl Loader {
 			if !matches!(item.0, Expr::Comp(_)) {
 				self.block_uses(&m.name, imports, Child::One(&mut item), &mut blocks)?;
 			}
+			if self.main_package(&m.name) {
+				self.countdowns(&mut item.0);
+			}
 
 			// modules
 			if let Expr::Use { name, path, group, with } = &item.0 {
@@ -1037,6 +1040,27 @@ impl Loader {
 			files: blocks,
 			..Scope::default()
 		})
+	}
+
+	// Warn on literal spans that run backwards.
+	fn countdowns(&self, e: &mut Expr) {
+		let mut steps = vec![];
+		e.walk(&mut |e| {
+			let Expr::Range { start: Some(start), end, inclusive } = e else {
+				return;
+			};
+
+			match (&start.0, end.as_deref()) {
+				(Expr::Range { .. }, _) => steps.push(start.1.start),
+				(Expr::Int(first), Some((Expr::Int(last), at))) if first > last && !steps.contains(&start.1.start) => {
+					let to = if *inclusive { "..=" } else { ".." };
+					let note = format!("for a countdown, write `{first}..{}{to}{last}`", first - 1);
+					let diag = Diagnostic::new("span runs backwards", start.1.start..at.end).with_label("empty");
+					diag.with_note(note).warn(&self.program.map);
+				}
+				_ => {}
+			}
+		});
 	}
 
 	// Scope use blocks.

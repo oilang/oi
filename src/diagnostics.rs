@@ -201,8 +201,18 @@ impl Diagnostic {
 		Self::new(err.reason().to_string(), err.span().into_range()).with_label(label)
 	}
 
-	// Render to stderr, rebasing the span into its owning file.
+	// Render to stderr as an error.
 	pub fn report_mapped(&self, map: &SourceMap) -> Reported {
+		self.render(map, ReportKind::Error, Color::Red)
+	}
+
+	// Render to stderr as a warning.
+	pub fn warn(&self, map: &SourceMap) {
+		self.render(map, ReportKind::Warning, Color::Yellow);
+	}
+
+	// Render to stderr, rebasing the span into its owning file.
+	fn render(&self, map: &SourceMap, kind: ReportKind, tint: Color) -> Reported {
 		let (file, span) = map.locate(&self.span);
 		// one diagnostic per line, its span in bytes and 1-based lines and columns of `text`
 		if ERROR_FORMAT.get() == Some(&ErrorFormat::Json) {
@@ -222,6 +232,7 @@ impl Diagnostic {
 				"message": self.message,
 				"label": self.label,
 				"note": self.note,
+				"severity": if let ReportKind::Warning = kind { 2 } else { 1 },
 			});
 			eprintln!("{diag}");
 			return Reported;
@@ -237,13 +248,13 @@ impl Diagnostic {
 		};
 		let config = Config::default().with_color(color).with_index_type(IndexType::Byte);
 
-		let mut builder = Report::build(ReportKind::Error, (id.clone(), span.clone()))
+		let mut builder = Report::build(kind, (id.clone(), span.clone()))
 			.with_config(config)
 			.with_message(&self.message)
 			.with_label(
 				Label::new((id.clone(), span))
 					.with_message(self.label.as_deref().unwrap_or("here"))
-					.with_color(Color::Red),
+					.with_color(tint),
 			);
 
 		let mut sources = vec![(id, &file.src)];
