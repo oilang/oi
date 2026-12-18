@@ -1442,6 +1442,7 @@ impl Loader {
 		m.scope.visible = std::mem::take(&mut m.scope.files[file].1.visible);
 
 		let mut imports = vec![];
+		let body = body.into_iter().flat_map(split_group).collect();
 		let scope = self.add_file(&mut m, &mut imports, body).map_err(|d| self.report([d]))?;
 		m.items.append(&mut rest);
 

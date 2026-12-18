@@ -1037,7 +1037,8 @@ impl<M: Module> Compiler<M> {
 			Param::type_receiver(&mut params);
 
 			if type_params.is_empty() && fill.type_params.is_empty() && claim.recv.is_none() {
-				others.push(FnItem::new(key, scope, (params, params_tuple, ret), (&fill.body, m.1)));
+				let item = FnItem::new(key, scope, (params, params_tuple, ret), (&fill.body, m.1));
+				others.push(FnItem { wheres: &fill.wheres, ..item });
 				continue;
 			}
 
@@ -1535,7 +1536,8 @@ impl<M: Module> Compiler<M> {
 					}
 
 					let sig = (params.clone(), func.params_tuple, ret.clone());
-					others.push(FnItem::new(name.clone(), scope, sig, (&func.body, item.1)))
+					let fn_item = FnItem::new(name.clone(), scope, sig, (&func.body, item.1));
+					others.push(FnItem { wheres: &func.wheres, ..fn_item })
 				}
 				Expr::Doc(_) => {}
 				Expr::Bind {
@@ -1634,7 +1636,7 @@ impl<M: Module> Compiler<M> {
 		plain.into_iter().try_for_each(|e| build_enum(proto, e))?;
 
 		let mut structs: HashMap<String, Vec<FieldDef>> = HashMap::new();
-		let mut pending = struct_items;
+		let mut pending = struct_items.clone();
 		let mut placeholders: HashSet<String> = HashSet::new();
 		let field = |types: &TypeCtx, p: &Param| {
 			let f = types.field(p)?;
@@ -1789,6 +1791,14 @@ impl<M: Module> Compiler<M> {
 
 		let claimed = base.with_world(&self.world);
 		boxed.into_iter().try_for_each(|e| build_enum(claimed, e))?;
+
+		// recheck variant fields that were eagerly resolved on trust and good vibes
+		for (name, fields) in &struct_items {
+			let types = base.with_scope(scope_of(name));
+			for p in fields.iter().filter(|p| matches!(&p.typ, TypeExpr::Name(n) if n.contains('.'))) {
+				types.resolve(&p.typ, p.span)?;
+			}
+		}
 
 		// an extension can't hide the type's own members
 		for (k, exts) in &self.world.extensions {

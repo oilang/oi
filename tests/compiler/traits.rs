@@ -1388,3 +1388,19 @@ fn where_fails_at_the_call() {
 	);
 	assert!(err.contains("<stdin>:2:"), "{err}");
 }
+
+#[test]
+fn where_bounds_any_fn() {
+	let src = oi! {
+		Shape :: trait {}
+		g[T] :: fn(x: T) T where T: Add[int] { x + 1 }
+		k :: fn(x: int) int where int: Shape { x }
+		P :: struct { x: int }
+		P :< {
+			get :: fn(self) int where int: Shape { self.x },
+		}
+	};
+	check([src, "print(g(3))"], "4");
+	fail([src, "print(k(5))"], "`int` does not claim `Shape`");
+	fail([src, "print(P.{ x = 5 }.get())"], "`int` does not claim `Shape`");
+}

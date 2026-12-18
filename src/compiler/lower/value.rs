@@ -1253,8 +1253,17 @@ impl<'a, M: Module> Translator<'a, M> {
 			check_ann_typ(self.types, anns, &vt, value.1)?;
 			return Ok((self.c_addr(value, val, ps.len(), inner)?, target.clone()));
 		}
-		// a variant's constructor builds the refined type
+
+		// variant constructors
 		if let Some((variant, base)) = target.variant() {
+			if let (Expr::StructLit { name, fields, .. }, Typ::Enum(enum_name)) = (&value.0, base)
+				&& name.is_empty()
+			{
+				let args = record_args(fields.to_vec(), value.1);
+				let (val, _) = self.construct_variant(enum_name, variant, &args, value.1)?;
+				return Ok((val, target.clone()));
+			}
+
 			let (val, vt) = self.lower(value, Some(base))?;
 			let built = matches!(&value.0,
 				Expr::EnumShorthand { variant: v, .. }
@@ -1264,7 +1273,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		}
 		let (val, vt) = self.lower(value, Some(target))?;
 
-		// check a return payload before the `?`/`!` wrap drops its closure flag
+		// check return payloads before Option/Result wraps drop closure flags
 		if self.ret.as_ref().is_some_and(|(ret, _)| ret == target) && self.types.happy(target).is_some() {
 			closure_escape(&vt, value.1.into_range(), "returned")?;
 		}

@@ -947,9 +947,10 @@ impl TypeCtx<'_> {
 		// payload variants refine their enum
 		if let Some((head, variant)) = name.rsplit_once('.')
 			&& let Ok(Typ::Enum(e)) = self.named(head, span)
-			&& let Some(v) = self.enums.borrow()[&e].iter().find(|v| v.name == variant).cloned()
+			&& let variants = &self.enums.borrow()[&e]
+			&& (variants.is_empty() || variants.iter().any(|v| v.name == variant))
 		{
-			return match v.payload.is_empty() {
+			return match variants.iter().any(|v| v.name == variant && v.payload.is_empty()) {
 				true => fail(
 					format!("`{name}` has no fields to be a type"),
 					span,

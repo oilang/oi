@@ -670,7 +670,7 @@ pub(crate) fn fold(
 		let at = program.modules.iter().find(|m| m.name == module).map(|m| &m.scope);
 		items.retain_mut(|item| match &item.0 {
 			_ if at.is_some_and(|s| names_in_flight(s.at(item.1), item)) => false,
-			Expr::Fn(Func { name, .. }) => name != "main",
+			Expr::Fn(Func { name, .. }) => name != "main" && !name.ends_with("#comp"),
 			Expr::Bind { mutable: true, .. } => has_main || module != "main",
 			Expr::Bind { name, value: Some(v), .. }
 				if !has_main

@@ -93,6 +93,12 @@ fn file_scope_comp_lands_items() {
 		.check("hi posix 1 2 posix posix");
 
 	fail("comp if math.pi > 3.0 { use math }", "import cycle");
+
+	let src = oi! {
+		comp if true { a :: b :: 1 }
+		main :: fn() { print(a, b) }
+	};
+	check(src, "1 1");
 }
 
 #[test]
@@ -580,6 +586,16 @@ fn comp_folds_generic_instances_called_from_comptime() {
 		print(h())
 	"#};
 	check(src, ["x", "y", "x = 3", "y = 4", "5"]);
+
+	let src = oi! {
+		big :: comp fn(n: int) bool do n > 3
+		f[N: int] :: fn() int {
+			comp if big(N) { 1 } else { 2 },
+		}
+		pick :: comp fn() int do f[5]() + f[1]()
+		print(pick(), f[4]())
+	};
+	check(src, "3 1");
 }
 
 #[test]

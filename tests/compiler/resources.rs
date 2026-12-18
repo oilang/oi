@@ -59,9 +59,10 @@ fn returned_tuple_and_unbound_resources_drop_once() {
 			"f :: open(3)",
 			"t :: (File.{fd = 1}, 2)",
 			"File.{fd = 5}",
+			"print(open(4).fd)",
 			r#"print("end")"#,
 		],
-		["end", "drop 5", "drop 1", "drop 3"],
+		["drop 5", "4", "drop 4", "end", "drop 1", "drop 3"],
 	);
 }
 

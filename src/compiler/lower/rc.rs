@@ -217,6 +217,22 @@ impl<'a, M: Module> Translator<'a, M> {
 		}
 	}
 
+	// Release resource temps made from values past `mark`.
+	pub(super) fn drop_temps(&mut self, mark: usize) {
+		for (var, typ) in self.scopes.last().cloned().unwrap_or_default().into_iter().rev() {
+			let temp = self.temps.iter().find(|(val, owner)| **owner == var && val.index() >= mark);
+			if let Some((&val, _)) = temp
+				&& self.is_resource(&typ)
+				&& !self.is_linear(&typ)
+				&& !self.flagged.contains(&var)
+			{
+				self.untemp(val);
+				let val = self.b.use_var(var);
+				self.release_value(val, &typ);
+			}
+		}
+	}
+
 	// Emit one release for an owned value.
 	pub(super) fn release_value(&mut self, val: Value, typ: &Typ) {
 		let typ = typ.unkeyed();

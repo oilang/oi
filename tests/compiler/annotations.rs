@@ -444,4 +444,5 @@ fn memo_caches_by_args() {
 		print(paths(30, 30, "a"))
 	};
 	check(src, "118264581564861424");
+	assert_clean(src);
 }

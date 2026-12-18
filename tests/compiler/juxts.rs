@@ -54,6 +54,7 @@ fn trailing_fn_in_a_header() {
 		},
 		["all", "none big"],
 	);
+	fail("x := true; print(if x is bool { 1, } else { 2 })", "found '}'");
 }
 
 #[test]

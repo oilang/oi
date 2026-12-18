@@ -14,6 +14,7 @@ impl<'a, M: Module> Translator<'a, M> {
 
 		for (i, stmt) in stmts.iter().enumerate() {
 			let want = i + 1 == stmts.len();
+			let mark = self.b.func.dfg.num_values();
 			let stmt_target = if want { tail } else { None };
 			let zeroed;
 			let stmt = match &stmt.0 {
@@ -190,9 +191,15 @@ impl<'a, M: Module> Translator<'a, M> {
 						};
 
 						if let Some(local) = cell.filter(|l| l.stat && l.typ == typ) {
+							if value.is_none() {
+								self.temp(val, &typ);
+							}
 							let val = self.copy_in(val, &typ);
 							self.untemp(val);
 							self.write_local(&local, val);
+							if self.out.repl.is_none() {
+								self.statics.push(local.clone());
+							}
 							self.vars.insert(name.clone(), local);
 							continue;
 						}
@@ -731,6 +738,10 @@ impl<'a, M: Module> Translator<'a, M> {
 						);
 					}
 				}
+			}
+
+			if !want {
+				self.drop_temps(mark);
 			}
 		}
 

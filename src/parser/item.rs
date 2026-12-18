@@ -37,7 +37,8 @@ pub(super) fn item<'token, I: Tokens<'token>>(
 
 	// fn defs
 	let pred = ident().map(TypeExpr::Name).then_ignore(just(Token::Colon));
-	let wheres = list1(pred.then(p.dotted_name.clone()));
+	let bound = p.dotted_name.clone().then_ignore(bracket(list(p.type_expr.clone())).or_not());
+	let wheres = list1(pred.then(bound));
 	let wheres = just(Token::Ident("where".into())).ignore_then(wheres).or_not();
 	let func = item_head
 		.clone()

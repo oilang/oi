@@ -1021,6 +1021,13 @@ impl<'a, M: Module> Translator<'a, M> {
 				let tplv = self.b.ins().iconst(self.int, tpl as i64);
 				let matched = self.extern_call(expand::RT_QUOTE_MATCH, &[tplv, sv, outs], Some(self.int));
 				let hit = self.b.ins().icmp_imm_s(IntCC::NotEqual, matched.unwrap(), 0);
+
+				for (i, (_, typ)) in names.iter().enumerate() {
+					let (spread, none) = (self.ld_typ(outs, i as i32 * 8, typ), self.b.ins().iconst(self.int, 0));
+					let spread = self.b.ins().select(hit, spread, none);
+					self.temp(spread, typ);
+				}
+
 				let binds = names.into_iter().enumerate().map(|(i, (name, typ))| (name, typ, i as i32 * 8));
 				(hit, Some(((outs, Typ::Ast), binds.collect())))
 			}

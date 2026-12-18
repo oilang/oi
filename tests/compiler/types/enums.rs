@@ -563,6 +563,7 @@ fn variant_types() {
 		area :: fn(c: Shape.circle) f64 { c.radius * c.radius }
 		perimeter :: fn(t: Shape.triangle) f64 { t.0 + t.1 + t.2 }
 		grow :: fn(mut c: Shape.circle) { c.radius = c.radius * 2.0 }
+		H :: struct { c: Shape.circle }
 	};
 	check(
 		[
@@ -578,11 +579,12 @@ fn variant_types() {
 				print(area(.circle.{ radius = 1.0 }))
 				s : Shape = .circle.{ radius = 1.0 }
 				if s is .circle { grow(mut s) }
-				print(s)
+				print(s, H.{ c = .{ radius = 3.0 } }.c.radius)
 			},
 		],
-		["4.0", "12.0", "0.0", "1.0", "circle.{radius = 2.0}"],
+		["4.0", "12.0", "0.0", "1.0", "circle.{radius = 2.0} 3.0"],
 	);
+	fail([shape, "J :: struct { c: Shape.circel }"], "unknown module `Shape`");
 	fail(
 		[shape, "s: Shape = .point", "area(s)"],
 		"expected Shape.circle argument, got Shape",

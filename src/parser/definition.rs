@@ -1074,7 +1074,7 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 	let braces = recursive(|braces| brace(plain.or(braces).repeated()));
 	let body = p.same_line.clone().then(one_of([Token::LBrace, Token::Do]));
 	let fn_head = p.same_line.clone().then(plain).repeated().then(p.same_line.clone());
-	let body_next = fn_head.then(braces).then(body).rewind().ignored();
+	let body_next = fn_head.then(braces).then(body).not().not();
 	let outside = empty().contextual().configure(|_, ctx: &Trails| *ctx != Trails::Off);
 	trail.define(outside.or(body_next).ignore_then(trailing.clone()));
 	let header_trail = trail.clone().map(|func| (None, Some(func))).boxed();
