@@ -279,17 +279,24 @@ impl<'a, M: Module> Translator<'a, M> {
 		Ok((ptr, typ.clone()))
 	}
 
-	// Lower the span literal that typed names take.
+	// Lower the span that typed names take.
 	pub(super) fn typed_names(&mut self, value: &Spanned<Expr>, n: usize) -> Result<Option<TypedVal>, Diagnostic> {
 		if let Expr::Bind { name, typ, value: Some(inner), .. } = &value.0
 			&& let Some((TypeExpr::Tuple(slots), at)) = typ
-			&& let Some(bounds) = inner.0.bounds().filter(|_| name.starts_with('$'))
+			&& name.starts_with('$')
 		{
 			let elem = self.types.resolve(&slots[0].1, *at)?;
-			if let (None, None, _) = bounds {
-				return self.fixed_lit(std::slice::from_ref(inner), Some((&elem, n)), inner.1).map(Some);
-			}
-			let got = self.range_value(bounds, Some(&elem), inner.1)?;
+			let got = match inner.0.bounds() {
+				Some((None, None, _)) => self.fixed_lit(std::slice::from_ref(inner), Some((&elem, n)), inner.1)?,
+				Some(bounds) => self.range_value(bounds, Some(&elem), inner.1)?,
+				None => {
+					let typ = self.type_of(inner)?;
+					if self.span_elem(Some(&typ)) != Some(elem) {
+						return Ok(None);
+					}
+					self.expr(inner)?
+				}
+			};
 			return self.span_names(inner, got, n).map(Some);
 		}
 		Ok(None)

@@ -1054,7 +1054,7 @@ impl<'a, M: Module> Translator<'a, M> {
 	// `lhs in rhs`.
 	pub(super) fn in_op(&mut self, lhs: &Spanned<Expr>, rhs: &Spanned<Expr>) -> Result<TypedVal, Diagnostic> {
 		if let Some(bounds) = rhs.0.bounds()
-			&& !lhs.0.anon()
+			&& (!lhs.0.anon() || matches!(lhs.0, Expr::Int(_) | Expr::Float(_) | Expr::Negative(_)))
 		{
 			let item = self.expr(lhs)?;
 			let (span_val, span_typ) = self.range_value(bounds, Some(&item.1), rhs.1)?;
