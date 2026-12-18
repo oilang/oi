@@ -1,4 +1,4 @@
-test! "write and str" {
+test! "write appends and str reads it back" {
 	b := Buffer.{}
 	loop i in 0..100 { b.write("ab") }
 	assert! b.str().len() == 200
@@ -6,7 +6,7 @@ test! "write and str" {
 	assert! "{b}".ends_with("ab")
 }
 
-test! "write runes and bytes" {
+test! "write takes runes, bytes and byte slices" {
 	b := Buffer.{}
 	b.write('{')
 	b.write('é')
@@ -15,14 +15,14 @@ test! "write runes and bytes" {
 	assert! b.str() == "{{é!ok"
 }
 
-test! "bytes and len" {
+test! "bytes and len reflect what was written" {
 	b := Buffer.{}
 	b.write("hi")
 	assert! b.len() == 2
 	assert! b.bytes()[0] == 104
 }
 
-test! "clear" {
+test! "clear empties the buffer for reuse" {
 	b := Buffer.{}
 	b.write("hi")
 	b.clear()
@@ -31,7 +31,7 @@ test! "clear" {
 	assert! b.str() == "yo"
 }
 
-test! "index" {
+test! "indexing reads and writes a byte" {
 	b := Buffer.{}
 	b.write("hi")
 	b[0] = 72

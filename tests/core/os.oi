@@ -1,6 +1,6 @@
 use os
 
-test! "os" {
+test! "env, cwd, pid and sh reach the process" {
 	os.set_env("OI_TEST_VAR", "yo")
 	assert! os.env("OI_TEST_VAR") == "yo"
 	assert! os.env("OI_NOPE") == none

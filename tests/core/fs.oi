@@ -1,27 +1,36 @@
 use fs
 
-test! "read" {
+test! "read returns contents or a cannot-open error" {
 	me :: src!().file
 	assert! fs.read(me)?.contains("use fs")
 	assert! fs.read_bytes(me)?[0] == 117
 	assert! fs.read("nope.txt") == error("cannot open nope.txt")
 }
 
-test! "write" {
-	d : fs.Path : "/tmp/oi_fs_dir"
+test! "write and append replace then extend a file" {
+	dir := require! fs.temp_dir()
+	file :: dir.path / "a.txt"
 
-	fs.mkdir(d)
-	fs.write(d / "a.txt", "hi\n")
-	fs.append(d / "a.txt", "yo")
-	assert! fs.read(d / "a.txt") == "hi\nyo"
-	assert! fs.list(d) == [ "a.txt" ]
-
-	fs.remove(d / "a.txt")
-	fs.remove(d)
-	assert! !fs.exists(d)
+	fs.write(file, "hi\n")
+	fs.append(file, "yo")
+	assert! fs.read(file) == "hi\nyo"
+	assert! fs.list(dir.path) == [ "a.txt" ]
 }
 
-test! "path" {
+test! "temp dir and file are removed with their contents on drop" {
+	made :: fn() !(fs.Path, fs.Path) {
+		dir := fs.temp_dir()?
+		file := fs.temp_file()?
+		fs.mkdir(dir.path / "sub")
+		fs.write(dir.path / "sub/a.txt", "x")
+		(dir.path, file.path)
+	}
+	(dir, file) :: made()?
+	assert! !fs.exists(dir)
+	assert! !fs.exists(file)
+}
+
+test! "path splits into parent, name and ext" {
 	p : fs.Path : "a/b.txt"
 	assert! p.parent() == "a"
 	assert! p.name() == "b.txt"
@@ -36,26 +45,25 @@ test! "path" {
 	assert! !fs.exists("{tmp}/oi_nope")
 }
 
-test! "open" {
-	d : fs.Path : "/tmp/oi_fs_lines.txt"
+test! "open reads lines of any length" {
+	file := require! fs.temp_file()
 
 	long :: "x".repeat(5000)
-	fs.write(d, "a\r\n\n{long}\nend")
-	got := loop line in fs.open(d)?.lines() do line.len()
+	fs.write(file.path, "a\r\n\n{long}\nend")
+	got := loop line in fs.open(file.path)?.lines() do line.len()
 	assert! got == [1 0 5000 3]
 
-	fs.remove(d)
 	assert! fs.open("nope.txt") == error("cannot open nope.txt")
 }
 
-Flaky :: struct {}
-Flaky : Read < {
-	read :: fn(mut self; buf: []u8) (n: int, err: ?Error) {
-		(0, error("boom"))
-	}
-}
-
 test! "lines surfaces a read error" {
+	Flaky :: struct {}
+	Flaky : Read < {
+		read :: fn(mut self; buf: []u8) (n: int, err: ?Error) {
+			(0, error("boom"))
+		}
+	}
+
 	lines := Flaky.{}.lines()
 	assert! lines.next() == none
 	assert! lines.err != none

@@ -58,3 +58,17 @@ settle[T] :: fn(result: T) {
 		_ => {},
 	}
 }
+
+## Unwraps a `?T` or `!T`, failing the test with the expression's source and its error.
+pub require! :: fn(expr: Ast) Ast {
+	`%expr or panic!(core.blame(%{expr.src}, $))`
+}
+
+## The failure message of a `require!`.
+pub blame[E] :: fn(src: string, cause: E) string {
+	comp if E == () {
+		"require! {src} was none"
+	} else {
+		"require! {src}: {cause}{origin(cause)}"
+	}
+}

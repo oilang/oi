@@ -1,13 +1,15 @@
 with use scan
 
-test! "alpha then number" {
+test! "alpha and int patterns bind adjacent captures" {
 	"{op: Alpha}{n: int}" := "jmp12" or panic!("miss")
-	assert! "{op}" == "jmp" && n == 12
+	assert! "{op}" == "jmp"
+	assert! n == 12
 }
 
-test! "word" {
+test! "word captures identifiers around a literal" {
 	"{name: Word} = {n: int}" := "x_1 = 4" or panic!("miss")
-	assert! "{name}" == "x_1" && n == 4
+	assert! "{name}" == "x_1"
+	assert! n == 4
 }
 
 test! "space soaks uneven spacing" {
@@ -15,6 +17,7 @@ test! "space soaks uneven spacing" {
 	assert! a + b == 3
 }
 
-test! "empty run misses" {
-	assert! "12" !is "{_: Alpha}{n: int}" && "ab12" is "{_: Alpha}{n: int}"
+test! "a pattern misses when a run is empty" {
+	assert! "12" !is "{_: Alpha}{n: int}"
+	assert! "ab12" is "{_: Alpha}{n: int}"
 }

@@ -4,7 +4,7 @@ use libc
 
 Job :: struct { id: int }
 
-test! "threads and chans" {
+test! "spawn runs on a thread and chans carry jobs" {
 	ch := sync.Chan[Job].{ cap = 2 }
 	t := sync.spawn! {
 		sum := 0
@@ -12,13 +12,11 @@ test! "threads and chans" {
 		sum
 	}
 
-	loop i in 0..5 { ch <- Job.{ id = i } or panic!("closed") }
+	loop i in 0..5 { require! ch <- Job.{ id = i } }
 	ch.close()
 	assert! t.wait() == 10
 
-	failed := false
-	ch <- Job.{ id = 0 } or { failed = true }
-	assert! failed
+	assert! (ch <- Job.{ id = 0 }) == error("closed")
 }
 
 test! "spawn captures are unshared" {
@@ -29,18 +27,18 @@ test! "spawn captures are unshared" {
 		xs[0]
 	}
 	xs[0] = 100
-	ch <- 0 or panic!("closed")
+	require! ch <- 0
 	assert! t.wait() == 1
 }
 
-test! "wait on many" {
+test! "wait collects results in order" {
 	ts := loop i in 0..4 do sync.spawn! i * i
 	assert! ts.wait() == [0 1 4 9]
 }
 
 test! "each runs every item" {
 	seen := sync.Chan[int].{}
-	sync.each([1 2 3]) { seen <- $ * 2 or panic!("closed") }
+	sync.each([1 2 3]) { require! seen <- $ * 2 }
 	seen.close()
 	total := 0
 	loop n in seen { total += n }
@@ -51,20 +49,20 @@ test! "chan copies share a queue" {
 	ch := sync.Chan[Job].{}
 	{
 		c := ch
-		c <- Job.{ id = 7 } or panic!("closed")
+		require! c <- Job.{ id = 7 }
 	}
-	assert! (ch.recv() or panic!("empty")).id == 7
+	assert! (require! ch.recv()).id == 7
 }
 
-test! "try, within and closed" {
+test! "try_send fails once closed and try_recv drains" {
 	ch := sync.Chan[int].{ cap = 1 }
 	assert! ch.recv_within(1.ms()) == none
 
-	ch.try_send(1) or panic!("full")
-	failed := false
-	ch.try_send(2) or { failed = true }
+	require! ch.try_send(1)
+	assert! ch.try_send(2) == error("closed")
 	ch.close()
-	assert! failed && ch.closed() && ch.try_recv() == 1
+	assert! ch.closed()
+	assert! ch.try_recv() == 1
 }
 
 test! "group wait" {
@@ -94,7 +92,10 @@ test! "poll" {
 	ch <- 1 or ()
 	ch.close()
 	a := sync.after(0.ns())
-	assert! x == 2 && ch.poll() == 1 && ch.poll() == ?int.(none) && a.poll() != none
+	assert! x == 2
+	assert! ch.poll() == 1
+	assert! ch.poll() == ?int.(none)
+	assert! a.poll() != none
 }
 
 test! "select" {
@@ -106,7 +107,8 @@ test! "select" {
 	got := sync.select! { m := <-ch => m or 0, sync.after(1000.ms()) => -1 }
 	late := sync.select! { m := <-ch => m or 0, sync.after(10.ms()) => -1 }
 	t.wait()
-	assert! got == 1 && late == 7
+	assert! got == 1
+	assert! late == 7
 }
 
 test! "select arms break the caller's loop" {
@@ -117,7 +119,8 @@ test! "select arms break the caller's loop" {
 		sync.select! { m := <-ch => { n = m or 0; break }, _ => () }
 	}
 	r := loop sync.select! { m := <-ch => break 1, _ => break 2 }
-	assert! n == 5 && r == 2
+	assert! n == 5
+	assert! r == 2
 }
 
 test! "group poll keeps order" {

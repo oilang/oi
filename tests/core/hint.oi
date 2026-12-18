@@ -1,6 +1,6 @@
 use hint
 
-test! "hints" {
+test! "select picks by condition and black_box passes its input through" {
 	assert! hint.select(true, -1, 1) == -1
 	assert! hint.select(false, "a", "b") == "b"
 	if hint.black_box(2.5) != 2.5 do hint.cold_path()

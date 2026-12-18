@@ -18,6 +18,8 @@ pub readdir : fn(dir: ptr) ptr : foreign
 pub closedir : fn(dir: ptr) i32 : foreign
 pub remove : fn(path: cstr) i32 : foreign
 pub mkdir : fn(path: cstr, mode: u32) i32 : foreign
+pub mkdtemp : fn(template: cstr) ptr : foreign
+pub mkstemp : fn(template: cstr) i32 : foreign
 
 # descriptors
 pub pipe : fn(fds: ptr) i32 : foreign

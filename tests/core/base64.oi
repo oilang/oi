@@ -1,22 +1,27 @@
 use encoding.base64.{ encode, decode }
 
-test! "rfc 4648 vectors" {
-	vectors :: [ "" "f" "fo" "foo" "foob" "fooba" "foobar" ]
-	encoded :: [ "" "Zg==" "Zm8=" "Zm9v" "Zm9vYg==" "Zm9vYmE=" "Zm9vYmFy" ]
-	loop i in 0..vectors.len() {
-		assert! encode(vectors[i]) == encoded[i]
-		assert! decode(encoded[i]) == vectors[i]
+test! "encode and decode match the rfc 4648 vectors" {
+	loop (raw, want) in [
+		("", ""),
+		("f", "Zg=="),
+		("fo", "Zm8="),
+		("foo", "Zm9v"),
+		("foob", "Zm9vYg=="),
+		("fooba", "Zm9vYmE="),
+		("foobar", "Zm9vYmFy"),
+	] {
+		assert! encode(raw) == want
+		assert! decode(want) == raw
 	}
-	assert! decode("Zg") == "f"
 }
 
-test! "url alphabet" {
+test! "url = true swaps the alphabet" {
 	raw :: string.([ u8.(251) 255 ])
 	assert! encode(raw) == "+/8="
 	assert! encode(raw, url = true) == "-_8="
 	assert! decode("-_8=", url = true) == raw
 }
 
-test! "bad input" {
+test! "decode reports a bad character" {
 	assert! decode("Zm9v!") == error("base64: bad char at 4")
 }

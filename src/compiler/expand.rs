@@ -1521,6 +1521,7 @@ pub(crate) extern "C" fn rt_ast_method(a: *mut Spanned<Expr>, m: *const runtime:
 	let at = |e: Expr, span: Span| leak((e, span)) as i64;
 	let ast = |e: Expr| at(e, Span::default());
 	let list = |ptrs: Vec<i64>| runtime::array_of(&ptrs, 8) as i64;
+	let text = |s: &str| runtime::str_new(runtime::system_allocator(), s.as_bytes()) as i64;
 	let asts = |es: &mut dyn Iterator<Item = &Spanned<Expr>>| list(es.map(|e| leak(e.clone()) as i64).collect());
 	let pair = |(key, value): &(Spanned<Expr>, Spanned<Expr>)| {
 		let (key, value) = (Box::new(key.clone()), Box::new(value.clone()));
@@ -1536,10 +1537,8 @@ pub(crate) extern "C" fn rt_ast_method(a: *mut Spanned<Expr>, m: *const runtime:
 
 	match (m, subject) {
 		(b"notes", _) => asts(&mut notes.iter()),
-		(b"doc", _) => {
-			let doc = MAP.with_borrow(|map| map.docs(span.start).join("\n"));
-			runtime::str_new(runtime::system_allocator(), doc.as_bytes()) as i64
-		}
+		(b"doc", _) => MAP.with_borrow(|map| text(&map.docs(span.start).join("\n"))),
+		(b"src", _) => MAP.with_borrow(|map| text(map.locate_span(span.into_range()).3)),
 		(b"typ", Expr::Bind { typ: Some((t, _)), .. } | Expr::Fn(Func { ret: Some((t, _)), .. })) => ast(type_ast(t)),
 		(b"typ", Expr::TypePat(TypeExpr::Array(t) | TypeExpr::FixedArray(t, _))) => ast(type_ast(t)),
 		(b"typ", Expr::Fn(Func { ret: None, .. })) => ast(Expr::TypePat(TypeExpr::Tuple(vec![]))),
@@ -1568,11 +1567,10 @@ pub(crate) extern "C" fn rt_ast_method(a: *mut Spanned<Expr>, m: *const runtime:
 				Expr::Negative(v) if let Expr::Float(n) = v.0 => (-n).to_string(),
 				_ => flag("`.str()` needs an Ast holding a name or literal", String::new()),
 			};
-			let s = match e {
+			text(&match e {
 				Expr::Assign { key, value } => format!("{} = {}", lit(&key.0, true), lit(&value.0, true)),
 				e => lit(e, false),
-			};
-			runtime::str_new(runtime::system_allocator(), s.as_bytes()) as i64
+			})
 		}
 		(
 			b"name",

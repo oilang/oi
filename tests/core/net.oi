@@ -1,6 +1,6 @@
 use net
 
-test! "loopback" {
+test! "loopback sockets carry bytes and read empty after close" {
 	l :: net.listen(40917) or { return }
 	c :: net.connect("localhost", 40917) or { return }
 	bytes := string.([u8.(0) 0xff 0x81])

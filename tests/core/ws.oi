@@ -3,7 +3,7 @@ use core.net
 use core.hash
 use encoding.base64
 
-test! "echo, ping and close" {
+test! "client masks frames, answers pings and reassembles fragments" {
 	# a fixed generator makes the key and the "ZZZZ" mask known, so kernel buffers stand in for a server thread
 	ctx :: .{ ..ctx, rand = Rng.{ proc = @c fn(data: ptr) u64 { 90 }, data = ptr.(0) } }
 	key :: base64.encode("ZZZZZZZZZZZZZZZZ")
@@ -18,10 +18,12 @@ test! "echo, ping and close" {
 	server.write("HTTP/1.1 101 OK\r\nSec-Websocket-Accept: {accept}\r\nSec-WebSocket-Protocol: rex.v1\r\n\r\n{echo}")?
 	socket := ws.connect(client, "localhost", "/", ["rex.v1"])?
 	ping :: socket.recv()?
-	assert! ping.ping && ping.data == ""
+	assert! ping.ping
+	assert! ping.data == ""
 	socket.pong(ping.data)?
 	message :: socket.recv()?
-	assert! message.data == text && !message.binary
+	assert! message.data == text
+	assert! !message.binary
 	socket.send(text, false)?
 	socket.close()
 
@@ -30,6 +32,8 @@ test! "echo, ping and close" {
 	sent :: string.([u8.(0x81) 0xfe 0 200]) + "ZZZZ" + (loop _ in 0..100 do "53").join("")
 	closing :: string.([u8.(0x88) 0x82]) + "ZZZZY" + string.([u8.(0xb2)])
 	got :: server.read()?
-	assert! got.contains("Sec-WebSocket-Key: {key}\r\n") && got.contains("Sec-WebSocket-Protocol: rex.v1\r\n") && got.ends_with(pong + sent + closing)
+	assert! got.contains("Sec-WebSocket-Key: {key}\r\n")
+	assert! got.contains("Sec-WebSocket-Protocol: rex.v1\r\n")
+	assert! got.ends_with(pong + sent + closing)
 	listener.close()
 }

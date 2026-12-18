@@ -37,5 +37,6 @@ test! "writes one column through a row" {
 	ps: @soa []Particle = .[ .{ life = 1 } .{ life = 2 } ]
 	ps[1].life -= 0.5
 	kill(mut ps[0])
-	assert! ps.life[0] == 0 && ps.life[1] == 1.5
+	assert! ps.life[0] == 0
+	assert! ps.life[1] == 1.5
 }

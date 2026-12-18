@@ -19,7 +19,7 @@ echoes :: fn(fd: i32) bool {
 	(unsafe buf.offset(12).read[u32]() & 8) != 0
 }
 
-test! "raw and restore" {
+test! "raw turns echo off until restore" {
 	[_ replica] := pty()
 	saved :: tty.raw(replica)?
 	assert! !echoes(replica)
@@ -27,7 +27,7 @@ test! "raw and restore" {
 	assert! echoes(replica)
 }
 
-test! "resizes" {
+test! "resizes sends the size on SIGWINCH" {
 	[_ replica] := pty()
 	# an earlier thread must not swallow the signal
 	discard sync.spawn! { time.sleep(50.ms()) }
@@ -37,10 +37,10 @@ test! "resizes" {
 	# TIOCSWINSZ
 	assert! unsafe libc.ioctl(replica, 0x5414, buf) == 0
 	discard unsafe libc.kill(unsafe libc.getpid(), 28)
-	assert! (resized.recv() or panic!("closed")).cols == 80
+	assert! (require! resized.recv()).cols == 80
 }
 
-test! "input" {
+test! "input yields typed keys, then none at eof" {
 	[primary replica] := pty()
 	keys := tty.input(replica)
 	discard unsafe libc.write(primary, "hi\n".ptr, 3)

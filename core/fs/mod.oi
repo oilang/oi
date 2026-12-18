@@ -111,3 +111,52 @@ pub list :: fn(path: Path) ![]string {
 	_ := unsafe libc.closedir(d)
 	out
 }
+
+## A fresh directory under `$TMPDIR`, removed with its contents when dropped.
+pub TempDir :: struct { pub path: Path }
+
+TempDir : Drop < {
+	drop :: fn(mut self) { wipe(self.path) }
+}
+
+wipe :: fn(path: Path) {
+	loop name in list(path) or [] {
+		kid :: path / name
+		remove(kid) or wipe(kid)
+	}
+	discard remove(path)
+}
+
+temp_template :: fn() cstr {
+	env :: unsafe libc.getenv("TMPDIR".cstr())
+	root :: if env.is_null() do "/tmp" else do unsafe cstr.(env).str()
+	"{root}/oi.XXXXXX".cstr()
+}
+
+## Make a fresh directory.
+pub temp_dir :: fn() !TempDir {
+	template :: temp_template()
+	made :: unsafe libc.mkdtemp(template)
+	check(!made.is_null(), "create", "a temp dir")?
+
+	TempDir.{ path = Path.(unsafe cstr.(made).str()) }
+}
+
+## A fresh file under `$TMPDIR`, open for reading and writing, unlinked when dropped.
+pub TempFile :: struct { File, pub path: Path }
+
+TempFile : Drop < {
+	drop :: fn(mut self) { discard remove(self.path) }
+}
+
+## Make a fresh file.
+pub temp_file :: fn() !TempFile {
+	template :: temp_template()
+	fd :: unsafe libc.mkstemp(template)
+	check(fd >= 0, "create", "a temp file")?
+
+	TempFile.{
+		File.{ fd },
+		path = Path.(unsafe template.str()),
+	}
+}

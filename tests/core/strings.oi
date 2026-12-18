@@ -1,23 +1,27 @@
-test! "is empty" {
+test! "only the empty string is empty" {
 	assert! "".is_empty()
 	assert! !"hi".is_empty()
 }
 
-test! "first and last" {
+test! "first and last take bytes from each end, whole runes only" {
 	assert! "hi there".first() == "h"
 	assert! "hi there".first(4) == "hi t"
 	assert! "hi there".last() == "e"
 	assert! "hi there".last(4) == "here"
-	assert! "c\u{2603}ea".first(2) == "c\u{2603}" && "c\u{2603}ea".last(3) == "\u{2603}ea"
-	assert! "hi".first(5) == "hi" && "hi".last(5) == "hi"
+	assert! "c\u{2603}ea".first(2) == "c\u{2603}"
+	assert! "c\u{2603}ea".last(3) == "\u{2603}ea"
+	assert! "hi".first(5) == "hi"
+	assert! "hi".last(5) == "hi"
 }
 
-test! "rune at byte offset" {
-	assert! "ciea".at(2) == 'e' && "ciea".at(2).str() == "e"
-	assert! "c\u{2603}ea".at(1) == '\u{2603}' && "c\u{2603}ea".at(2) == '\u{fffd}'
+test! "at reads the rune at a byte offset, or a replacement mid-rune" {
+	assert! "ciea".at(2) == 'e'
+	assert! "ciea".at(2).str() == "e"
+	assert! "c\u{2603}ea".at(1) == '\u{2603}'
+	assert! "c\u{2603}ea".at(2) == '\u{fffd}'
 }
 
-test! "searching" {
+test! "contains, starts_with and ends_with match substrings" {
 	assert! "hello".contains("hell")
 	assert! !"hello".contains("xyz")
 	assert! "hello".starts_with("he")
@@ -26,65 +30,79 @@ test! "searching" {
 	assert! !"hello".ends_with("he")
 }
 
-test! "cutting" {
-	assert! "k=v=w".find("=") == 1 && "kv".find("=") == none
+test! "find and cut split at the first or last match" {
+	assert! "k=v=w".find("=") == 1
+	assert! "kv".find("=") == none
 	assert! "k=v=w".cut("=") == ("k", "v=w")
-	assert! "=v".cut("=") == ("", "v") && "k=".cut("=") == ("k", "")
+	assert! "=v".cut("=") == ("", "v")
+	assert! "k=".cut("=") == ("k", "")
 	assert! "kv".cut("=") == none
-	assert! "a.b.oi".find_last(".") == 3 && "ab".find_last(".") == none
-	assert! "a.b.oi".cut_last(".") == ("a.b", "oi") && "ab".cut_last(".") == none
-	assert! "aaaa".find_all("aa").collect() == [0, 2] && "a, b, c".find_all(", ").count() == 2
+
+	assert! "a.b.oi".find_last(".") == 3
+	assert! "ab".find_last(".") == none
+	assert! "a.b.oi".cut_last(".") == ("a.b", "oi")
+	assert! "ab".cut_last(".") == none
+
+	assert! "aaaa".find_all("aa").collect() == [0, 2]
+	assert! "a, b, c".find_all(", ").count() == 2
 	assert! "ab".find_all("").count() == 0
-	assert! "v1.2".cut_prefix("v") == "1.2" && "v1".cut_prefix("") == "v1"
+
+	assert! "v1.2".cut_prefix("v") == "1.2"
+	assert! "v1".cut_prefix("") == "v1"
 	assert! "1.2".cut_prefix("v") == none
-	assert! "a.oi".cut_suffix(".oi") == "a" && "a.rs".cut_suffix(".oi") == none
+	assert! "a.oi".cut_suffix(".oi") == "a"
+	assert! "a.rs".cut_suffix(".oi") == none
 }
 
-test! "casing" {
+test! "upper and lower change letter case" {
 	assert! "Hi There!".upper() == "HI THERE!"
 	assert! "Hi There!".lower() == "hi there!"
 }
 
-test! "trim" {
+test! "trim strips whitespace from either end" {
 	assert! "  pad\t\n".trim() == "pad"
 	assert! "".trim() == ""
-	assert! " a ".trim_start() == "a " && " a ".trim_end() == " a"
+	assert! " a ".trim_start() == "a "
+	assert! " a ".trim_end() == " a"
 }
 
-test! "replace" {
+test! "replace swaps every non-overlapping match" {
 	assert! "a-b-c".replace("-", "+") == "a+b+c"
 	assert! "aaa".replace("aa", "b") == "ba"
 	assert! "abc".replace("", "x") == "abc"
 	assert! "a-b-c".replace("-") == "abc"
 }
 
-test! "split" {
+test! "split on a separator, or into runes on empty" {
 	assert! "a,b,,c".split(",") == ["a" "b" "" "c"]
 	assert! "héy".split("") == ["h" "é" "y"]
 	assert! "".split("") == []
 }
 
-test! "lines" {
+test! "lines drop line endings and the trailing newline" {
 	assert! "a\r\n\nb\n".lines().collect() == ["a" "" "b"]
 	assert! "".lines().collect() == []
 
 	lines := "ab\ncde".lines()
-	assert! lines.first() == "ab" && lines.last() == "cde" && lines.count() == 2
+	assert! lines.first() == "ab"
+	assert! lines.last() == "cde"
+	assert! lines.count() == 2
 	assert! "".lines().first() == none
 }
 
-test! "parsing" {
+test! "try_from parses numbers and bools or reports the input" {
 	assert! i8.try_from("-42") == -42
 	assert! int.try_from("+4") == 4
 	assert! u8.try_from("300") == ParseError.{ input = "300", want = "u8" }
 	assert! f32.try_from("-2.5") == -2.5
 	assert! float.try_from("2.") == ParseError.{ input = "2.", want = "float" }
 	assert! int.try_from("4x") == ParseError.{ input = "4x", want = "int" }
-	assert! bool.try_from("true") == true && bool.try_from("falsey") == ParseError.{ input = "falsey", want = "bool" }
+	assert! bool.try_from("true") == true
+	assert! bool.try_from("falsey") == ParseError.{ input = "falsey", want = "bool" }
 	assert! ParseError.{ input = "4x", want = "int" }.message() == "`4x` doesn't read as int"
 }
 
-test! "runes" {
+test! "runes decode every encoded width" {
 	snow : rune : '\u{2603}'
 	assert! snow.bytes() == [ 0xe2, 0x98, 0x83 ]
 
@@ -100,7 +118,7 @@ test! "runes" {
 	assert! out == s.runes()
 }
 
-test! "string16" {
+test! "string16 counts utf-16 units and iterates runes" {
 	s: string16 = "hé😀"
 	assert! s.len() == 4
 	assert! s.0 == [104 233 0xd83d 0xde00]
@@ -108,48 +126,59 @@ test! "string16" {
 	assert! (loop r in s do r).len() == 3
 }
 
-test! "arbitrary bytes" {
+test! "strings hold arbitrary bytes and key maps" {
 	s := string.([u8.(0x81) 0 0xff])
-	assert! s.len() == 3 && []u8.(s[1..3]) == [0 0xff]
+	assert! s.len() == 3
+	assert! []u8.(s[1..3]) == [0 0xff]
 	assert! "<{s}>" == "<" + s + ">"
 	seen: [string]int
 	seen[s] = 1
 	seen[s[0..1]] = 2
-	assert! seen[s] == 1 && seen.len() == 2
+	assert! seen[s] == 1
+	assert! seen.len() == 2
 }
 
 lowest[T: Cmp] :: fn(a: T, b: T) T {
 	if b < a do b else do a
 }
 
-test! "ordering" {
-	assert! "B" < "a" && "ab" > "a" && "a" <= "a" && !("a" < "")
+test! "strings order bytewise and work as Cmp" {
+	assert! "B" < "a"
+	assert! "ab" > "a"
+	assert! "a" <= "a"
+	assert! !("a" < "")
 	assert! lowest("b", "a") == "a"
 }
 
-test! "rune predicates" {
-	assert! '7'.is_digit() && !'x'.is_digit()
-	assert! 'q'.is_alpha() && 'Q'.is_alpha() && !'7'.is_alpha()
-	assert! 'Q'.is_upper() && !'q'.is_upper()
-	assert! '\t'.is_space() && !'x'.is_space() && !'\u{120}'.is_space()
+test! "runes classify as digit, alpha, upper and space" {
+	assert! '7'.is_digit()
+	assert! !'x'.is_digit()
+	assert! 'q'.is_alpha()
+	assert! 'Q'.is_alpha()
+	assert! !'7'.is_alpha()
+	assert! 'Q'.is_upper()
+	assert! !'q'.is_upper()
+	assert! '\t'.is_space()
+	assert! !'x'.is_space()
+	assert! !'\u{120}'.is_space()
 	assert! '7'.digit() == 7
 	assert! 'x'.digit() == none
 }
 
-test! "words" {
+test! "words split on runs of whitespace" {
 	assert! " a  b\t\nc ".words() == ["a" "b" "c"]
 	assert! "one".words() == ["one"]
 	assert! "  ".words() == []
 	assert! "".words() == []
 }
 
-test! "reverse by rune" {
+test! "reverse flips runes, not bytes" {
 	assert! "abc".reverse() == "cba"
 	assert! "h☃i".reverse() == "i☃h"
 	assert! "".reverse() == ""
 }
 
-test! "pad" {
+test! "pad fills to a width by runes, left by default" {
 	assert! "7".pad(3, "0") == "007"
 	assert! "7".pad(3) == "  7"
 	assert! "abc".pad(2) == "abc"

@@ -1,6 +1,6 @@
 use regex
 
-test! "rext replies" {
+test! "terminal replies match at their offsets" {
 	replies :: regex.compile(
 		r"\x1b\[\??\d+;\d+R|\x1b\[[?>=][\d;]*c|\x1b\[\?[\d;]*\$y|\x1b\[\?\d*u|" +
 		r"\x1b\][\d;]*rgb:[\da-fA-F/]*(\x07|\x1b\\)|\x1bP[^\x1b]*\x1b\\",
@@ -11,7 +11,7 @@ test! "rext replies" {
 	assert! !replies.matches("\x1b[A")
 }
 
-test! "basics" {
+test! "compile finds leftmost matches and reports a bad pattern" {
 	r :: regex.compile("^(?:ab|a)+c?$")?
 	assert! r.find("abac") == (0, 4)
 	assert! !r.matches("abx")

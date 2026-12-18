@@ -1,24 +1,24 @@
 use math
 use math.{BigInt, Quat, Vec2, Vec3, Vec4}
 
-test! "constants" {
+test! "pi is about 3.14" {
 	assert! math.pi > 3.1
 	assert! math.pi < 3.2
 }
 
-test! "abs" {
+test! "abs drops the sign" {
 	assert! math.abs(4) == 4
 	assert! math.abs(-6.9) == 6.9
 }
 
-test! "min max" {
+test! "min and max pick the smaller and larger" {
 	assert! math.min(3, 7) == 3
 	assert! math.min(7.2, 3.2) == 3.2
 	assert! math.max(3, 7) == 7
 	assert! math.max(7.2, 3.2) == 7.2
 }
 
-test! "clamp" {
+test! "clamp pins a value into an inclusive or exclusive range" {
 	assert! math.clamp(-1, 0..=10) == 0
 	assert! math.clamp(5.2, 0.0..=10.2) == 5.2
 	assert! 11.clamp(0..=10) == 10
@@ -26,7 +26,7 @@ test! "clamp" {
 	assert! 0.5.clamp(1.0..=2.0) == 1.0
 }
 
-test! "roots and rounding" {
+test! "roots, rounding, lerp, sign and wrap helpers" {
 	assert! math.abs(math.sqrt(2) - math.sqrt2) < 1e-15
 	assert! math.hypot(3, 4) == 5
 	assert! math.round(-2.5) == -3
@@ -50,7 +50,7 @@ test! "roots and rounding" {
 	assert! math.abs(math.acos(0.5) - math.pi / 3) < 1e-12
 }
 
-test! "wrapping and closeness" {
+test! "fract and wrap fold into a range, is_close compares within a tolerance" {
 	assert! math.fract(-1.25) == 0.75
 	assert! math.wrap(-0.5, 0.0, 2.0) == 1.5
 
@@ -64,7 +64,7 @@ test! "wrapping and closeness" {
 	assert! math.modulo_euclid(-7, -2) == 1
 }
 
-test! "division flavors" {
+test! "truncated, floored and euclid division differ on negatives" {
 	loop (numer, denom, truncated, floored, euclid) in [(7 2 1 1 1) (-7 2 -1 1 1) (7 -2 1 -1 1) (-7 -2 -1 -1 1)] {
 		assert! math.modulo_truncated(numer, denom) == truncated
 		assert! math.modulo_floored(numer, denom) == floored
@@ -81,7 +81,7 @@ test! "division flavors" {
 	assert! math.egcd(240, 46) == (2, -9, 47)
 }
 
-test! "log1p expm1 and inverse hyperbolics" {
+test! "log1p and expm1 stay exact near zero, inverse hyperbolics round-trip" {
 	assert! math.log1p(1e-20) == 1e-20
 	assert! math.expm1(1e-20) == 1e-20
 	assert! math.is_close(math.log1p(1e-10), 9.9999999995e-11, 1e-15)
@@ -98,7 +98,7 @@ test! "log1p expm1 and inverse hyperbolics" {
 	assert! math.is_close(math.asinh(1e10), 23.718998110500402)
 }
 
-test! "easing and snapping" {
+test! "easing, snapping and damping curves hit their endpoints" {
 	assert! math.smootherstep(0, 4, 2) == 0.5
 	assert! math.snap(7.3, 0.5) == 7.5
 	assert! math.ping_pong(7, 4) == 1
@@ -107,7 +107,7 @@ test! "easing and snapping" {
 	assert! math.is_close(math.damp(0, 10, 2, 0.5), 10 - 10 / math.e)
 }
 
-test! "cbrt and hyperbolics" {
+test! "cbrt and hyperbolics handle small and large inputs" {
 	assert! math.cbrt(27) == 3
 	assert! math.cbrt(-8) == -2
 
@@ -118,7 +118,7 @@ test! "cbrt and hyperbolics" {
 	assert! math.tanh(-50) == -1
 }
 
-test! "vectors" {
+test! "vectors do componentwise arithmetic, dot, cross and print" {
 	a :: Vec3.{1.0, 2.0, 3.0}
 	assert! math.Vec3.{1.0, 2.0, 3.0} == a
 	assert! a + a - a * a / a == a
@@ -137,7 +137,7 @@ test! "vectors" {
 	assert! "{a} {b}" == "(1.0, 2.0, 3.0) (3, 4)"
 }
 
-test! "quaternions" {
+test! "quaternions multiply non-commutatively and rotate vectors" {
 	i :: Quat.{1.0, 0.0, 0.0, 0.0}
 	j :: Quat.{0.0, 1.0, 0.0, 0.0}
 	assert! i * j == Quat.{0.0, 0.0, 1.0, 0.0}
@@ -148,26 +148,26 @@ test! "quaternions" {
 	assert! (v - Vec3.{0.0, 1.0, 0.0}).length() < 1e-15
 }
 
-test! "gcd and lcm" {
+test! "gcd and lcm handle signs and zero" {
 	loop (a, b, want_gcd, want_lcm) in [(12 18 6 36) (-4 6 2 12) (0 5 5 0) (7 13 1 91)] {
 		assert! math.gcd(a, b) == want_gcd
 		assert! math.lcm(a, b) == want_lcm
 	}
 }
 
-test! "pow_mod" {
+test! "pow_mod reduces by the modulus at every step" {
 	loop (base, exp, modulus, want) in [(2 10 1000 24) (3 0 7 1) (5 3 1 0) (4 13 497 445)] {
 		assert! math.pow_mod(base, exp, modulus) == want
 	}
 }
 
-test! "isqrt" {
+test! "isqrt floors the root, exact up to max int" {
 	loop (n, want) in [(0 0) (1 1) (15 3) (16 4) (17 4) (9223372036854775807 3037000499)] {
 		assert! math.isqrt(n) == want
 	}
 }
 
-test! "pow2 and alignment" {
+test! "div_ceil, power-of-two checks and alignment round the right way" {
 	loop (a, b, want) in [(7 2 4) (-7 2 -3) (7 -2 -3) (-7 -2 4) (6 3 2)] {
 		assert! math.div_ceil(a, b) == want
 	}
@@ -184,7 +184,7 @@ test! "pow2 and alignment" {
 	assert! math.align_down(13, 8) == 8
 }
 
-test! "bigint" {
+test! "bigint does exact arithmetic past int range" {
 	product := BigInt.from(1)
 	loop n in 1..=100 do product = product * BigInt.from(n)
 	assert! product.str() == "93326215443944152681699238856266700490715968264381621468592963895217599993229915608941463976156518286253697920827223758251185210916864000000000000000000000000"

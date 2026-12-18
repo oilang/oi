@@ -121,6 +121,19 @@ fn fallible_test_fails_on_none_or_error() {
 }
 
 #[test]
+fn require_fails_with_the_source_and_its_error() {
+	let dir = project(indoc! {r#"
+		load :: fn() !int do error("disk on fire")
+		test! "err" { n := require! load() }
+		test! "none" { n := require! ?int.(none) }
+	"#});
+	let out = dir.oi(&["test"]);
+	let stderr = stderr(&out);
+	assert!(stderr.contains("panic: require! load(): disk on fire"));
+	assert!(stderr.contains("panic: require! ?int.(none) was none"));
+}
+
+#[test]
 fn test_dir_with_main_treats_siblings_as_modules() {
 	let dir = project(indoc! {r#"
 		use rex

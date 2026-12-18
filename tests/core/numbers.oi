@@ -1,4 +1,4 @@
-test! "bounds" {
+test! "int and float bounds hold" {
 	assert! int.max == 9223372036854775807
 	assert! int.min == -int.max - 1
 	assert! float.max > 0.0
@@ -6,7 +6,7 @@ test! "bounds" {
 	assert! float.epsilon > 0.0
 }
 
-test! "nan and inf" {
+test! "is_nan and is_inf detect their values" {
 	assert! (0.0 / 0.0).is_nan()
 	assert! nan.is_nan()
 	assert! !(1.0).is_nan()
@@ -14,7 +14,7 @@ test! "nan and inf" {
 	assert! !(1.0).is_inf()
 }
 
-test! "hex and bin" {
+test! "hex and bin print signed digits" {
 	loop (n, hex, bin) in [
 		(0, "0", "0"),
 		(5, "5", "101"),
@@ -31,7 +31,7 @@ test! "hex and bin" {
 	assert! u2.(3).hex() == "3"
 }
 
-test! "floats with fixed places" {
+test! "fixed rounds to a number of places" {
 	loop (x, places, want) in [
 		(3.14159, 2, "3.14"),
 		(2.5, 0, "3"),

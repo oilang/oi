@@ -1,10 +1,10 @@
-test! "filter" {
+test! "filter keeps a value only when the predicate holds" {
 	x: ?int = 12
 	assert! x.filter { $ > 9 } == 12
 	assert! x.filter { $ > 20 } == none
 }
 
-test! "context" {
+test! "context turns none into an error" {
 	x: ?int = 12
 	assert! x.context("no save")? == 12
 	assert! x.filter({ $ > 20 }).context("no save") == error("no save")
