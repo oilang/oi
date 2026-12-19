@@ -260,9 +260,12 @@ impl<'a, M: Module> Translator<'a, M> {
 		Ok(self.emit_call(&sig, &[c, v]))
 	}
 
-	// Whether `typ` claims `tn`.
+	// Whether `typ` claims `tn`, a trait instance matching the claim's args or the defaults.
 	pub(super) fn claims(&self, typ: &Typ, tn: &str) -> bool {
-		self.world.claims(&self.types, typ, tn)
+		let want = || self.types.generics.instance_args(tn);
+		let args_match =
+			|base| self.claims(typ, base) && self.claimed_args(typ, base).is_none_or(|args| Some(args) == want());
+		self.world.claims(&self.types, typ, tn) || tn.split_once('[').is_some_and(|(base, _)| args_match(base))
 	}
 
 	// Compare two heap blocks field by field, from byte `base`.

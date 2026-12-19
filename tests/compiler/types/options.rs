@@ -24,6 +24,16 @@ fn rejections() {
 }
 
 #[test]
+fn tail_index_of_option_elements() {
+	let src = oi! {
+		at :: fn(xs: []?int, i: int) ?int { xs[i] }
+		get :: fn(m: [string]?int) ?int { m["a"] }
+		print(at([1, none], 0), get(["a" = 1]))
+	};
+	check(src, "some.(1) some.(1)");
+}
+
+#[test]
 fn match_arms() {
 	let src = indoc! {"
 		unwrap_or :: fn(o: ?int, fallback: int) int {

@@ -1,4 +1,4 @@
-use crate::ast::{Access, Child, EnumVariant, Expr, Func, Param, Span, Spanned, TypeExpr, TypeParam};
+use crate::ast::{Access, Child, EnumVariant, Expr, Func, Param, Span, Spanned, TraitRef, TypeExpr, TypeParam};
 use crate::lexer::Token;
 
 use chumsky::{
@@ -312,7 +312,7 @@ fn fn_def(
 	(name, type_params): (String, Vec<TypeParam>),
 	(params, params_tuple): (Vec<Param>, bool),
 	ret: Option<Spanned<TypeExpr>>,
-	wheres: Vec<(TypeExpr, String)>,
+	wheres: Vec<(TypeExpr, TraitRef)>,
 	body: Vec<Spanned<Expr>>,
 	span: Span,
 ) -> Spanned<Expr> {

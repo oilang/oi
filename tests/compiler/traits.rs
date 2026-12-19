@@ -1394,6 +1394,8 @@ fn where_bounds_any_fn() {
 	let src = oi! {
 		Shape :: trait {}
 		g[T] :: fn(x: T) T where T: Add[int] { x + 1 }
+		h[T: Add[string]] :: fn(x: T) T { x }
+		m[T] :: fn(x: T) T where T: Addd { x }
 		k :: fn(x: int) int where int: Shape { x }
 		P :: struct { x: int }
 		P :< {
@@ -1401,6 +1403,8 @@ fn where_bounds_any_fn() {
 		}
 	};
 	check([src, "print(g(3))"], "4");
+	fail([src, "print(h(3))"], "`int` does not claim `core::Add[string]`");
+	fail([src, "print(m(3))"], "unknown trait `Addd`");
 	fail([src, "print(k(5))"], "`int` does not claim `Shape`");
 	fail([src, "print(P.{ x = 5 }.get())"], "`int` does not claim `Shape`");
 }

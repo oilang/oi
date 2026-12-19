@@ -264,16 +264,15 @@ impl<'a, M: Module> Translator<'a, M> {
 			);
 		}
 
+		let types = self.types.with_type_params(&infer.subst).with_scope(self.home_scope(def));
 		for p in &def.type_params {
 			let Some(bound) = &p.bound else { continue };
 			if self.types.value_param(p) {
 				continue;
 			}
-			if !self.types.traits.contains_key(bound.as_str()) {
-				return fail(format!("unknown trait `{bound}`"), span, "no such trait");
-			}
-			let typ = &infer.subst[&p.name];
-			if !self.claims(typ, bound) {
+			let pred = (TypeExpr::Name(p.name.clone()), (bound.clone(), p.bound_args.clone()));
+			let (typ, bound) = types.where_pred(&pred, span)?;
+			if !self.claims(&typ, &bound) {
 				return fail(
 					format!("`{typ}` does not claim `{bound}`"),
 					span,
@@ -343,9 +342,10 @@ impl<'a, M: Module> Translator<'a, M> {
 		Some((params.collect::<Option<_>>()?, ret))
 	}
 
-	// Resolve the trait args of a type's trait claim.
-	pub(super) fn claimed_args(&self, typ: &Typ, tn: &str) -> Option<Result<Vec<Spanned<Typ>>, Diagnostic>> {
-		let key = (rc::base_name(&typ.key()).to_string(), tn.to_string());
+	// The trait args `typ` gives `tn`, from its claim or else the defaults with `Self` as `typ`.
+	pub(super) fn claimed_args(&self, typ: &Typ, tn: &str) -> Option<Vec<Typ>> {
+		let me = typ.key();
+		let key = (rc::base_name(&me).to_string(), tn.to_string());
 		let names = self
 			.world
 			.generic_claims
@@ -354,24 +354,23 @@ impl<'a, M: Module> Translator<'a, M> {
 			.flatten()
 			.map(|p| p.name.clone());
 		let own = names.zip(self.types.claim_args(typ)).collect();
-		let resolve = |(arg, span): &Spanned<TypeExpr>| {
-			Ok((self.types_at(*span).with_type_params(&own).resolve(arg, *span)?, *span))
-		};
-		Some(self.world.claim_args.get(&key)?.iter().map(resolve).collect())
+		let args = self.world.claim_args.get(&key).map_or(&[][..], Vec::as_slice);
+		let types = args.first().map_or(self.types, |(_, span)| self.types_at(*span));
+		let inst = types
+			.with_type_params(&own)
+			.with_self(Some(&me))
+			.trait_key(tn, args, Span::default());
+		self.types.generics.instance_args(&inst.ok()?)
 	}
 
 	// Fill any params inference didn't pin from their declared defaults.
 	fn type_defaults(&self, def: &GenericFnDef, infer: &mut Infer) -> Result<(), Diagnostic> {
-		for p in &def.type_params {
+		for p in def.type_params.iter().filter(|p| !p.bound_args.is_empty()) {
 			let (Some(bound), Some(w)) = (&p.bound, infer.subst.get(&p.name)) else {
 				continue;
 			};
-
-			let Some(args) = self.claimed_args(w, bound) else {
-				continue;
-			};
-			for ((te, _), (typ, span)) in p.bound_args.iter().zip(args?) {
-				infer.bind(te, &typ, span)?;
+			for ((te, span), typ) in p.bound_args.iter().zip(self.claimed_args(w, bound).unwrap_or_default()) {
+				infer.bind(te, &typ, *span)?;
 			}
 		}
 
@@ -406,7 +405,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		}
 
 		let wheres = (def.wheres.iter())
-			.map(|(te, bound)| Ok((types.resolve(te, def.span)?, types.scope.qualify_trait(bound))))
+			.map(|pred| types.where_pred(pred, def.span))
 			.collect::<Result<_, Diagnostic>>()?;
 
 		let depth = self.out.depths.get(&self.out.lowering).map_or(1, |d| d + 1);

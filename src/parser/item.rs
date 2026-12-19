@@ -37,8 +37,12 @@ pub(super) fn item<'token, I: Tokens<'token>>(
 
 	// fn defs
 	let pred = ident().map(TypeExpr::Name).then_ignore(just(Token::Colon));
-	let bound = p.dotted_name.clone().then_ignore(bracket(list(p.type_expr.clone())).or_not());
-	let wheres = list1(pred.then(bound));
+	let trait_ref = p
+		.lit_path
+		.clone()
+		.then(bracket(list(spanned(p.type_expr.clone()))).or_not())
+		.map(|(name, args)| (name, args.unwrap_or_default()));
+	let wheres = list1(pred.then(trait_ref.clone()));
 	let wheres = just(Token::Ident("where".into())).ignore_then(wheres).or_not();
 	let func = item_head
 		.clone()
@@ -347,11 +351,6 @@ pub(super) fn item<'token, I: Tokens<'token>>(
 		(fills, fields)
 	});
 	let via = just(Token::Via).ignore_then(ident()).or_not();
-	let trait_ref = p
-		.lit_path
-		.clone()
-		.then(bracket(list(spanned(p.type_expr.clone()))).or_not())
-		.map(|(name, args)| (name, args.unwrap_or_default()));
 	// arrays and maps
 	let unit = just(Token::LParen).then(just(Token::RParen)).to("()".to_string());
 	let kv = bracket(ident().or_not()).then_ignore(p.adjacent.clone()).then(ident().or(unit));

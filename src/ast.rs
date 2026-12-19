@@ -335,7 +335,7 @@ pub struct Func {
 	pub params: Vec<Param>,
 	pub params_tuple: bool,
 	pub ret: TypeSlot,
-	pub wheres: Vec<(TypeExpr, String)>,
+	pub wheres: Vec<(TypeExpr, TraitRef)>,
 	pub body: Vec<Spanned<Expr>>,
 }
 
@@ -441,10 +441,15 @@ impl Expr {
 	pub fn types(&mut self) -> Vec<&mut TypeExpr> {
 		match self {
 			Expr::Bind { typ: Some((t, _)), .. } | Expr::Cast { target: (t, _), .. } => vec![t],
-			Expr::Fn(Func { params, ret, wheres, .. }) => {
+			Expr::Fn(Func { params, ret, wheres, type_params, .. }) => {
 				let ret = ret.iter_mut().map(|(t, _)| t);
-				let wheres = wheres.iter_mut().map(|(t, _)| t);
-				params.iter_mut().map(|p| &mut p.typ).chain(ret).chain(wheres).collect()
+				let mut types: Vec<_> = params.iter_mut().map(|p| &mut p.typ).chain(ret).collect();
+				for (pred, (_, args)) in wheres {
+					types.push(pred);
+					types.extend(args.iter_mut().map(|(arg, _)| arg));
+				}
+				types.extend(type_params.iter_mut().flat_map(|p| &mut p.bound_args).map(|(arg, _)| arg));
+				types
 			}
 			Expr::AnonFn { params, ret, .. } | Expr::MacroDef(Func { params, ret, .. }) => {
 				let ret = ret.iter_mut().map(|(t, _)| t);

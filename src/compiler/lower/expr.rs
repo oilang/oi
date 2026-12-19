@@ -84,6 +84,12 @@ impl<'a, M: Module> Translator<'a, M> {
 		matches!(hint, Some(Typ::Enum(n)) if n.split('[').next() == Some(role::OPTION.path()))
 	}
 
+	// Whether an index keeps its Option for a hint, unless the hint is the element itself.
+	fn keeps_index(&self, hint: Option<&Typ>, elem: &Typ) -> bool {
+		let hint = hint.map(|hint| self.types.pack_ret(hint).unwrap_or_else(|| hint.clone()));
+		self.keeps_option(hint.as_ref()) && hint.as_ref() != Some(elem)
+	}
+
 	// Make a `typ` Option of `val` when `hit`.
 	pub(super) fn some_if(&mut self, hit: Value, val: Value, typ: &Typ) -> TypedVal {
 		let opt = self.types.core_enum(role::OPTION, std::slice::from_ref(typ));
@@ -991,7 +997,7 @@ impl<'a, M: Module> Translator<'a, M> {
 					};
 
 					let idx = self.b.ins().iconst(self.int, n);
-					if self.keeps_option(hint) && hint != Some(array_elem(&typ)) {
+					if self.keeps_index(hint, array_elem(&typ)) {
 						return Ok(self.load_index_opt((ptr, &typ), idx));
 					}
 					return Ok((self.load_index((ptr, &typ), idx, expr.1), array_elem(&typ).clone()));
@@ -1129,7 +1135,7 @@ impl<'a, M: Module> Translator<'a, M> {
 						let hit = self.map_rt("find", ptr, tag, bits, &[slot]);
 						let raw = self.ld_word(slot, 0);
 						let val = self.unmap_bits(raw, &v);
-						if !keep || hint == Some(&v) {
+						if !self.keeps_index(hint, &v) {
 							return self.or_zero(hit, val, &v, expr.1);
 						}
 
@@ -1165,7 +1171,7 @@ impl<'a, M: Module> Translator<'a, M> {
 					}
 				};
 
-				if keep && hint != Some(array_elem(arr)) {
+				if self.keeps_index(hint, array_elem(arr)) {
 					return Ok(self.load_index_opt((ptr, arr), idx));
 				}
 

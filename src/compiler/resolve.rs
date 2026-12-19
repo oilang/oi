@@ -1,7 +1,7 @@
 //! Type resolution.
 
 use super::*;
-use crate::loader::{Scope, fold_const};
+use crate::loader::{Scope, fold_const, is_hook_trait};
 
 // resolved params with an optional return annotation
 type ParamsRet = (Vec<(String, Typ, Access)>, Option<(Typ, Span)>);
@@ -751,6 +751,29 @@ impl TypeCtx<'_> {
 			.entry(display.clone())
 			.or_insert(concrete);
 		display
+	}
+
+	// Resolve a `where` predicate to its type and trait instance.
+	pub fn where_pred(
+		&self,
+		(te, (name, args)): &(TypeExpr, TraitRef),
+		span: Span,
+	) -> Result<(Typ, String), Diagnostic> {
+		let tn = self.scope.qualify_trait(name);
+		if !is_hook_trait(&tn) && !self.traits.contains_key(tn.as_str()) {
+			return fail(format!("unknown trait `{name}`"), span, "no such trait");
+		}
+		let bound = match args.is_empty() {
+			true => tn,
+			false => self.trait_key(&tn, args, span)?,
+		};
+		Ok((self.resolve(te, span)?, bound))
+	}
+
+	// The key of trait `tn` given `args`, defaults filling the rest.
+	pub fn trait_key(&self, tn: &str, args: &[Spanned<TypeExpr>], span: Span) -> Result<String, Diagnostic> {
+		let te = TypeExpr::Generic(tn.into(), args.iter().map(|a| a.0.clone()).collect());
+		Ok(self.resolve(&te, span)?.to_string())
 	}
 
 	// Substitute `subst` into a generic struct's fields, yielding an ordinary `Typ::Struct`.

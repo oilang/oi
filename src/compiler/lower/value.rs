@@ -1606,12 +1606,7 @@ impl<'a, M: Module> Translator<'a, M> {
 
 	// Instantiate the vtable slots of a type's generic claim of a given trait, if it has one.
 	fn claim_instance(&mut self, typ: &Typ, tn: &str) -> bool {
-		let Some((trait_name, _)) = tn.split_once('[') else {
-			return false;
-		};
-		let args = self.claimed_args(typ, trait_name).and_then(Result::ok);
-		let args = args.map(|args| args.into_iter().map(|(t, _)| t).collect());
-		if args.is_none() || args != self.types.generics.instance_args(tn) || !self.claims(typ, trait_name) {
+		if !tn.contains('[') || !self.claims(typ, tn) {
 			return false;
 		}
 		let (_, def, _) = self.types.trait_instance(tn).0;

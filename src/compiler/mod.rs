@@ -72,7 +72,7 @@ struct FnItem<'a> {
 	params_tuple: bool,
 	ret: TypeSlot,
 	body: &'a [Spanned<Expr>],
-	wheres: &'a [(TypeExpr, String)],
+	wheres: &'a [(TypeExpr, TraitRef)],
 	default: bool,
 	span: Span,
 }
@@ -211,7 +211,7 @@ pub(crate) struct GenericFnDef {
 	pub ret: TypeSlot,
 	pub body: Vec<Spanned<Expr>>,
 	pub type_params: Vec<TypeParam>,
-	pub wheres: Vec<(TypeExpr, String)>,
+	pub wheres: Vec<(TypeExpr, TraitRef)>,
 	pub captures: Vec<(String, Typ, bool)>,
 	pub self_name: Option<String>,
 	pub self_typ: Option<TypeExpr>,
@@ -1782,10 +1782,8 @@ impl<M: Module> Compiler<M> {
 
 		// generic claims
 		for b in trait_bodies.iter().filter(|b| !b.args.is_empty()) {
-			let te = TypeExpr::Generic(b.trait_name.clone(), b.args.iter().map(|a| a.0.clone()).collect());
-			if let Typ::Trait(inst) = base.with_scope(b.scope).resolve(&te, b.span)? {
-				self.world.trait_impls.insert((b.typ.to_string(), inst));
-			}
+			let inst = base.with_scope(b.scope).trait_key(&b.trait_name, b.args, b.span)?;
+			self.world.trait_impls.insert((b.typ.to_string(), inst));
 		}
 
 		check_impls(trait_bodies, &self.world, base, &mut others, &mut self.consts)?;
@@ -1881,7 +1879,7 @@ impl<M: Module> Compiler<M> {
 			sig.default = item.default;
 			sig.span = item.span;
 			sig.wheres = (item.wheres.iter())
-				.map(|(te, bound)| Ok((types.resolve(te, item.span)?, types.scope.qualify_trait(bound))))
+				.map(|pred| types.where_pred(pred, item.span))
 				.collect::<Result<_, Diagnostic>>()?;
 			funcs.insert(item.key.clone(), sig);
 		}
