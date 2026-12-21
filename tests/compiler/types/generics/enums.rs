@@ -94,6 +94,20 @@ fn qualified_variant_path() {
 }
 
 #[test]
+fn payload_variant_by_full_name() {
+	let src = oi! {
+		Opt[T] :: enum { nope, yep(T), some { v: T, w: int } }
+		x: Opt[int].yep = .yep.(3)
+		print(x.0, Opt[int].yep.(4), Opt.yep.(5))
+		print(Opt[f64].some.{ w = 1, v = 3.0 }, Opt.some.{ w = 2, v = "hi" })
+	};
+	check(
+		src,
+		["3 yep.(4) yep.(5)", r#"some.{v = 3.0, w = 1} some.{v = "hi", w = 2}"#],
+	);
+}
+
+#[test]
 fn bare_path_infers() {
 	let src = indoc! {r#"
 		Opt[T] :: enum { nope, yep(T) }

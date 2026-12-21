@@ -435,17 +435,17 @@ impl<'a, M: Module> Translator<'a, M> {
 					let (tuple, field) = (Box::new((Expr::Ident(local.clone()), target.1)), field.clone());
 					return self.lower(&(Expr::Field { tuple, field }, expr.1), hint);
 				}
-				if let TypeExpr::Name(path) = &target.0
-					&& let Some((name, variant)) = self.variant_path(path, target.1)
-				{
-					return self.construct_variant(&name, &variant, args, expr.1);
+				if let Some(built) = self.path_variant(&target.0, || args, hint, expr.1) {
+					return built;
 				}
+
 				let keep = self.keeps_option(hint);
 				let typ = self.types.resolve(&target.0, target.1)?;
 				let (val, out) = self.cast_to(&typ, args, expr.1)?;
 				let Some(inner) = self.types.option_inner(&out).filter(|_| out != typ && !keep) else {
 					return Ok((val, out));
 				};
+
 				let (ok, payload) = (self.enum_tag(&out, val), self.opt_payload(val, &out, &inner, 8));
 				self.or_zero(ok, payload, &inner, expr.1)
 			}

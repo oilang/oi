@@ -2179,7 +2179,7 @@ main :: fn() {
 		point
 	}
 	s := Shape.circle.{ radius = 5.0 }
-	s := .circle.{ radius = 5.0 }
+	s = .circle.{ radius = 5.0 }
 	s := Shape.triangle.(3.0, 4.0, 5.0)
 	s := Shape.point
 

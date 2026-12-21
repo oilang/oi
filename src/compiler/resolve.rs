@@ -480,6 +480,13 @@ impl TypeCtx<'_> {
 					return self.resolve(&TypeExpr::Generic(format!("{}::{t}", vis.module), args.clone()), span);
 				}
 
+				// payload variants of an instance
+				if let Some((head, variant)) = name.rsplit_once('.')
+					&& let Ok(Typ::Enum(key)) = self.resolve(&TypeExpr::Generic(head.into(), args.clone()), span)
+				{
+					return self.with_scope(&NO_SCOPE).named(&format!("{key}.{variant}"), span);
+				}
+
 				let name = self.scope.lookup(name).unwrap_or(name);
 				if let Some(def) = self.generics.structs.get(name) {
 					let subst = self.generic_subst(name, &def.type_params, args, span)?;
@@ -991,6 +998,9 @@ impl TypeCtx<'_> {
 
 		if let Some((m, t)) = name.rsplit_once('.').filter(|_| !name.contains("::")) {
 			let Some(vis) = self.scope.visible.get(m) else {
+				if let Ok(Typ::Enum(_)) = self.named(m, span) {
+					return fail(format!("`{m}` has no variant `{t}`"), span, "no such variant");
+				}
 				return fail(format!("unknown module `{m}`"), span, "not imported");
 			};
 			let Some(t) = vis.only.as_ref().map_or(Some(t), |only| only.get(t).map(String::as_str)) else {

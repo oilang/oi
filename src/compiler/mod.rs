@@ -1649,7 +1649,7 @@ impl<M: Module> Compiler<M> {
 		};
 
 		while !pending.is_empty() {
-			let (mut done, mut err) = (vec![], None);
+			let (mut done, mut errs) = (vec![], vec![]);
 			pending.retain(|(name, fields)| {
 				let types = proto.with_structs(&structs).with_scope(scope_of(name));
 
@@ -1684,7 +1684,7 @@ impl<M: Module> Compiler<M> {
 						false
 					}
 					Err(e) => {
-						err = Some(e);
+						errs.push((fields.iter().any(|p| field(&types, p).is_err()), e));
 						true
 					}
 				}
@@ -1697,7 +1697,7 @@ impl<M: Module> Compiler<M> {
 				}
 
 				if !placeholders.is_empty() {
-					return Err(err.unwrap());
+					return Err(errs.into_iter().max_by_key(|(unresolved, _)| *unresolved).unwrap().1);
 				}
 
 				placeholders.extend(pending.iter().map(|(n, _)| n.to_string()));
@@ -1791,12 +1791,10 @@ impl<M: Module> Compiler<M> {
 		let claimed = base.with_world(&self.world);
 		boxed.into_iter().try_for_each(|e| build_enum(claimed, e))?;
 
-		// recheck variant fields that were eagerly resolved on trust and good vibes
-		for (name, fields) in &struct_items {
+		// recheck fields whose variants were eagerly resolved on trust and good vibes
+		for (name, fields) in struct_items.iter().filter(|(name, _)| !unbuilt.contains(*name)) {
 			let types = base.with_scope(scope_of(name));
-			for p in fields.iter().filter(|p| matches!(&p.typ, TypeExpr::Name(n) if n.contains('.'))) {
-				types.resolve(&p.typ, p.span)?;
-			}
+			fields.iter().try_for_each(|p| types.resolve(&p.typ, p.span).map(drop))?;
 		}
 
 		// an extension can't hide the type's own members

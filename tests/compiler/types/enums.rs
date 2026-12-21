@@ -584,7 +584,7 @@ fn variant_types() {
 		],
 		["4.0", "12.0", "0.0", "1.0", "circle.{radius = 2.0} 3.0"],
 	);
-	fail([shape, "J :: struct { c: Shape.circel }"], "unknown module `Shape`");
+	fail([shape, "J :: struct { c: []Shape.circel }"], "has no variant `circel`");
 	fail(
 		[shape, "s: Shape = .point", "area(s)"],
 		"expected Shape.circle argument, got Shape",

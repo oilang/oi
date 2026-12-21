@@ -115,7 +115,11 @@ pub(super) fn type_expr<'token, I: Tokens<'token>>(
 			let generic_instance = dotted_name
 				.clone()
 				.then(type_args(te.clone().boxed(), expr.clone()))
-				.map(|(name, args)| TypeExpr::Generic(name, args.into_iter().map(|(t, _)| t).collect()));
+				.then(just(Token::Dot).ignore_then(ident()).or_not())
+				.map(|((name, args), variant)| {
+					let name = variant.iter().fold(name, |path, next| format!("{path}.{next}"));
+					TypeExpr::Generic(name, args.into_iter().map(|(t, _)| t).collect())
+				});
 			let key = base.clone().filter(|t| !matches!(t, TypeExpr::Name(_) | TypeExpr::Unquote(_)));
 			let key_map = bracket(key)
 				.then(same_line.clone().ignore_then(base.clone()))

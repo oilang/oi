@@ -78,7 +78,7 @@ pub enum SlotKind {
 	Array,
 	Map,
 	Str,
-	Refs, // `[]^T`
+	Refs,  // `[]^T`
 	Elems, // an array that owns its elements
 }
 

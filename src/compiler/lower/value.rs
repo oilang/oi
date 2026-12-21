@@ -1,3 +1,4 @@
+use super::call::arg_slots;
 use super::generic::{Infer, mangle};
 use super::*;
 use crate::ast::{Param, record_args};
@@ -1064,16 +1065,35 @@ impl<'a, M: Module> Translator<'a, M> {
 		self.make_range(start_val, end, step, inclusive, span)
 	}
 
-	// Split `Enum.variant` into its enum and variant.
-	pub(super) fn variant_path(&self, path: &str, span: Span) -> Option<(String, String)> {
-		let (head, variant) = path.rsplit_once('.')?;
-		let Ok(Typ::Enum(name)) = self.types.named(head, span) else {
+	// Build the variant named by an `Enum.variant`.
+	pub(super) fn path_variant<Args: AsRef<[Spanned<Expr>]>>(
+		&mut self,
+		path: &TypeExpr,
+		args: impl FnOnce() -> Args,
+		hint: Option<&Typ>,
+		span: Span,
+	) -> Option<Result<TypedVal, Diagnostic>> {
+		let (TypeExpr::Name(name) | TypeExpr::Generic(name, _)) = path else {
 			return None;
 		};
-		self.enum_variants(&name)
-			.iter()
-			.any(|v| v.name == variant)
-			.then(|| (name, variant.to_string()))
+
+		let (head, variant) = name.rsplit_once('.')?;
+		let head = match path {
+			TypeExpr::Generic(_, given) if !given.is_empty() => {
+				Expr::TypePat(TypeExpr::Generic(head.into(), given.clone()))
+			}
+			_ => Expr::Ident(head.into()),
+		};
+
+		let head = (head, span);
+		if let Some(instance) = self.enum_instance(&head)
+			&& self.enum_variants(&instance).iter().any(|v| v.name == variant)
+		{
+			return Some(self.construct_variant(&instance, variant, args().as_ref(), span));
+		}
+
+		let (name, def) = self.generic_variant(&head, variant)?;
+		Some(self.infer_variant(&name, &def, variant, args().as_ref(), hint, span))
 	}
 
 	// The enum instance named by a generic enum or type param.
@@ -1118,14 +1138,20 @@ impl<'a, M: Module> Translator<'a, M> {
 		hint: Option<&Typ>,
 		span: Span,
 	) -> Result<TypedVal, Diagnostic> {
-		let payload = &def.variants.iter().find(|v| v.name == variant).unwrap().payload;
+		let declared = def.variants.iter().find(|v| v.name == variant).unwrap();
+		let payload = &declared.payload;
+		let names: Vec<&str> = declared.names.iter().map(String::as_str).collect();
+		let named = arg_slots(&format!("{name}.{variant}"), &names, args, false)?;
+		let args: Vec<_> = named.map_or_else(|| args.iter().collect(), |slots| slots.into_iter().flatten().collect());
 		let mut infer = Infer::new(&def.type_params, self.types.generics);
+
 		if let Some(Typ::Enum(instance)) = hint
 			&& rc::base_name(instance) == name
 			&& let Some(found) = self.types.generics.instance_args(instance)
 		{
 			infer.subst.extend(def.type_params.iter().map(|p| p.name.clone()).zip(found));
 		}
+
 		let mut fields = Vec::with_capacity(args.len());
 		for (arg, (declared, _)) in args.iter().zip(payload) {
 			let (val, typ) = self.expr(arg)?;
@@ -1133,10 +1159,12 @@ impl<'a, M: Module> Translator<'a, M> {
 			self.move_resource(arg, &typ)?;
 			fields.push(val);
 		}
+
 		if args.len() != payload.len() || infer.missing().is_some() {
 			let msg = format!("cannot infer `{name}`'s type arguments from `.{variant}`");
 			return fail(msg, span, format!("write them: `{name}[…]`"));
 		}
+
 		let typ = self.types.instantiate_enum(name, def, &infer.subst, span)?;
 		let Typ::Enum(instance) = &typ else {
 			unreachable!("enums instantiate to enums")
@@ -1827,9 +1855,9 @@ impl<'a, M: Module> Translator<'a, M> {
 		span: Span,
 		target: Option<&Typ>,
 	) -> Result<TypedVal, Diagnostic> {
-		if let Some((ename, variant)) = self.variant_path(name, span) {
-			let args = record_args(fields.to_vec(), span);
-			return self.construct_variant(&ename, &variant, &args, span);
+		let path = TypeExpr::Generic(name.into(), type_args.iter().map(|(t, _)| t.clone()).collect());
+		if let Some(built) = self.path_variant(&path, || record_args(fields.to_vec(), span), target, span) {
+			return built;
 		}
 
 		// `.{}` that doesn't fit the target goes through From claims

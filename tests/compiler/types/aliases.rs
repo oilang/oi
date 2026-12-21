@@ -109,11 +109,12 @@ fn alias_fill_collides_with_target() {
 fn user_type_fn_is_not_an_alias() {
 	let src = oi! {
 		type :: fn(n: int) int { n * 2 }
+		U :: type(3)
 		double :: fn() int {
 			T :: type(4)
 			T
 		}
-		print(double())
+		print(double(), U)
 	};
-	check(src, "8");
+	check(src, "8 6");
 }

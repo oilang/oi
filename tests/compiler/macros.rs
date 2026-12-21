@@ -869,8 +869,9 @@ fn quote_pattern_spread_captures() {
 			}
 			print(rest!(f(1, 2, 3)), rest!(5))
 			comp match `P :: struct { x: int, y: int }` { `%n :: struct { %{..fs} }` => print(n.str(), fs.len()) }
+			comp match `f(1)` { `%{..xs}` => print(xs.len()) }
 		"},
-		["[2, 3] 5", "P 2"],
+		["[2, 3] 5", "P 2", "1"],
 	);
 }
 

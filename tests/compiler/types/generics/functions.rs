@@ -143,6 +143,18 @@ fn bounds() {
 }
 
 #[test]
+fn local_bounded_generic() {
+	let src = oi! {
+		f :: fn() {
+			fact[T: Integer] :: fn(n: T) T { if n <= 1 do 1 else do n * fact(n - 1) }
+			if true { print(fact(5), fact(u8.(3))) }
+		}
+		f()
+	};
+	check(src, "120 6");
+}
+
+#[test]
 fn static_call_through_a_bound() {
 	let src = indoc! {r#"
 		Maker :: trait {

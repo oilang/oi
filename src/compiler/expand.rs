@@ -182,6 +182,7 @@ struct Expander {
 	hoisted: Vec<Spanned<Expr>>,
 	// mangled names of local defs
 	locals: Vec<String>,
+	generic_fns: FxHashSet<String>,
 	// item depth
 	nest: usize,
 	attrs: bool,
@@ -413,21 +414,41 @@ impl Expander {
 	// Lift a local definition to a module under a mangled name, binding the local name to it.
 	fn hoist(&mut self, stmt: &mut Spanned<Expr>, scope: &Scope) {
 		let span = stmt.1;
+		let def = &Expr::peel_meta(stmt).2.0;
+		let generic = matches!(def, Expr::Fn(f) if !f.type_params.is_empty());
+		let lifts = generic || !matches!(def, Expr::Fn(_) | Expr::Bind { .. });
+
 		if let Expr::Claim(claim) = &mut stmt.0 {
 			for name in std::iter::once(&mut claim.typ).chain(claim.traits.iter_mut().map(|t| &mut t.0)) {
 				if let Some(mangled) = self.locals.iter().rev().find(|mangled| display_name(mangled) == name) {
 					name.clone_from(mangled);
 				}
 			}
-			self.hoisted.push(std::mem::replace(stmt, (Expr::Tuple(vec![]), span)));
-		} else if !matches!(Expr::peel_meta(stmt).2.0, Expr::Fn(_) | Expr::Bind { .. })
-			&& let Some((_, name)) = wrapped_def(&mut stmt.0)
-		{
+		} else if lifts && let Some((_, name)) = wrapped_def(&mut stmt.0) {
 			let mangled = scope.qualify_name(&format!("{name}~{}", span.start));
 			let local = std::mem::replace(name, mangled.clone());
-			self.hoisted.push(stmt.clone());
-			*stmt = bind(&local, stmt.clone());
+			if generic {
+				self.generic_fns.insert(mangled.clone());
+			} else {
+				self.hoisted.push(stmt.clone());
+				*stmt = bind(&local, stmt.clone());
+			}
 			self.locals.push(mangled);
+		}
+
+		// calls take the hoisted names of generic fns
+		if self.locals.iter().any(|mangled| self.generic_fns.contains(mangled)) {
+			stmt.0.walk(&mut |e| {
+				if let Expr::Call { name, .. } = e
+					&& let Some(mangled) = self.locals.iter().rev().find(|mangled| display_name(mangled) == name)
+					&& self.generic_fns.contains(mangled)
+				{
+					name.clone_from(mangled);
+				}
+			});
+		}
+		if generic || matches!(stmt.0, Expr::Claim(_)) {
+			self.hoisted.push(std::mem::replace(stmt, (Expr::Tuple(vec![]), span)));
 		}
 	}
 
@@ -576,9 +597,15 @@ impl Expander {
 					Expr::Use { .. } if depth == 0 => Ok(()),
 					Expr::Use { .. } => fail("a macro can only import from a top-level call", e.1, "`use` lands here"),
 					_ => {
-						self.nest += 1;
+						let outer = self.nest;
+						let member = matches!(
+							e.0,
+							Expr::StructDef(_) | Expr::EnumDef(_) | Expr::TraitDef(_) | Expr::Claim(_)
+						);
+						self.nest = if member { 0 } else { outer + 1 };
+
 						let res = e.0.try_children(|c| self.expand(c, scope, depth));
-						self.nest -= 1;
+						self.nest = outer;
 						res.map(|()| stack_notes(&mut e.0))
 					}
 				}
@@ -1250,16 +1277,8 @@ pub(crate) extern "C" fn rt_quote(tpl: usize, args: *const *mut Spanned<Expr>, l
 			let arg = if n.starts_with("...") {
 				// SAFETY: the lowerer passes a `[]Ast` header for splat slots
 				let elems = unsafe { runtime::array_elems(p.cast()) };
-				// flatten multi-stmt quotes, which arrive as a block
-				Arg::Seq(
-					elems
-						.iter()
-						.flat_map(|&q| match unsafe { (*(q as *mut Spanned<Expr>)).clone() } {
-							(Expr::Block(v), _) => v,
-							e => vec![e],
-						})
-						.collect(),
-				)
+				let quotes = elems.iter().map(|&q| unsafe { (*(q as *mut Spanned<Expr>)).clone() });
+				Arg::Seq(quotes.flat_map(stmts_of).collect())
 			} else {
 				Arg::Ast(unsafe { &*p })
 			};
@@ -1268,8 +1287,7 @@ pub(crate) extern "C" fn rt_quote(tpl: usize, args: *const *mut Spanned<Expr>, l
 		.collect();
 	let mut stmts = tpl.stmts.clone();
 	splice(&mut stmts, &tpl.bound, &map, suffix);
-	let span = stmts.first().map_or(Span::default(), |s| s.1);
-	leak(one(stmts, span))
+	leak(one(stmts, Span::default()))
 }
 
 // Move template fn literals to the call site.
@@ -1301,6 +1319,13 @@ pub(crate) fn one(mut stmts: Vec<Spanned<Expr>>, span: Span) -> Spanned<Expr> {
 	}
 }
 
+fn stmts_of(quote: Spanned<Expr>) -> Vec<Spanned<Expr>> {
+	match quote {
+		(Expr::Block(stmts), span) if span == Span::default() => stmts,
+		lone => vec![lone],
+	}
+}
+
 // Match a template's pattern against `subject`, leaking each `%name` capture into `outs`.
 pub(crate) extern "C" fn rt_quote_match(tpl: usize, subject: *mut Spanned<Expr>, outs: *mut *mut Spanned<Expr>) -> i64 {
 	// SAFETY: `tpl` was leaked by `register`, `subject` by the caller's Ast value.
@@ -1318,8 +1343,8 @@ pub(crate) extern "C" fn rt_quote_match(tpl: usize, subject: *mut Spanned<Expr>,
 
 	for (i, (bind, name)) in binds.into_iter().zip(&tpl.names).enumerate() {
 		let ptr = match bind {
-			(Expr::Block(rest), _) if name.starts_with("...") => {
-				let elems: Vec<i64> = rest.into_iter().map(|e| leak(e) as i64).collect();
+			bind if name.starts_with("...") => {
+				let elems: Vec<i64> = stmts_of(bind).into_iter().map(|e| leak(e) as i64).collect();
 				runtime::array_of(&elems, 8).cast_mut().cast()
 			}
 			bind => leak(bind),

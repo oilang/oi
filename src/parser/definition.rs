@@ -172,13 +172,14 @@ pub(super) fn definition<'token, I: Tokens<'token>>(
 		.lit_path
 		.clone()
 		.then(call_type_args.clone().or_not())
+		.then(just(Token::Dot).ignore_then(ident()).or_not())
 		.or_not()
 		.then_ignore(dot())
 		.then(struct_body.clone())
 		.map(|(head, fields)| {
-			let (name, type_args) = head.unwrap_or_default();
+			let ((name, type_args), variant) = head.unwrap_or_default();
 			Expr::StructLit {
-				name,
+				name: variant.iter().fold(name, |path, next| format!("{path}.{next}")),
 				type_args: type_args.unwrap_or_default(),
 				fields,
 			}

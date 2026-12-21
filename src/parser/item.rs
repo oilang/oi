@@ -236,7 +236,7 @@ pub(super) fn item<'token, I: Tokens<'token>>(
 	// type aliases
 	fn expr_shaped(t: &TypeExpr) -> bool {
 		match t {
-			TypeExpr::Name(_) | TypeExpr::Value(_) | TypeExpr::Unquote(_) => true,
+			TypeExpr::Name(_) | TypeExpr::Value(_) | TypeExpr::Unquote(_) | TypeExpr::Infer(_) => true,
 			TypeExpr::AtomSum(atoms) => atoms.len() == 1,
 			TypeExpr::Tuple(ts) => ts.iter().all(|(n, t)| n.is_none() && expr_shaped(t)),
 			TypeExpr::Generic(_, [arg]) => expr_shaped(arg),
@@ -416,7 +416,7 @@ pub(super) fn item<'token, I: Tokens<'token>>(
 
 	// module defs
 	let local_def = tuple_struct_def.or(struct_def).or(enum_def).or(trait_def).or(claim).boxed();
-	let def = func.or(local_def.clone()).or(type_alias).boxed();
+	let def = func.clone().or(local_def.clone()).or(type_alias).boxed();
 	let module_decl = just(Token::Module)
 		.ignore_then(ident())
 		.map_with(|name, ex| (Expr::Module(name), ex.span()));
@@ -460,7 +460,8 @@ pub(super) fn item<'token, I: Tokens<'token>>(
 			});
 			lone.then_some(comp).ok_or(I::fault(span, "not a lone `use`"))
 		});
-	block_item.define(local_def.or(use_decl.clone()).or(bound_comp.clone()));
+	let generic_fn = (item_head.filter(|(_, tps)| !tps.is_empty()).then(just(Token::Fn)).rewind()).ignore_then(func);
+	block_item.define(local_def.or(generic_fn).or(use_decl.clone()).or(bound_comp.clone()));
 	let public = vis
 		.clone()
 		.then(def.clone().or(use_decl.clone()).or(p.bind.clone()).or(p.macro_def.clone()))
