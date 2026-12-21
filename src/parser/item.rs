@@ -353,11 +353,18 @@ pub(super) fn item<'token, I: Tokens<'token>>(
 	let via = just(Token::Via).ignore_then(ident()).or_not();
 	// arrays and maps
 	let unit = just(Token::LParen).then(just(Token::RParen)).to("()".to_string());
-	let kv = bracket(ident().or_not()).then_ignore(p.adjacent.clone()).then(ident().or(unit));
+	let rows = just(Token::LBracket).then(just(Token::RBracket)).repeated().count();
+	let value = rows.then(ident().or(unit));
+	let kv = bracket(ident().or_not()).then_ignore(p.adjacent.clone()).then(value);
 	let bracket_head =
-		(p.type_params.clone().then(kv.clone()))
-			.or(kv.map(|kv| (vec![], kv)))
-			.map(|(mut ps, (k, v))| {
+		(kv.clone().map(|kv| (vec![], kv)))
+			.or(p.type_params.clone().then(kv))
+			.map(|(mut ps, (k, (rows, v)))| {
+				let elem = (0..rows).fold(TypeExpr::Name(v.clone()), |row, _| TypeExpr::Array(Box::new(row)));
+				let recv = (rows > 0).then(|| match &k {
+					Some(k) => TypeExpr::Map(Box::new(TypeExpr::Name(k.clone())), Box::new(elem)),
+					None => TypeExpr::Array(Box::new(elem)),
+				});
 				let typ = if k.is_some() { "map" } else { "array" };
 				for name in [v].into_iter().chain(k).filter(|n| n != "()") {
 					let p = match ps.iter().position(|p| p.name == name) {
@@ -366,7 +373,7 @@ pub(super) fn item<'token, I: Tokens<'token>>(
 					};
 					ps.insert(0, p);
 				}
-				(typ.into(), ps)
+				((typ.into(), ps), recv)
 			});
 	let blanket = (p.type_params.clone().then(ident())).filter(|(ps, t)| ps.iter().any(|p| p.name == *t));
 	let concrete = (p.type_params.clone().then(p.lit_path.clone())).map(|(ps, t)| (((t, vec![]), None), ps));
@@ -375,8 +382,9 @@ pub(super) fn item<'token, I: Tokens<'token>>(
 		.map(|(ps, t)| ((("fn".to_string(), ps), Some(t)), vec![]));
 	let head = (blanket.map(|(ps, t)| (t, ps)))
 		.or(p.lit_path.clone().then(p.type_params.clone()))
+		.map(|head| (head, None))
 		.or(bracket_head)
-		.map(|head| ((head, None), vec![]))
+		.map(|head| (head, vec![]))
 		.or(concrete)
 		.or(fn_head)
 		.boxed();

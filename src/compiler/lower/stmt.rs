@@ -225,6 +225,17 @@ impl<'a, M: Module> Translator<'a, M> {
 					if linear {
 						self.linear.push((self.vars[name].var, (name.clone(), stmt.1)));
 					}
+
+					// empty a nested write's map slot, so its temp writes the map in place
+					if let Some(base) = value
+						&& *name == crate::ast::base_temp(base.1)
+						&& let typ @ Typ::Map(..) = self.vars[name].typ.clone()
+					{
+						let (null, held) = (self.b.ins().iconst(self.int, 0), format!("$taken{}", self.vars.len()));
+						self.hidden_local(held.clone(), null, typ);
+						let assign = crate::ast::assign((**base).clone(), None, (Expr::Ident(held), base.1), base.1);
+						self.block_tail(&[assign], Some(&Typ::unit()))?;
+					}
 				}
 
 				// pattern bindings

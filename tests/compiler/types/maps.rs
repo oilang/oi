@@ -408,3 +408,16 @@ fn generic_from_fills_on_a_concrete_type() {
 	};
 	check(src, "5 5");
 }
+
+#[test]
+fn nested_writes_keep_aliases() {
+	let src = oi! {
+		m: [int][int][int]int = .{}
+		m[1][2][3] = 1
+		(n, inner) := (m, m[1][2])
+		m[1][2][3] += 5
+		print(m[1][2][3], n[1][2][3], inner[3])
+	};
+	check(src, "6 1 1");
+	assert_eq!(leaks(src), 0);
+}

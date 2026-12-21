@@ -1009,7 +1009,7 @@ fn set(mut place: Spanned<Expr>, op: Option<BinOp>, value: Spanned<Expr>, span: 
 		return (Expr::Assign { key: Box::new(place), value }, span);
 	};
 
-	let t = format!("$t{}_{}", base.1.start, base.1.end);
+	let t = base_temp(base.1);
 	let mut stmts = vec![];
 	if held {
 		let name = format!("{t}v");
@@ -1028,6 +1028,11 @@ fn set(mut place: Spanned<Expr>, op: Option<BinOp>, value: Spanned<Expr>, span: 
 	]);
 
 	(Expr::Block(stmts), span)
+}
+
+// Names the temp used by nested writes.
+pub fn base_temp(base: Span) -> String {
+	format!("$t{}_{}", base.start, base.end)
 }
 
 pub fn bind(name: &str, value: Spanned<Expr>) -> Spanned<Expr> {

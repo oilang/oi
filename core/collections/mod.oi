@@ -125,53 +125,35 @@ Heap[T] : Shl[T] < {
 	}
 }
 
-## A ring buffer.
+## A double-ended queue over two arrays, with `front` held in reverse.
 ## Both ends push/pop in O(1).
-pub Deque[T] :: struct { items: []T, head: int, size: int }
+pub Deque[T] :: struct { front: []T, back: []T }
 
 Deque[T] :< {
-	slot :: fn(self; at: int) int { (self.head + at) % self.items.len() }
-
-	## Count one more element, doubling the slots when full and filling the spare ones with `x`.
-	grow :: fn(mut self; x: T) {
-		if self.size == self.items.len() {
-			self.items = [..self.items[self.head..], ..self.items[..self.head], ..loop ..=self.size do x]
-			self.head = 0
-		}
-		self.size += 1
-	}
-
-	pub push :: fn(mut self; x: T) {
-		self.grow(x)
-		self.items[self.slot(self.size - 1)] = x
-	}
-
-	pub unshift :: fn(mut self; x: T) {
-		self.grow(x)
-		self.head = self.slot(self.items.len() - 1)
-		self.items[self.head] = x
-	}
+	pub push :: fn(mut self; x: T) { self.back << x }
+	pub unshift :: fn(mut self; x: T) { self.front << x }
 
 	pub pop :: fn(mut self) ?T {
-		if self.size == 0 do return none
-
-		self.size -= 1
-		self.items[self.slot(self.size)]
+		if self.back.len() == 0 do return self.front.shift()
+		self.back.pop()
 	}
 
 	pub shift :: fn(mut self) ?T {
-		first :: self.first()?
-		self.head = self.slot(1)
-		self.size -= 1
-		first
+		if self.front.len() == 0 do return self.back.shift()
+		self.front.pop()
 	}
 }
 
 Deque[T] : Keyed[int, T] < {
 	pairs :: fn(self; after: ?int) ?(T, int) {
 		at :: (after or -1) + 1
-		if at >= self.size do return none
-		(self.items[self.slot(at)], at)
+		if at >= self.len() do return none
+
+		ahead :: self.front.len()
+		(
+			if at < ahead { self.front[ahead - 1 - at] } else { self.back[at - ahead] },
+			at,
+		)
 	}
 }
 
@@ -180,7 +162,9 @@ Deque[T] : Display < {
 }
 
 Deque[T] : Length < {
-	len :: fn(self) int { self.size }
+	len :: fn(self) int {
+		self.front.len() + self.back.len()
+	}
 }
 
 Deque[T] : Shl[T] < {

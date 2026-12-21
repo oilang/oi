@@ -177,15 +177,13 @@ module core
 	}
 }
 
-## Arrays of arrays join into one.
-pub Flatten[U] :: trait { flatten: fn(self) []U }
-
-[U; Row: Keyed[int, U]] []Row : Flatten[U] < {
-	flatten :: fn(self) out: []U {
+[][]T :< {
+	## Join the rows into one array.
+	flatten :: fn(self) out: []T {
 		loop row in self {
 			loop x in row { out << x }
 		}
-		out
+		return
 	}
 }
 
