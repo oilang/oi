@@ -124,3 +124,68 @@ Heap[T] : Shl[T] < {
 		self
 	}
 }
+
+## A ring buffer.
+## Both ends push/pop in O(1).
+pub Deque[T] :: struct { items: []T, head: int, size: int }
+
+Deque[T] :< {
+	slot :: fn(self; at: int) int { (self.head + at) % self.items.len() }
+
+	## Count one more element, doubling the slots when full and filling the spare ones with `x`.
+	grow :: fn(mut self; x: T) {
+		if self.size == self.items.len() {
+			self.items = [..self.items[self.head..], ..self.items[..self.head], ..loop ..=self.size do x]
+			self.head = 0
+		}
+		self.size += 1
+	}
+
+	pub push :: fn(mut self; x: T) {
+		self.grow(x)
+		self.items[self.slot(self.size - 1)] = x
+	}
+
+	pub unshift :: fn(mut self; x: T) {
+		self.grow(x)
+		self.head = self.slot(self.items.len() - 1)
+		self.items[self.head] = x
+	}
+
+	pub pop :: fn(mut self) ?T {
+		if self.size == 0 do return none
+
+		self.size -= 1
+		self.items[self.slot(self.size)]
+	}
+
+	pub shift :: fn(mut self) ?T {
+		first :: self.first()?
+		self.head = self.slot(1)
+		self.size -= 1
+		first
+	}
+}
+
+Deque[T] : Keyed[int, T] < {
+	pairs :: fn(self; after: ?int) ?(T, int) {
+		at :: (after or -1) + 1
+		if at >= self.size do return none
+		(self.items[self.slot(at)], at)
+	}
+}
+
+Deque[T] : Display < {
+	str :: fn(self) string { (loop x in self do x).str() }
+}
+
+Deque[T] : Length < {
+	len :: fn(self) int { self.size }
+}
+
+Deque[T] : Shl[T] < {
+	shl :: fn(mut self; x: T) Self {
+		self.push(x)
+		self
+	}
+}

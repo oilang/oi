@@ -1,0 +1,48 @@
+module math
+
+## A complex number `re + im * i`.
+pub Complex[T :: float] :: struct { pub re: T, pub im: T }
+
+Complex[T] : Add, Sub, Mul, Neg < {
+	add :: fn(self, o: Self) Self {
+		.{ self.re + o.re, self.im + o.im }
+	}
+
+	sub :: fn(self, o: Self) Self {
+		.{ self.re - o.re, self.im - o.im }
+	}
+
+	mul :: fn(self, o: Self) Self {
+		.{
+			self.re * o.re - self.im * o.im,
+			self.re * o.im + self.im * o.re,
+		}
+	}
+
+	neg :: fn(self) Self {
+		.{ -self.re, -self.im }
+	}
+}
+
+Complex[T] : Display < {
+	str :: fn(self) string {
+		if self.im < T.(0) do "{self.re}-{-self.im}i" else do "{self.re}+{self.im}i"
+	}
+}
+
+Complex[T] :< {
+	## The squared magnitude, without the square root.
+	pub norm_squared :: fn(self) T {
+		self.re ** 2 + self.im ** 2
+	}
+
+	## The magnitude.
+	pub norm :: fn(self) float {
+		sqrt(self.norm_squared())
+	}
+
+	## The mirror across the real axis.
+	pub conj :: fn(self) Self {
+		.{ self.re, -self.im }
+	}
+}

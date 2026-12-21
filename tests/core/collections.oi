@@ -1,4 +1,4 @@
-use collections.{Grid, Heap}
+use collections.{Deque, Grid, Heap}
 
 test! "grid cells read and write by point" {
 	g := Grid.parse("#.\n..\n.#\n")?
@@ -66,4 +66,20 @@ test! "heap takes a custom order" {
 	tasks := Heap[(int, string)].{ order = (>) }
 	loop task in [(1, "a") (3, "c") (2, "b")] do tasks.push(task)
 	assert! tasks.pop() == (3, "c")
+}
+
+test! "deque pushes and pops at both ends across wraparound" {
+	dq := Deque[int].{}
+	assert! dq.pop() == none
+	assert! dq.shift() == none
+
+	loop x in 1..=5 do dq << x
+	dq.unshift(0)
+	assert! dq.shift() == 0
+	assert! dq.shift() == 1
+
+	loop x in 6..=9 do dq.push(x)
+	assert! "{dq}" == "[2, 3, 4, 5, 6, 7, 8, 9]"
+	assert! dq.pop() == 9
+	assert! dq.len() == 7
 }

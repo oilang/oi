@@ -1,5 +1,5 @@
 use math
-use math.{BigInt, Quat, Vec2, Vec3, Vec4}
+use math.{BigInt, Complex, Quat, Vec2, Vec3, Vec4}
 
 test! "pi is about 3.14" {
 	assert! math.pi > 3.1
@@ -156,7 +156,13 @@ test! "gcd and lcm handle signs and zero" {
 }
 
 test! "pow_mod reduces by the modulus at every step" {
-	loop (base, exp, modulus, want) in [(2 10 1000 24) (3 0 7 1) (5 3 1 0) (4 13 497 445)] {
+	loop (base, exp, modulus, want) in [
+		(2 10 1000 24),
+		(3 0 7 1),
+		(5 3 1 0),
+		(4 13 497 445),
+		(7, 1000000000000000000, 9223372036854775783, 7745393131140177913),
+	] {
 		assert! math.pow_mod(base, exp, modulus) == want
 	}
 }
@@ -212,4 +218,14 @@ test! "bigint does exact arithmetic past int range" {
 		assert! BigInt.from(dividend) / BigInt.from(divisor) == BigInt.from(dividend / divisor)
 		assert! BigInt.from(dividend) % BigInt.from(divisor) == BigInt.from(dividend % divisor)
 	}
+}
+
+test! "complex numbers multiply, conjugate and measure" {
+	a :: Complex.{1.0, 2.0}
+	b :: Complex.{3.0, -1.0}
+	assert! a * b == Complex.{5.0, 5.0}
+	assert! a + b - a == -(-b)
+	assert! a * a.conj() == Complex.{a.norm_squared(), 0.0}
+	assert! Complex[f32].{3.0, 4.0}.norm() == 5.0
+	assert! "{a} {b}" == "1.0+2.0i 3.0-1.0i"
 }

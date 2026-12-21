@@ -11,17 +11,19 @@ pub lcm :: fn(a, b: int) int {
 	else { abs(a / gcd(a, b) * b) }
 }
 
-## `base ** exp % modulus` by squaring.
-pub pow_mod :: fn(base: int, exp: int, modulus: int) int {
-	out := 1 % modulus
-	square := base % modulus
+## `base ** exp % mod` by squaring.
+pub pow_mod :: fn(base, exp, mod: int) int {
+	out := i128.(1 % mod)
+	square := i128.(base % mod)
 	rest := exp
+
 	loop rest > 0 {
-		if rest & 1 == 1 do out = out * square % modulus
-		square = square * square % modulus
+		if rest & 1 == 1 { out = out * square % mod }
+		square = square * square % mod
 		rest >>= 1
 	}
-	out
+
+	int.(out)
 }
 
 ## `(gcd(a, b), x, y)` such that `|a*x + b*y| == gcd(a, b)`.
