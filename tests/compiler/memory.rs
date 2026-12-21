@@ -499,3 +499,16 @@ fn block_values_have_one_owner() {
 		print(x, { "a{1 + 1}" })
 	});
 }
+
+#[test]
+fn shift_keeps_aliases() {
+	let src = oi! {
+		xs := ["a", "b"]
+		ys := xs
+		_ := xs.shift()
+		xs << "c"
+		print(xs, ys)
+	};
+	check(src, r#"["b", "c"] ["a", "b"]"#);
+	assert_clean(src);
+}

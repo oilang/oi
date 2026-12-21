@@ -209,3 +209,19 @@ fn assigning_a_payload_reuses_the_box() {
 	"};
 	check(src, "some.(9) none 0");
 }
+
+#[test]
+fn nested_joins_lift() {
+	let src = oi! {
+		n := 5
+		v := if n > 0 {
+			w := if n > 1 {
+				x := if n > 9 { n } else { none }
+				x or 1
+			} else { error("small") }
+			w or 2
+		} else { none }
+		print(v)
+	};
+	check(src, "some.(1)");
+}

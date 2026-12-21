@@ -2636,6 +2636,7 @@ impl<M: Module> Compiler<M> {
 			reinit: None,
 			eq_path: vec![],
 			statics: vec![],
+			probes: HashMap::new(),
 		};
 
 		(trans, block)

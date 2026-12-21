@@ -229,6 +229,8 @@ fn cycle_through_shared_buffer_reclaimed() {
 		Node :: struct { names: []string, kids: []^Node, more: []^Node }
 		a := &Node.{ names = ["a" + "b"] }
 		a.kids << a
+		a.kids << a
+		_ := a.kids.shift()
 		a.more = a.kids
 		print(a.more.len())
 	});

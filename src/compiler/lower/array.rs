@@ -1,7 +1,7 @@
 use super::*;
 
 impl<'a, M: Module> Translator<'a, M> {
-	// array handle: { data @ 0, len @ 8, cap @ 16 }
+	// array handle: { data @ 0, len @ 8, cap @ 16, buf @ 24 }
 	pub(super) fn array_data(&mut self, header: Value) -> Value {
 		self.ld_word(header, 0)
 	}
@@ -12,7 +12,7 @@ impl<'a, M: Module> Translator<'a, M> {
 
 	// Build a fresh array handle, owned by the enclosing scope.
 	pub(super) fn make_array(&mut self, data: Value, len: Value, typ: &Typ) -> Value {
-		let header = self.heap_slots(&[data, len, len]);
+		let header = self.heap_slots(&[data, len, len, data]);
 		self.temp(header, typ);
 		header
 	}

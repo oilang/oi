@@ -107,7 +107,7 @@ module core
 	## Remove and return the first element, stepping the view past it.
 	shift :: fn(mut self) ?T {
 		first := self.first() or return none
-		self = self[1..]
+		__step(mut self)
 		first
 	}
 

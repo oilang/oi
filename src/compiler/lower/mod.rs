@@ -94,6 +94,7 @@ pub(super) struct Translator<'a, M: Module> {
 	pub reinit: Option<Variable>,
 	pub eq_path: Vec<Typ>,
 	pub statics: Vec<Local>,
+	pub probes: HashMap<Span, Option<Typ>>,
 }
 
 // Bindings in scope, with an undo log so `scoped` restores what a child scope changed.

@@ -266,7 +266,13 @@ impl<'a, M: Module> Translator<'a, M> {
 			return None;
 		}
 
-		let typ = self.type_of(&probe).ok()?;
+		// only probe once even if nested
+		if !self.probes.contains_key(&expr.1) {
+			let typ = self.type_of(&probe).ok();
+			self.probes.insert(expr.1, typ);
+		}
+
+		let typ = self.probes[&expr.1].clone()?;
 		let err = self.ret.as_ref().and_then(|(ret, _)| self.fallible_split(ret)?.1);
 		Some(match none {
 			_ if self.fallible_split(&typ).is_some() => typ,

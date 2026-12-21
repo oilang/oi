@@ -657,8 +657,9 @@ impl<'a, M: Module> Translator<'a, M> {
 				let boxes = es.iter().map(|e| self.lent_any(e)).collect::<Result<Vec<_>, _>>()?;
 				let data = self.lent_block(&[], &boxes);
 				let n = self.b.ins().iconst(self.int, es.len() as i64);
-				let header = self.stack_slot(24);
-				self.store_slots(header, &[data, n, n]);
+				let header = self.stack_slot(32);
+				self.store_slots(header, &[data, n, n, data]);
+
 				return Ok((header, t.clone(), None));
 			}
 			_ => {}

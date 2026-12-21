@@ -91,6 +91,24 @@ impl<'a, M: Module> Translator<'a, M> {
 				Ok(Some(self.unit_value()))
 			}
 
+			// steps a view past its first element in place, releasing it
+			"core::__step" => {
+				let (arr, typ) = self.expr(arg_inner(&args[0]))?;
+				let elem = array_elem(&typ);
+				self.cow_array(arr, elem);
+
+				let (zero, one) = (self.b.ins().iconst(self.int, 0), self.b.ins().iconst(self.int, 1));
+				self.elems_rc(arr, zero, one, elem, false);
+				let stride = self.elem_stride(elem);
+				for (off, by) in [(0, stride), (8, -1), (16, -1)] {
+					let word = self.ld_word(arr, off);
+					let word = self.b.ins().iadd_imm_s(word, by);
+					self.st(arr, off, word);
+				}
+
+				Ok(Some(self.unit_value()))
+			}
+
 			// `fmt` and `debug` defaults
 			"core::__render" | "core::__repr" => {
 				let (val, typ) = self.expr(&args[0])?;

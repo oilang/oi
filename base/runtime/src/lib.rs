@@ -69,6 +69,24 @@ impl Decode for Sink {
 	const WHAT: &str = "sink";
 }
 
+// What a trace descriptor slot holds.
+#[repr(i64)]
+#[derive(Clone, Copy, PartialEq)]
+pub enum SlotKind {
+	Ref,
+	Struct,
+	Array,
+	Map,
+	Str,
+	Refs, // `[]^T`
+	Elems, // an array that owns its elements
+}
+
+impl Decode for SlotKind {
+	const COUNT: i64 = 7;
+	const WHAT: &str = "slot";
+}
+
 // a TLS dtor would pin a `--lib` past `dlclose`
 thread_local! {
 	static BUF: ManuallyDrop<RefCell<Vec<u8>>> = const { ManuallyDrop::new(RefCell::new(Vec::new())) };
@@ -466,11 +484,7 @@ pub extern "C" fn str_take(a: *const Allocator, mark: i64) -> *const StrHeader {
 }
 
 // Active managed allocations, for leak checks.
-static LIVE: AtomicI64 = AtomicI64::new(0);
-
-pub fn leaked() -> i64 {
-	LIVE.load(Ordering::Relaxed)
-}
+pub static LIVE: AtomicI64 = AtomicI64::new(0);
 
 type AllocProc = unsafe extern "C" fn(*mut u8, i64, i64, i64, *mut u8, i64) -> *mut u8;
 
@@ -607,13 +621,14 @@ unsafe fn buffer_alloc(a: *const Allocator, bytes: i64) -> *mut u8 {
 	}
 }
 
-// Array header layout shared with the compiler (lower/array.rs, offsets 0/8/16).
+// Array header layout shared with the compiler (lower/array.rs, offsets 0/8/16/24).
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct Header {
 	data: i64,
 	len: i64,
 	cap: i64,
+	buf: i64,
 }
 
 // A counted array handle holding the given header.
@@ -621,6 +636,12 @@ unsafe fn new_header(a: *const Allocator, h: Header) -> *const Header {
 	let out = unsafe { alloc(a, size_of::<Header>() as i64) } as *mut Header;
 	unsafe { *out = h };
 	out
+}
+
+// A counted array handle owning a fresh buffer of `len` elems.
+unsafe fn fresh_header(a: *const Allocator, data: *mut u8, len: i64) -> *const Header {
+	let data = data as i64;
+	unsafe { new_header(a, Header { data, len, cap: len, buf: data }) }
 }
 
 /// Clone a header, sharing its buffer with a refcount bump.
@@ -633,12 +654,12 @@ pub unsafe extern "C" fn array_share(header: *const Header) -> *const Header {
 	}
 	let h = unsafe { *header };
 	// a kept lent vararg clones its boxes
-	if h.data != 0 && unsafe { *rc(h.data as *const u8) } == IMMORTAL {
+	if h.data != 0 && unsafe { *rc(h.buf as *const u8) } == IMMORTAL {
 		let boxes: Vec<_> = unsafe { array_elems(header).iter().map(|&b| ref_share(b as _) as i64).collect() };
 		return array_of(&boxes, 8);
 	}
 	if h.data != 0 {
-		unsafe { *rc(h.data as *const u8) += 1 };
+		unsafe { *rc(h.buf as *const u8) += 1 };
 	}
 	unsafe { new_header(owner(header.cast()), h) }
 }
@@ -652,9 +673,9 @@ pub unsafe extern "C" fn array_release(header: *mut Header) {
 	if header.is_null() {
 		return;
 	}
-	let Header { data, .. } = unsafe { *header };
-	if data != 0 && unsafe { rc_dec(data as *const u8) } {
-		unsafe { free((data - 8) as *mut u8) };
+	let Header { buf, .. } = unsafe { *header };
+	if buf != 0 && unsafe { rc_dec(buf as *const u8) } {
+		unsafe { free((buf - 8) as *mut u8) };
 	}
 	unsafe { free(header as *mut u8) };
 }
@@ -665,7 +686,7 @@ pub unsafe extern "C" fn array_release(header: *mut Header) {
 #[unsafe(export_name = "oi_array_owned")]
 pub unsafe extern "C" fn array_owned(header: *const Header) -> i64 {
 	match unsafe { header.as_ref() } {
-		Some(&Header { data, len, .. }) if data != 0 && unsafe { *rc(data as *const u8) } == 1 => len,
+		Some(&Header { buf, len, .. }) if buf != 0 && unsafe { *rc(buf as *const u8) } == 1 => len,
 		_ => 0,
 	}
 }
@@ -676,15 +697,16 @@ pub unsafe extern "C" fn array_owned(header: *const Header) -> i64 {
 /// `header` must point to a valid array header.
 #[unsafe(export_name = "oi_array_cow")]
 pub unsafe extern "C" fn array_cow(a: *const Allocator, header: *mut Header, elem_size: i64) -> i64 {
-	let Header { data, len, .. } = unsafe { *header };
-	if data == 0 || unsafe { *rc(data as *const u8) } <= 1 {
+	let Header { data, len, buf, .. } = unsafe { *header };
+	if buf == 0 || unsafe { *rc(buf as *const u8) } <= 1 {
 		return 0;
 	}
 	let new_data = unsafe { buffer_alloc(a, len * elem_size) };
 	unsafe {
 		copy_elems(data as *const u8, new_data, len, elem_size);
-		*rc(data as *const u8) -= 1;
+		*rc(buf as *const u8) -= 1;
 		(*header).data = new_data as i64;
+		(*header).buf = new_data as i64;
 		(*header).cap = len;
 	}
 	len
@@ -699,8 +721,7 @@ pub fn array_of(elems: &[i64], width: i64) -> *const Header {
 			std::ptr::copy_nonoverlapping(v.to_le_bytes().as_ptr(), data.add(i * width as usize), width as usize)
 		};
 	}
-	let h = Header { data: data as i64, len, cap: len };
-	unsafe { new_header(system_allocator(), h) }
+	unsafe { fresh_header(system_allocator(), data, len) }
 }
 
 /// Read an array header's elements as pointer-sized ints.
@@ -735,12 +756,7 @@ pub unsafe extern "C" fn slice(
 	let view_len = end - start;
 	let new_data = unsafe { buffer_alloc(a, view_len * elem_size) };
 	unsafe { copy_elems((data + start * elem_size) as *const u8, new_data, view_len, elem_size) };
-	let h = Header {
-		data: new_data as i64,
-		len: view_len,
-		cap: view_len,
-	};
-	unsafe { new_header(a, h) }
+	unsafe { fresh_header(a, new_data, view_len) }
 }
 
 /// View a range of a string through a fresh handle sharing the same bytes.
@@ -827,7 +843,7 @@ pub unsafe extern "C" fn array_write_back(parent: *mut Header, lo: i64, len: i64
 /// `header` must point to a valid array header.
 #[unsafe(export_name = "oi_array_reserve")]
 pub unsafe extern "C" fn array_reserve(a: *const Allocator, header: *mut Header, min_cap: i64, elem_size: i64) {
-	let Header { data, len, cap } = unsafe { *header };
+	let Header { data, len, cap, buf } = unsafe { *header };
 	if min_cap <= cap {
 		return;
 	}
@@ -836,9 +852,10 @@ pub unsafe extern "C" fn array_reserve(a: *const Allocator, header: *mut Header,
 	unsafe {
 		copy_elems(data as *const u8, new_data, len, elem_size);
 		(*header).data = new_data as i64;
+		(*header).buf = new_data as i64;
 		(*header).cap = new_cap;
-		if data != 0 {
-			free((data - 8) as *mut u8);
+		if buf != 0 {
+			free((buf - 8) as *mut u8);
 		}
 	}
 }
@@ -874,10 +891,7 @@ pub unsafe extern "C" fn ref_share(ptr: *mut u8) -> *mut u8 {
 			let out = alloc(system_allocator(), 32).add(16);
 			std::ptr::copy_nonoverlapping(ptr.sub(16), out.sub(16), 32);
 			*rc(out) = 1;
-			if !desc(ptr).is_null() {
-				let copy: unsafe extern "C" fn(*mut u8) = std::mem::transmute(*desc(ptr).add(3));
-				copy(out);
-			}
+			value_hook(desc(ptr), 3, out.cast());
 			return out;
 		}
 		*rc(ptr) += 1;
@@ -886,9 +900,9 @@ pub unsafe extern "C" fn ref_share(ptr: *mut u8) -> *mut u8 {
 	ptr
 }
 
-// Walk a box's trace descriptor, calling `visit` on each live ref slot.
+// Walk a box's trace descriptor, calling `visit` on each live ref slot and `[]^T` buffer.
 // Other handles aren't graph edges, so when `drop` they're only released.
-unsafe fn trace(fields: *mut u8, desc: *const i64, drop: bool, visit: &mut dyn FnMut(*mut u8)) {
+unsafe fn trace(fields: *mut u8, desc: *const i64, drop: bool, visit: &mut dyn FnMut(*mut u8, Option<&Header>)) {
 	if desc.is_null() {
 		return;
 	}
@@ -896,36 +910,45 @@ unsafe fn trace(fields: *mut u8, desc: *const i64, drop: bool, visit: &mut dyn F
 	unsafe {
 		let mut p = desc.add(4);
 		for _ in 0..*desc {
-			let e = *p;
-			p = p.add(1);
-			let slot = *(fields.add((e & !7) as usize) as *const *mut u8);
+			let (kind, at) = (SlotKind::from_i64(*p & 7), fields.add((*p & !7) as usize));
+			let child = p.add(1) as *const *const i64;
+			p = p.add(1 + matches!(kind, SlotKind::Struct | SlotKind::Elems) as usize);
+
+			let slot = *(at as *const *mut u8);
 			if slot.is_null() {
-				p = p.add((e & 7 == 1) as usize);
 				continue;
 			}
-			match e & 7 {
-				0 => visit(slot),
-				1 => {
-					trace(slot, *p as *const i64, drop, &mut *visit);
-					p = p.add(1);
-				}
-				5 => {
-					let elems = (*(slot as *const Header)).data as *const *mut u8;
-					(0..array_owned(slot.cast()) as usize)
-						.map(|i| *elems.add(i))
-						.filter(|e| !e.is_null())
-						.for_each(&mut *visit);
+
+			match kind {
+				SlotKind::Ref => visit(slot, None),
+				SlotKind::Struct => trace(slot, *child, drop, &mut *visit),
+				SlotKind::Array if drop => array_release(slot.cast()),
+				SlotKind::Map if drop => map_release(slot.cast()),
+				SlotKind::Str if drop => str_release(slot.cast()),
+				SlotKind::Refs => {
+					let array = &*(slot as *const Header);
+					if array.buf != 0 {
+						visit(array.buf as _, Some(array));
+					}
+					// trial deletion already counted this handle off the buffer
 					if drop {
-						array_release(slot.cast());
+						free(slot);
 					}
 				}
-				2 if drop => array_release(slot.cast()),
-				3 if drop => map_release(slot.cast()),
-				4 if drop => str_release(slot.cast()),
-				_ => {}
+				SlotKind::Elems if drop => value_hook(*child, 2, at.cast()),
+				SlotKind::Array | SlotKind::Map | SlotKind::Str | SlotKind::Elems => {}
 			}
 		}
 	}
+}
+
+// Visit a node's ref edges.
+unsafe fn children(s: *mut u8, array: Option<&Header>, drop: bool, visit: &mut dyn FnMut(*mut u8, Option<&Header>)) {
+	let Some(header) = array else {
+		return unsafe { trace(s, desc(s), drop, visit) };
+	};
+	let elems = unsafe { array_elems(header) };
+	elems.iter().filter(|&&e| e != 0).for_each(|&e| visit(e as _, None));
 }
 
 thread_local! {
@@ -952,10 +975,7 @@ pub unsafe extern "C" fn ref_release(ptr: *mut u8) {
 		if rc_dec(ptr) {
 			// remove freed boxes to avoid `collect_cycles` walking freed memory
 			ROOTS.with(|r| r.borrow_mut().remove(&(ptr as usize)));
-			if !desc(ptr).is_null() {
-				let release: unsafe extern "C" fn(*mut u8) = std::mem::transmute(*desc(ptr).add(2));
-				release(ptr);
-			}
+			value_hook(desc(ptr), 2, ptr.cast());
 			free(ptr.sub(16));
 		} else if !desc(ptr).is_null() && *desc(ptr).add(1) != 0 {
 			// still alive and can reach a ref, a possible cycle root
@@ -984,66 +1004,67 @@ pub fn collect_cycles() -> usize {
 	let roots = ROOTS.with(|r| std::mem::take(&mut *r.borrow_mut()));
 	let mut c = HashMap::new();
 	for &s in &roots {
-		mark_gray(s as *mut u8, &mut c);
+		mark_gray(s as *mut u8, None, &mut c);
 	}
 	for &s in &roots {
-		scan(s as *mut u8, &mut c);
+		scan(s as *mut u8, None, &mut c);
 	}
 	let freed = c.values().filter(|&k| *k == Color::White).count();
 	for &s in &roots {
-		collect_white(s as *mut u8, &mut c);
+		collect_white(s as *mut u8, None, &mut c);
 	}
 	freed
 }
 
 // Attempt to decrement children, painting the candidate subgraph gray.
-fn mark_gray(s: *mut u8, c: &mut HashMap<usize, Color>) {
+fn mark_gray(s: *mut u8, array: Option<&Header>, c: &mut HashMap<usize, Color>) {
 	if c.insert(s as usize, Color::Gray) == Some(Color::Gray) {
 		return;
 	}
 	unsafe {
-		trace(s, desc(s), false, &mut |t| {
+		children(s, array, false, &mut |t, array| {
 			*rc(t) -= 1;
-			mark_gray(t, c);
+			mark_gray(t, array, c);
 		})
 	};
 }
 
 // Scan and repaint nodes based on refcounts.
-fn scan(s: *mut u8, c: &mut HashMap<usize, Color>) {
+fn scan(s: *mut u8, array: Option<&Header>, c: &mut HashMap<usize, Color>) {
 	if c.get(&(s as usize)) != Some(&Color::Gray) {
 		return;
 	}
 	if unsafe { *rc(s) } > 0 {
-		scan_black(s, c);
+		scan_black(s, array, c);
 	} else {
 		c.insert(s as usize, Color::White);
-		unsafe { trace(s, desc(s), false, &mut |t| scan(t, c)) };
+		unsafe { children(s, array, false, &mut |t, array| scan(t, array, c)) };
 	}
 }
 
-fn scan_black(s: *mut u8, c: &mut HashMap<usize, Color>) {
+fn scan_black(s: *mut u8, array: Option<&Header>, c: &mut HashMap<usize, Color>) {
 	c.insert(s as usize, Color::Black);
 	unsafe {
-		trace(s, desc(s), false, &mut |t| {
+		children(s, array, false, &mut |t, array| {
 			*rc(t) += 1;
 			if c.get(&(t as usize)) != Some(&Color::Black) {
-				scan_black(t, c);
+				scan_black(t, array, c);
 			}
 		})
 	};
 }
 
 // Free the white subgraph.
-fn collect_white(s: *mut u8, c: &mut HashMap<usize, Color>) {
+fn collect_white(s: *mut u8, array: Option<&Header>, c: &mut HashMap<usize, Color>) {
 	if c.get(&(s as usize)) != Some(&Color::White) {
 		return;
 	}
 	c.insert(s as usize, Color::Black);
 	unsafe {
 		// skips Drop, because a release thunk would double-free refs
-		trace(s, desc(s), true, &mut |t| collect_white(t, c));
-		free(s.sub(16));
+		children(s, array, true, &mut |t, array| collect_white(t, array, c));
+		// a buffer has no descriptor word
+		free(s.sub(if array.is_some() { 8 } else { 16 }));
 	}
 }
 
@@ -1051,7 +1072,7 @@ fn collect_white(s: *mut u8, c: &mut HashMap<usize, Color>) {
 pub extern "C" fn epilogue() {
 	collect_cycles();
 	if std::env::var_os("OI_LEAK_CHECK").is_some() {
-		eprintln!("leaked allocations: {}", leaked());
+		eprintln!("leaked allocations: {}", LIVE.load(Ordering::Relaxed));
 	}
 }
 
