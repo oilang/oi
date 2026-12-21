@@ -470,6 +470,15 @@ fn comp_loops() {
 	check(src, "[n, e, s, w]");
 
 	let src = oi! {
+		P :: struct { x: int, y: int }
+		Q :: struct { z: int }
+		comp loop t in [def(P), def(Q)] {
+			comp loop f in t.items { print(%{t.name.str()}, %{f.name.str()}) }
+		}
+	};
+	check(src, ["P x", "P y", "Q z"]);
+
+	let src = oi! {
 		print([comp if true { a := 1
 			a + 1 }, 5])
 	};

@@ -147,11 +147,16 @@ fn local_bounded_generic() {
 	let src = oi! {
 		f :: fn() {
 			fact[T: Integer] :: fn(n: T) T { if n <= 1 do 1 else do n * fact(n - 1) }
-			if true { print(fact(5), fact(u8.(3))) }
+			if true {
+				print(fact(5), fact(u8.(3)))
+				fact := fn(n: int) int { n + 100 }
+				print(fact(1))
+			}
+			print(fact(1))
 		}
 		f()
 	};
-	check(src, "120 6");
+	check(src, ["120 6", "101", "1"]);
 }
 
 #[test]

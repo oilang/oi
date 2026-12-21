@@ -31,6 +31,7 @@ fn annotation_and_head() {
 
 #[test]
 fn rejections() {
+	fail("P[T = float] :: struct { x: T }", "defaults take `::`");
 	fail(
 		["Pair[T] :: struct { a: T, b: T }", r#"Pair.{ a = 3, b = "x" }"#],
 		"bound to both",

@@ -1142,7 +1142,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		let payload = &declared.payload;
 		let names: Vec<&str> = declared.names.iter().map(String::as_str).collect();
 		let named = arg_slots(&format!("{name}.{variant}"), &names, args, false)?;
-		let args: Vec<_> = named.map_or_else(|| args.iter().collect(), |slots| slots.into_iter().flatten().collect());
+		let slots = named.unwrap_or_else(|| args.iter().map(Some).collect());
 		let mut infer = Infer::new(&def.type_params, self.types.generics);
 
 		if let Some(Typ::Enum(instance)) = hint
@@ -1152,15 +1152,16 @@ impl<'a, M: Module> Translator<'a, M> {
 			infer.subst.extend(def.type_params.iter().map(|p| p.name.clone()).zip(found));
 		}
 
-		let mut fields = Vec::with_capacity(args.len());
-		for (arg, (declared, _)) in args.iter().zip(payload) {
+		let mut fields = vec![None; slots.len()];
+		for ((arg, (declared, _)), field) in slots.iter().zip(payload).zip(&mut fields) {
+			let Some(arg) = arg else { continue };
 			let (val, typ) = self.expr(arg)?;
 			infer.bind(declared, &typ, arg.1)?;
 			self.move_resource(arg, &typ)?;
-			fields.push(val);
+			*field = Some(val);
 		}
 
-		if args.len() != payload.len() || infer.missing().is_some() {
+		if slots.len() != payload.len() || infer.missing().is_some() {
 			let msg = format!("cannot infer `{name}`'s type arguments from `.{variant}`");
 			return fail(msg, span, format!("write them: `{name}[…]`"));
 		}
@@ -1169,9 +1170,12 @@ impl<'a, M: Module> Translator<'a, M> {
 		let Typ::Enum(instance) = &typ else {
 			unreachable!("enums instantiate to enums")
 		};
+
 		let variants = self.enum_variants(instance);
-		let disc = variants.iter().find(|v| v.name == variant).expect("declared above").disc;
-		Ok((self.make_variant(&typ, &variants, disc, &fields), typ))
+		let info = variants.iter().find(|v| v.name == variant).expect("declared above");
+		let zeroed = (fields.into_iter().zip(&info.payload)).map(|(val, t)| val.unwrap_or_else(|| self.zero(t)));
+		let fields: Vec<_> = zeroed.collect();
+		Ok((self.make_variant(&typ, &variants, info.disc, &fields), typ))
 	}
 
 	// Make and check enum variant.

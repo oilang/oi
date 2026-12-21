@@ -519,9 +519,13 @@ where
 	let bound = (dotted_name.then(bracket(list(spanned(type_expr.clone()))).or_not()))
 		.map(|(bound, args)| (Some(bound), args.unwrap_or_default(), None))
 		.or(type_expr.clone().map(|typ| (None, vec![], Some(typ))));
+	let eq = just(Token::Assign).validate(|token, ex, emitter| {
+		emitter.emit(I::fault(ex.span(), "type param defaults take `::`"));
+		token
+	});
 	let type_param = ident()
 		.then(just(Token::Colon).ignore_then(bound).or_not())
-		.then(just(Token::DoubleColon).ignore_then(spanned(type_expr.clone())).or_not())
+		.then(just(Token::DoubleColon).or(eq).ignore_then(spanned(type_expr.clone())).or_not())
 		.map(|((name, bound), default)| {
 			let (bound, bound_args, value_type) = bound.unwrap_or_default();
 			TypeParam {

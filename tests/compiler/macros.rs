@@ -91,6 +91,9 @@ fn template_macros() {
 		incr! 4
 	"};
 	check(src, ["8 42 3", "5"]);
+
+	let src = r#"scoped! :: fn() Ast { `{ defer print("b"); print("a") }` }; scoped!(); print("c")"#;
+	check(src, ["a", "b", "c"]);
 }
 
 #[test]

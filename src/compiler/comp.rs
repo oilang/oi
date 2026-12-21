@@ -375,6 +375,53 @@ fn as_type(e: &Expr, var: &str) -> bool {
 	}
 }
 
+// Quote a comp loop's body, binding the loop vars it names and spreading in nested comp loops.
+fn quote_loop(inner: &mut Spanned<Expr>) -> bool {
+	let span = inner.1;
+	if let Expr::Loop { cond: Some(cond), body, .. } = &mut inner.0
+		&& let Expr::Gen { pat, key, .. } = &mut cond.0
+	{
+		let captures = match &pat.0 {
+			Expr::Quote(q) => super::expand::register(q).1,
+			_ => vec![],
+		};
+
+		let vars: Vec<_> = std::iter::once(pat)
+			.chain(key)
+			.flat_map(|pat| super::expand::pat_names(pat))
+			.map(|name| (name.as_str(), true))
+			.chain(captures.iter().filter_map(Slot::capture))
+			.collect();
+
+		if !vars.is_empty() {
+			for (stmt, _) in body.iter_mut() {
+				stmt.walk(&mut |e| {
+					if let Expr::Comp(nested) = e
+						&& quote_loop(nested)
+					{
+						*e = Expr::UnquoteSplat(nested.clone());
+					}
+				});
+			}
+
+			// var used as a type, bound immutably
+			let splice = |var: &str| (Expr::UnquoteExpr(Box::new((Expr::Ident(var.into()), span))), span);
+			let named: Vec<_> = (vars.into_iter())
+				.filter(|&(var, ast)| body.iter_mut().fold(false, |named, e| unquote(e, var, ast) | named))
+				.map(|(var, _)| {
+					let (name, value) = (var.into(), Some(Box::new(splice(var))));
+					(Expr::Bind { mutable: false, name, typ: None, value }, span)
+				})
+				.collect();
+
+			*body = vec![(Expr::Quote([named, std::mem::take(body)].concat()), span)];
+			return true;
+		}
+	}
+
+	false
+}
+
 // Unquote every path rooted at `var`.
 fn unquote(e: &mut Spanned<Expr>, var: &str, ast: bool) -> bool {
 	fn rooted(e: &Expr, var: &str, ast: bool) -> bool {
@@ -611,33 +658,7 @@ pub(crate) fn fold(
 		CALLS.with_borrow_mut(|calls| calls.insert(k.clone(), None));
 	}
 
-	// comp loop
-	if let Expr::Loop { cond: Some(cond), body, .. } = &mut inner.0
-		&& let Expr::Gen { pat, key, .. } = &mut cond.0
-	{
-		let captures = match &pat.0 {
-			Expr::Quote(q) => super::expand::register(q).1,
-			_ => vec![],
-		};
-		let vars: Vec<_> = std::iter::once(pat)
-			.chain(key)
-			.flat_map(|pat| super::expand::pat_names(pat))
-			.map(|name| (name.as_str(), true))
-			.chain(captures.iter().filter_map(Slot::capture))
-			.collect();
-		if !vars.is_empty() {
-			// var used as a type, bound immutably
-			let splice = |var: &str| (Expr::UnquoteExpr(Box::new((Expr::Ident(var.into()), span))), span);
-			let named: Vec<_> = (vars.into_iter())
-				.filter(|&(var, ast)| body.iter_mut().fold(false, |named, e| unquote(e, var, ast) | named))
-				.map(|(var, _)| {
-					let (name, value) = (var.into(), Some(Box::new(splice(var))));
-					(Expr::Bind { mutable: false, name, typ: None, value }, span)
-				})
-				.collect();
-			*body = vec![(Expr::Quote([named, std::mem::take(body)].concat()), span)];
-		}
-	}
+	quote_loop(&mut inner);
 	if let Expr::Call { name, .. } = &inner.0
 		&& let Some(key) = scope.map(|s| s.qualify_name(name))
 		&& super::has_ann(&program.annotations, &key, "comp")

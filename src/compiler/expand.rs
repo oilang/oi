@@ -428,25 +428,24 @@ impl Expander {
 			let mangled = scope.qualify_name(&format!("{name}~{}", span.start));
 			let local = std::mem::replace(name, mangled.clone());
 			if generic {
+				// recursion
+				stmt.0.walk(&mut |e| match e {
+					Expr::Call { name, .. } if *name == local => name.clone_from(&mangled),
+					_ => {}
+				});
 				self.generic_fns.insert(mangled.clone());
 			} else {
 				self.hoisted.push(stmt.clone());
 				*stmt = bind(&local, stmt.clone());
 			}
 			self.locals.push(mangled);
+		} else if !self.generic_fns.is_empty()
+			&& let Expr::Bind { name, .. } | Expr::Fn(Func { name, .. }) = &stmt.0
+		{
+			// shadows a generic fn
+			self.locals.push(name.clone());
 		}
 
-		// calls take the hoisted names of generic fns
-		if self.locals.iter().any(|mangled| self.generic_fns.contains(mangled)) {
-			stmt.0.walk(&mut |e| {
-				if let Expr::Call { name, .. } = e
-					&& let Some(mangled) = self.locals.iter().rev().find(|mangled| display_name(mangled) == name)
-					&& self.generic_fns.contains(mangled)
-				{
-					name.clone_from(mangled);
-				}
-			});
-		}
 		if generic || matches!(stmt.0, Expr::Claim(_)) {
 			self.hoisted.push(std::mem::replace(stmt, (Expr::Tuple(vec![]), span)));
 		}
@@ -529,7 +528,7 @@ impl Expander {
 		let boxed: Vec<Ptr> = args
 			.iter()
 			.map(|a| match &a.0 {
-				Expr::Quote(q) => one(q.clone(), a.1),
+				Expr::Quote(q) => one(q.clone(), Span::default()),
 				_ => a.clone(),
 			})
 			.map(leak)
@@ -542,10 +541,7 @@ impl Expander {
 		if let Some(msg) = ERROR.take() {
 			return fail(msg, e.1, format!("while running `{name}!`"));
 		}
-		let mut body = match e0 {
-			Expr::Block(stmts) => stmts,
-			other => vec![(other, span)],
-		};
+		let mut body = stmts_of((e0, span));
 		body.iter_mut().for_each(|s| pin(s, e.1));
 		if !self.attrs {
 			self.expand(List(&mut body), scope, depth + 1)?;
@@ -588,6 +584,13 @@ impl Expander {
 					return Ok(());
 				}
 
+				// calls take the hoisted names of generic fns
+				if let Expr::Call { name, .. } = &mut e.0
+					&& let Some(mangled) = self.locals.iter().rev().find(|mangled| display_name(mangled) == name)
+					&& self.generic_fns.contains(mangled)
+				{
+					name.clone_from(mangled);
+				}
 				self.expand_types(&mut e.0, scope, depth)?;
 
 				match &e.0 {
