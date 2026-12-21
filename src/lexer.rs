@@ -63,29 +63,6 @@ impl fmt::Debug for Sym {
 	}
 }
 
-fn lex_block_comment(lex: &mut Lexer<Token>) {
-	let src = lex.remainder().as_bytes();
-	let mut depth = 1usize;
-	let mut i = 0;
-	while i < src.len() {
-		match (src[i], src.get(i + 1).copied()) {
-			(b'#', Some(b'{')) => {
-				depth += 1;
-				i += 2;
-			}
-			(b'}', Some(b'#')) => {
-				i += 2 + usize::from(src.get(i + 2) == Some(&b'#'));
-				depth -= 1;
-				if depth == 0 {
-					break;
-				}
-			}
-			_ => i += 1,
-		}
-	}
-	lex.bump(i);
-}
-
 // Dedent a `"""` body that starts on its own line, to its shallowest line.
 fn dedent(s: &str) -> String {
 	let Some((_, body)) = s.split_once('\n').filter(|(head, _)| head.trim().is_empty()) else {
@@ -406,9 +383,7 @@ pub enum Token {
 	Semicolon,
 
 	// comments
-	#[regex(r"##?\{", lex_block_comment)]
-	BlockComment,
-	#[regex(r"#([^{#\r\n][^\r\n]*)?")]
+	#[regex(r"#([^#\r\n][^\r\n]*)?")]
 	Comment,
 	#[regex(r"##( [^\r\n]+)?", |lex| {
 		let s = lex.slice();
@@ -422,7 +397,7 @@ impl fmt::Display for Token {
 	fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
 		match self {
 			Token::Error(s) => write!(f, "{s}"),
-			Token::BlockComment | Token::Comment | Token::DocBreak => write!(f, "comment"),
+			Token::Comment | Token::DocBreak => write!(f, "comment"),
 			Token::Doc(_) => write!(f, "doc"),
 			Token::Bool(b) => write!(f, "{b}"),
 			Token::Int(n) => write!(f, "{n}"),
@@ -535,7 +510,7 @@ fn raw_lex(src: &str, base: usize) -> Vec<(Token, SimpleSpan)> {
 		.filter_map(|(tok, sp)| {
 			let span = (base + sp.start..base + sp.end).into();
 			match tok {
-				Ok(Token::BlockComment | Token::Comment) => None,
+				Ok(Token::Comment) => None,
 				Ok(tok) => Some((tok, span)),
 				Err(()) => Some((Token::Error(src[sp].into()), span)),
 			}

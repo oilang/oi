@@ -5,13 +5,8 @@ fn comments() {
 	let src = indoc! {"
 		# line comment
 		## a note
-		#{
-			this is a
-			block comment
-		}#
-		#{ a } b }# #{ outer #{ inner }# still outer }#
-		print(1 + #{ skip this }# 1) # trailing
-		2 + 3 #{ skipped }#
+		print(1 + 1) # trailing
+		2 + 3
 	"};
 	check(src, ["2", "5"]);
 }

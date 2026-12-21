@@ -12,10 +12,6 @@ tags: []
 # Single line comments
 # (can be stacked)
 
-#{ Block comments
-	#{ (can be nested) }#
-}#
-
 ## Doc comments.
 ##
 ## # support markdown
@@ -23,23 +19,17 @@ tags: []
 ## # code block language defaults to Oi
 ## ```
 
-
-# Inline doc comments
-fn move(##{in tiles}## dist: i32) {}
-
 ## modules
 
-#{
-	- directory == module
-	- every .oi file in the dir contributes to the module
-	- modules looks for single adjacent files if no folder exists (`use foo` finds `./foo.oi`)
-	- no mod/index files are needed, so `mod.oi` is merely a file
-	- a subdir is a submodule: `raylib/math/` is `raylib.math`, named by its dir
-	- importing a parent reaches its submodules, `use raylib` then `raylib.math.lerp(a, b)`
-	- as the entry, a dir runs its `main.oi` when present (siblings are modules for `use`), else each file is an entry
-	- `core` is a root too: `use core.math`, a local `math/` still wins for bare `use math`
-	- an `oi.toml` names the package
-}#
+# - directory == module
+# - every .oi file in the dir contributes to the module
+# - modules looks for single adjacent files if no folder exists (`use foo` finds `./foo.oi`)
+# - no mod/index files are needed, so `mod.oi` is merely a file
+# - a subdir is a submodule: `raylib/math/` is `raylib.math`, named by its dir
+# - importing a parent reaches its submodules, `use raylib` then `raylib.math.lerp(a, b)`
+# - as the entry, a dir runs its `main.oi` when present (siblings are modules for `use`), else each file is an entry
+# - `core` is a root too: `use core.math`, a local `math/` still wins for bare `use math`
+# - an `oi.toml` names the package
 
 # optional header, the module is named by its dir
 # when present every file in the dir must agree
@@ -927,27 +917,25 @@ Ctx : Error < { message :: fn(self) string { "{self.where}: {self.Error.message(
 
 ## composite types
 
-#{
-	every type constructor composes with every other, to any depth
-
-	| Oi Syntax | Meaning | Rust Equivalent |
-	| --- | --- | --- |
-	| `[]T` | Dynamic array | `Vec<T>` |
-	| `[N]T` | Fixed array | `[T; N]` |
-	| `[K]V` | Map | `HashMap<K, V>` |
-	| `(A, B)` | Tuple | `(A, B)` |
-	| `?T` | Optional | `Option<T>` |
-	| `!T` | Result | `Result<T, _>` (error is any `Error`) |
-	| `E!T` | Result | `Result<T, E>` (error pinned to `E`) |
-	| `^T` | Pointer | `Rc<T>` |
-	| `fn (A) R` | Function | `fn(A) -> R` |
-	| `..T` | Vararg, param position only, body sees `[]T` | - |
-	| `Foo[T]` | Generic instance | `Foo<T>` |
-	| `Trait` | Trait object | `&dyn Trait` |
-
-	the prefix shorthands (`[]` `[N]` `[K]` `?` `!` `^`) read left-to-right
-	everything else nests in brackets
-}#
+# every type constructor composes with every other, to any depth
+#
+# | Oi Syntax | Meaning | Rust Equivalent |
+# | --- | --- | --- |
+# | `[]T` | Dynamic array | `Vec<T>` |
+# | `[N]T` | Fixed array | `[T; N]` |
+# | `[K]V` | Map | `HashMap<K, V>` |
+# | `(A, B)` | Tuple | `(A, B)` |
+# | `?T` | Optional | `Option<T>` |
+# | `!T` | Result | `Result<T, _>` (error is any `Error`) |
+# | `E!T` | Result | `Result<T, E>` (error pinned to `E`) |
+# | `^T` | Pointer | `Rc<T>` |
+# | `fn (A) R` | Function | `fn(A) -> R` |
+# | `..T` | Vararg, param position only, body sees `[]T` | - |
+# | `Foo[T]` | Generic instance | `Foo<T>` |
+# | `Trait` | Trait object | `&dyn Trait` |
+#
+# the prefix shorthands (`[]` `[N]` `[K]` `?` `!` `^`) read left-to-right
+# everything else nests in brackets
 
 # nests to any depth
 Parsed :: Result[[]?Token, ParseError]
@@ -1404,13 +1392,11 @@ main :: fn() {
 	assert!(t.a == t.0)
 	assert!(t.b == t.1)
 
-	#{
-		These names are purely aliases / hints, and do _not_ affect identity or comparison.
-		Think of it like somebody asks us if their rock is the same as our rock.
-		We can tell that they are the same, we just happen to know a lot more details about our rock than theirs.
-		I've never been great with analogies.
-		Anyway don't abuse this. The field names are for convenience, not as a replacement for structs.
-	}#
+	# These names are purely aliases / hints, and do _not_ affect identity or comparison.
+	# Think of it like somebody asks us if their rock is the same as our rock.
+	# We can tell that they are the same, we just happen to know a lot more details about our rock than theirs.
+	# I've never been great with analogies.
+	# Anyway don't abuse this. The field names are for convenience, not as a replacement for structs.
 	assert!((x = 4, y = 2) == (4, 2))
 	assert!((x = 4, y = 2) == (4, z = 2))
 
@@ -2417,25 +2403,23 @@ main :: fn() {
 
 	## fn literals
 
-	#{
-		Oi has only one way to make a function, which is a fn literal.
-		`name :: func` is a named function, a fill in a type body is a method.
-		The syntax scales from tiny closures to fully typed, explicitly captured functions.
-		```
-		fn [captures]? (params)? ret? { body }
-		```
-		- captures: optional capture spec
-			- omitted: fn implicitly captures any enclosing locals it references as read-only borrows
-			- []: non-capturing. borrows nothing, so it stores, returns, and escapes freely.
-				can still call named functions and read module-level consts/types
-			- [x]: captures `x` as a read-only borrow, and nothing else
-			- [mut x, y]: captures `x` as an exclusive scoped borrow, `y` read-only, and nothing else
-			- [move x]: moves `x` into the fn (using `x` after is an error), and nothing else
-			- any bracket (empty or populated) turns implicit capture off, and all referenced locals must then be listed explicitly
-			- a fn holding any borrowed capture cannot escape the enclosing scope (unless it `move`s)
-		- params: optional param spec
-		- ret: optional return spec
-	}#
+	# Oi has only one way to make a function, which is a fn literal.
+	# `name :: func` is a named function, a fill in a type body is a method.
+	# The syntax scales from tiny closures to fully typed, explicitly captured functions.
+	# ```
+	# fn [captures]? (params)? ret? { body }
+	# ```
+	# - captures: optional capture spec
+	# 	- omitted: fn implicitly captures any enclosing locals it references as read-only borrows
+	# 	- []: non-capturing. borrows nothing, so it stores, returns, and escapes freely.
+	# 		can still call named functions and read module-level consts/types
+	# 	- [x]: captures `x` as a read-only borrow, and nothing else
+	# 	- [mut x, y]: captures `x` as an exclusive scoped borrow, `y` read-only, and nothing else
+	# 	- [move x]: moves `x` into the fn (using `x` after is an error), and nothing else
+	# 	- any bracket (empty or populated) turns implicit capture off, and all referenced locals must then be listed explicitly
+	# 	- a fn holding any borrowed capture cannot escape the enclosing scope (unless it `move`s)
+	# - params: optional param spec
+	# - ret: optional return spec
 
 	# a `::` binding is visible in its own body
 	fac :: fn(n: int) int { if n < 2 { 1 } else { n * fac(n - 1) } }

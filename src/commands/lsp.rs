@@ -214,7 +214,7 @@ fn kind(tok: Token, text: &str, prev: Option<Token>) -> Option<&'static str> {
 		Ident(_) if text.ends_with('!') => "macro",
 		Error(_) | Ident(_) | LParen | RParen | LBrace | RBrace | LBracket | RBracket | Dot | Colon | Comma
 		| Backtick | Semicolon => return None,
-		BlockComment | Comment | Doc(_) => "comment",
+		Comment | Doc(_) => "comment",
 		Int(_) | Float(_) => "number",
 		String(_) | RawString(_) | PathString(_) | Rune(_) => "string",
 		Bool(_) | Atom(_) => "enumMember",
@@ -422,13 +422,13 @@ impl<'a> Names<'a> {
 fn comment_code(src: &str) -> Vec<(Token, SimpleSpan)> {
 	let (mut code, mut fenced) = (vec![], false);
 	for (tok, span) in Token::lexer(src).spanned() {
-		let comment = matches!(tok, Ok(Token::Comment | Token::Doc(_) | Token::BlockComment));
+		let comment = matches!(tok, Ok(Token::Comment | Token::Doc(_)));
 		fenced &= comment;
 
 		let mut start = span.start;
 		for (row, line) in src[span].split('\n').enumerate().filter(|_| comment) {
-			// the first line leads with `#`, `##` or `#{`
-			let body = line.trim_start_matches(|ch| row == 0 && "#{".contains(ch));
+			// the first line leads with `#` or `##`
+			let body = line.trim_start_matches(|ch| row == 0 && ch == '#');
 			let at = start + line.len() - body.len();
 
 			if body.trim_start().starts_with("```") {
