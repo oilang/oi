@@ -2366,10 +2366,12 @@ impl<M: Module> Compiler<M> {
 
 		// once every type coerced into `any` is known
 		let sym = oi_symbol("eq_any");
-		let stale = self.out.repl.is_some() && self.module.get_name(&format!("{sym}#{}", self.out.entries)).is_none();
-		if let Some(FuncOrDataId::Func(id)) = self.module.declarations().get_name(&sym)
-			&& (!self.defined.contains(&id) || stale)
-		{
+
+		// a repl refreshes its cell every line
+		let stale =
+			self.out.cells.contains_key(&sym) && self.module.get_name(&format!("{sym}#{}", self.out.entries)).is_none();
+		let declared = self.module.declarations().get_name(&sym);
+		if stale || matches!(declared, Some(FuncOrDataId::Func(id)) if !self.defined.contains(&id)) {
 			self.out.eqs.push((sym, Typ::Any));
 		}
 

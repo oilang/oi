@@ -133,17 +133,21 @@ fn hover_shows_builtin_methods_and_loop_binds() {
 	let open = r#"{
 		"jsonrpc":"2.0",
 		"method":"textDocument/didOpen",
-		"params":{"textDocument":{"uri":"file:///a.oi","text":"main :: fn() {\n\txs := [1, 2]\n\tn := xs.len()\n\tloop x, i in xs do print(x + i + n)\n\tbad: int = \"s\"\n}"}}
+		"params":{"textDocument":{"uri":"file:///a.oi","text":"E :: enum { a(int) b(int) }\nmain :: fn() {\n\txs := [1, 2]\n\tn := xs.len()\n\tloop x, i in xs do print(x + i + n)\n\tloop mut v in xs do v += 1\n\tmatch E.b.(3) { .a.(m) | .b.(m) => print(m) }\n\tbad: int = \"s\"\n}"}}
 	}"#;
 	let hover = |id: u32, line: u32, character: u32| {
 		format!(
 			r#"{{"jsonrpc":"2.0","id":{id},"method":"textDocument/hover","params":{{"textDocument":{{"uri":"file:///a.oi"}},"position":{{"line":{line},"character":{character}}}}}}}"#
 		)
 	};
-	let (len, bind) = (hover(4, 2, 10), hover(5, 3, 6));
-	let stdout = session_with(&[(&[open], "publishDiagnostics"), (&[&len, &bind], r#""id":5"#)], &[]);
+	let hovers = [hover(4, 3, 10), hover(5, 4, 6), hover(6, 5, 10), hover(7, 6, 42)];
+	let hovers = hovers.each_ref().map(String::as_str);
+	let stdout = session_with(&[(&[open], "publishDiagnostics"), (&hovers, r#""id":7"#)], &[]);
 	assert!(stdout.contains(r#"len: fn([]int) int"#), "{stdout}");
-	assert!(stdout.contains(r#""value":"```oi\nx: int\n```""#), "{stdout}");
+
+	for bind in ["x", "v", "m"] {
+		assert!(stdout.contains(&format!(r"```oi\n{bind}: int\n```")), "{stdout}");
+	}
 }
 
 #[test]

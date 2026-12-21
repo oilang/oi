@@ -38,8 +38,16 @@ fn help_topic_prints_docs_and_signature() {
 
 #[test]
 fn session_outlives_new_types_and_failed_lines() {
-	let src = "print 1\nprint \"s\"\nx := :ok\nf :: fn() int { nope() }; print f()\nprint x == :ok\n";
-	assert_eq!(repl(src), "1\ns\n:ok\ntrue");
+	let src = indoc::indoc! {r#"
+		print 1
+		print "s"
+		x := :ok
+		eq := fn(a: any, b: any) bool { a == b }
+		f :: fn() int { nope() }; print f()
+		print eq(1.5, 2.5)
+		print x == :ok
+	"#};
+	assert_eq!(repl(src), "1\ns\n:ok\n<fn>\nfalse\ntrue");
 }
 
 #[test]

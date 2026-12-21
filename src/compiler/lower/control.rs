@@ -2296,6 +2296,7 @@ impl<'a, M: Module> Translator<'a, M> {
 				s.b.def_var(var, slot);
 				let mut view = Local::plain(var, elem.clone(), true);
 				view.boxed = true;
+				s.hover(pat.1.into_range(), name, |name| format!("{name}: {elem}"));
 				s.vars.insert(name.clone(), view);
 			} else {
 				let mut item = match range {
