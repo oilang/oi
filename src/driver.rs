@@ -92,7 +92,7 @@ pub fn run_in(compiler: &mut Compiler, program: Program, args: &[String], opts: 
 		return Ok(());
 	}
 
-	// run
+	// setup
 	let t = Instant::now();
 	let cstrs: Vec<CString> = args.iter().filter_map(|a| CString::new(a.as_str()).ok()).collect();
 	let argv: Vec<*const c_char> = cstrs.iter().map(|a| a.as_ptr()).collect();
@@ -100,6 +100,9 @@ pub fn run_in(compiler: &mut Compiler, program: Program, args: &[String], opts: 
 	unsafe { crate::runtime::set_args(argv.len() as i32, argv.as_ptr()) };
 	// SAFETY: `code` is the finalized `__oi_main` entrypoint emitted by `compile`.
 	let f = unsafe { std::mem::transmute::<*const u8, fn()>(code) };
+	crate::runtime::LIVE.store(0, std::sync::atomic::Ordering::Relaxed);
+
+	// run
 	f();
 	compiler.timings.push(("run", t.elapsed()));
 	if opts.timings {

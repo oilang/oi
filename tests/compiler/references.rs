@@ -213,11 +213,24 @@ fn cycle_with_acyclic_hangoff_reclaimed() {
 #[test]
 fn cycle_through_closure_capture_reclaimed() {
 	assert_clean(oi! {
-		Node :: struct { value: int, f: fn() int }
+		Node :: struct { value: int, f: fn() int, g: ?fn() int }
 		n := &Node.{ value = 1, f = fn() int do 0 }
 		m :: n
 		n.f = fn [move m] () int do m.value
+		k :: n
+		n.g = ?fn() int.(fn [move k] () int do k.value)
 		print(n.f())
+	});
+}
+
+#[test]
+fn cycle_through_shared_buffer_reclaimed() {
+	assert_clean(oi! {
+		Node :: struct { names: []string, kids: []^Node, more: []^Node }
+		a := &Node.{ names = ["a" + "b"] }
+		a.kids << a
+		a.more = a.kids
+		print(a.more.len())
 	});
 }
 

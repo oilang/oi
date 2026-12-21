@@ -39,6 +39,7 @@ fn comp_folds_aggregates() {
 		print("{MS.len()} {MS[1].name} {MS[1].argc}")
 	"#};
 	check(src, ["grid 3 4", "2 neg 1"]);
+	assert_clean(src);
 }
 
 #[test]

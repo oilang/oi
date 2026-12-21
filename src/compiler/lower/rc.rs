@@ -1,4 +1,5 @@
 use super::*;
+use crate::runtime::SlotKind;
 
 // Ownership bookkeeping.
 // Every ref has one owner: a named binding, a container slot, or the scope that produced it.
@@ -433,25 +434,37 @@ impl<'a, M: Module> Translator<'a, M> {
 			return None;
 		}
 
+		let sym = oi_symbol(&format!("{name}#trace"));
+		let id = self
+			.module
+			.declare_data(&sym, Linkage::Local, false, false)
+			.expect("declare trace");
+		self.out.descs.insert(name.to_string(), id);
+
 		let mut words = vec![0i64, slots.iter().any(|f| cyclic(&f.typ)) as i64, 0, 0];
 		let mut relocs = Vec::new();
 		for Field { off, typ: t, .. } in &slots {
-			// kinds: 0 ref, 1 nested struct + description, 2 array, 3 map, 4 string, 5 array of refs
 			let off = *off as i64;
 			if let Some((_, release)) = handle_fns(t) {
-				words.push(
-					off | match release {
-						"array_release" if cyclic(t) => 5,
-						"array_release" => 2,
-						"map_release" => 3,
-						"str_release" => 4,
-						_ => 0,
-					},
-				);
+				let kind = match release {
+					"array_release" if cyclic(t) => SlotKind::Refs,
+					"array_release" if matches!(t, Typ::Array(elem) if self.slot_owns(elem)) => SlotKind::Elems,
+					"array_release" => SlotKind::Array,
+					"map_release" => SlotKind::Map,
+					"str_release" => SlotKind::Str,
+					_ => SlotKind::Ref,
+				};
+				words.push(off | kind as i64);
+				if kind == SlotKind::Elems {
+					let boxed = Typ::Tuple(vec![(None, t.clone())]);
+					let child = self.desc_data(&t.key(), &boxed).expect("owns elems");
+					relocs.push((words.len() * 8, child));
+					words.push(0);
+				}
 			} else if let Typ::Struct(n, _) = t
 				&& let Some(child) = self.desc_data(n, t)
 			{
-				words.push(off | 1);
+				words.push(off | SlotKind::Struct as i64);
 				relocs.push((words.len() * 8, child));
 				words.push(0);
 			}
@@ -484,13 +497,7 @@ impl<'a, M: Module> Translator<'a, M> {
 			self.out.env_drops.push((thunk, typ.clone()));
 		}
 
-		let sym = oi_symbol(&format!("{name}#trace"));
-		let id = self
-			.module
-			.declare_data(&sym, Linkage::Local, false, false)
-			.expect("declare trace");
 		self.module.define_data(id, &desc).expect("define trace");
-		self.out.descs.insert(name.to_string(), id);
 		Some(id)
 	}
 
@@ -854,9 +861,9 @@ fn cyclic(typ: &Typ) -> bool {
 	}
 }
 
-// Whether `typ` is a `?^T` or `?Error`.
+// Whether `typ` is a `?^T`, `?fn` or `?Error`.
 fn opt_ref(typ: &Typ) -> bool {
 	let Typ::Enum(n) = typ else { return false };
 	n.strip_prefix(role::OPTION.path())
-		.is_some_and(|args| args.starts_with("[^") || args == "[Error]")
+		.is_some_and(|args| args.starts_with("[^") || args.starts_with("[fn(") || args == "[Error]")
 }
