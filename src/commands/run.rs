@@ -4,6 +4,7 @@ use std::process::{Child, Command, Stdio};
 use oi::Reported;
 use oi::driver::{DebugOpts, build_source, fail, run_source};
 use oi::loader::{Entry, read_src};
+use oi::manifest::Manifest;
 
 /// Resolve the entry file.
 pub fn entry(file: Option<PathBuf>) -> PathBuf {
@@ -41,7 +42,11 @@ pub fn test(mut file: Option<PathBuf>, mut patterns: Vec<String>, skip: &[String
 	if let Some(pattern) = file.take_if(|path| !path.exists()) {
 		patterns.insert(0, pattern.to_string_lossy().into_owned());
 	}
-	patterns.extend(skip.iter().map(|pattern| format!("!{pattern}")));
+	let found = Manifest::find(file.as_deref().unwrap_or(Path::new(".")))?;
+	let mut defaults = found.map(|(_, manifest)| manifest.test.skip).unwrap_or_default();
+
+	defaults.retain(|pattern| !patterns.contains(pattern));
+	patterns.extend(skip.iter().chain(&defaults).map(|pattern| format!("!{pattern}")));
 	patterns.extend(list.then(|| "--list".into()));
 
 	let roots = file.map_or_else(|| vec![entry(None), "tests".into()], |file| vec![file]);

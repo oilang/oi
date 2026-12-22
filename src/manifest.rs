@@ -19,6 +19,13 @@ pub struct Manifest {
 	pub deps: BTreeMap<String, Dep>,
 	#[serde(default)]
 	pub bins: BTreeMap<String, PathBuf>,
+	#[serde(default)]
+	pub test: Tests,
+}
+
+#[derive(Deserialize, Default)]
+pub struct Tests {
+	pub skip: Vec<String>,
 }
 
 #[derive(Deserialize)]

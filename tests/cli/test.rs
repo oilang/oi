@@ -42,11 +42,12 @@ fn test_atom_pattern_selects_tagged_tests() {
 	let dir = project(indoc! {r#"
 		@test.{"tagged"} @:slow @:gpu first :: fn() { assert! true }
 		@test second :: fn() { assert! false }
-	"#});
+	"#})
+	.file("oi.toml", "[test]\nskip = [\":gpu\"]");
 	let out = dir.ok(&["test", ":gpu"]);
 	assert!(out.contains("tagged ... ok") && !out.contains("second"));
 	assert!(out.contains("1 passed; 1 filtered out"));
-	assert_eq!(dir.ok(&["test", "--list"]), "tagged\nsecond");
+	assert_eq!(dir.ok(&["test", "--list"]), "second");
 }
 
 #[test]
