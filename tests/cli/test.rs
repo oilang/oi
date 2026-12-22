@@ -43,7 +43,7 @@ fn test_atom_pattern_selects_tagged_tests() {
 		@test.{"tagged"} @:slow @:gpu first :: fn() { assert! true }
 		@test second :: fn() { assert! false }
 	"#});
-	let out = dir.ok(&["test", "main.oi", ":gpu"]);
+	let out = dir.ok(&["test", ":gpu"]);
 	assert!(out.contains("tagged ... ok") && !out.contains("second"));
 	assert!(out.contains("1 passed; 1 filtered out"));
 }
@@ -153,4 +153,14 @@ fn tests_dir_joins_the_manifest_package() {
 			["use dodge.foo", "@test reaches :: fn() { assert! foo.hidden() == 5 }"],
 		);
 	assert!(dir.ok(&["test", "tests/foo.oi"]).contains("1 passed"));
+}
+
+#[test]
+fn test_without_args_runs_every_unit_under_tests() {
+	let dir = Project::new()
+		.file("tests/a/one.oi", ["@test one :: fn() { assert! true }"])
+		.file("tests/b/two.oi", ["@test two :: fn() { assert! true }"]);
+	let out = dir.ok(&["test"]);
+	assert!(out.contains("running tests/a") && out.contains("one ... ok"));
+	assert!(out.contains("running tests/b") && out.contains("two ... ok"));
 }

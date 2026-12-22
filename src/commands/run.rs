@@ -35,15 +35,56 @@ pub fn build(file: &Path, out: Option<&Path>, lib: bool, target: Option<&str>, t
 	build_source(files(file)?, root(file), &stem, out, lib, target, opts)
 }
 
-/// Compile a source file and call its `@test` fns.
-pub fn test(file: &Path, args: Vec<String>) -> Result<(), Reported> {
-	run(file, args, DebugOpts { test: true, ..Default::default() })
+/// Test each unit under a path, or under the entry and `tests/`.
+pub fn test(mut file: Option<PathBuf>, mut patterns: Vec<String>) -> Result<(), Reported> {
+	if let Some(pattern) = file.take_if(|path| !path.exists()) {
+		patterns.insert(0, pattern.to_string_lossy().into_owned());
+	}
+
+	let roots = file.map_or_else(|| vec![entry(None), "tests".into()], |file| vec![file]);
+	let units: Vec<_> = roots.iter().filter(|root| root.exists()).flat_map(|root| units(root)).collect();
+	let exe = std::env::current_exe().map_err(|e| fail(format!("cannot find oi: {e}")))?;
+
+	let failed = match &units[..] {
+		[] => return Err(fail("no tests found")),
+		[unit] => return run(unit, patterns, DebugOpts { test: true, ..Default::default() }),
+		_ => units.iter().filter(|unit| {
+			println!("running {}", unit.display());
+			let status = std::process::Command::new(&exe).arg("test").arg(unit).args(&patterns).status();
+			!status.is_ok_and(|status| status.success())
+		}),
+	};
+
+	match failed.count() {
+		0 => Ok(()),
+		failed => Err(fail(format!("{failed} of {} units failed", units.len()))),
+	}
+}
+
+/// Lists a path's files, or its topmost dirs of `.oi` files outside nested packages.
+fn units(path: &Path) -> Vec<PathBuf> {
+	let Ok(read) = path.read_dir() else {
+		return vec![path.into()];
+	};
+
+	let mut children: Vec<PathBuf> = read.flatten().map(|entry| entry.path()).collect();
+	if children.iter().any(|child| child.extension().is_some_and(|ext| ext == "oi")) {
+		return vec![path.into()];
+	}
+
+	children.sort();
+	children
+		.iter()
+		.filter(|child| child.is_dir() && !child.join("oi.toml").exists())
+		.flat_map(|child| units(child))
+		.collect()
 }
 
 pub fn files(file: &Path) -> Result<Entry, Reported> {
 	if !file.is_dir() {
 		return Ok(vec![read_src(file)?]);
 	}
+
 	let mut paths: Vec<PathBuf> = std::fs::read_dir(file)
 		.map_err(|e| fail(format!("cannot read {}: {e}", file.display())))?
 		.flatten()

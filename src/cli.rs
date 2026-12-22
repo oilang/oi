@@ -102,7 +102,7 @@ pub enum Command {
 
 	/// Compile and run a file's `@test` fns.
 	Test {
-		/// Path to the .oi source file.
+		/// Path to a .oi file or dir. Taken as a pattern if no such path exists.
 		file: Option<PathBuf>,
 
 		/// Only run tests whose name matches any pattern, or carry a `:tag`.
