@@ -49,7 +49,7 @@ pub fn run() -> Result<(), Reported> {
 			loop {
 				match rl.read_line(&prompt) {
 					Ok(reedline::Signal::Success(line)) => return Some(line),
-					Ok(reedline::Signal::CtrlC) => {}
+					Ok(reedline::Signal::CtrlC(_)) => {}
 					Ok(_) => return None,
 					Err(e) => {
 						eprintln!("oi: {e}");
@@ -140,10 +140,20 @@ fn reedline() -> reedline::Reedline {
 		.with_edit_mode(Box::new(reedline::Vi::new(
 			insert,
 			reedline::default_vi_normal_keybindings(),
+			reedline::default_vi_visual_keybindings(),
 		)))
 		.with_highlighter(Box::new(reedline::ExampleHighlighter::new(
 			commands.map(String::from).to_vec(),
 		)))
+		.with_auto_pairs(reedline::AutoPairs::new([
+			('"', '"'),
+			('(', ')'),
+			('[', ']'),
+			('\'', '\''),
+			('`', '`'),
+			('{', '}'),
+		]))
 		.with_mouse_click(reedline::MouseClickMode::EnabledWithOsc133)
 		.use_bracketed_paste(true)
+		.use_kitty_keyboard_enhancement(true)
 }
