@@ -12,7 +12,10 @@ run_tests :: fn() {
 	status :: unsafe libc.malloc(4)
 	comp loop t in defs(test) {
 		note :: t.note[test]() or test.{}
-		name :: if note.name == "" do %{t.name.str().replace("::", ".")} else do note.name
+		name :: if note.name == "" {
+			%{t.name.str().replace("::", ".").split("#")[0]}
+		} else do note.name
+
 		tags: []string = %{t.notes.filter { $.kind == "atom" }.map { $.str() }}
 		picked :: patterns.is_empty() || patterns.any {
 			if $.starts_with(":") do tags.contains($[1..]) else do name.contains($)

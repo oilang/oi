@@ -885,6 +885,14 @@ impl Loader {
 			}
 
 			let span = item.1;
+
+			// make tests only clash within a file
+			if let Expr::Fn(func) = &mut item.0
+				&& anns.iter().any(|a| crate::compiler::ann(a, "test").is_some())
+			{
+				func.name += &format!("#{file_start}");
+			}
+
 			// make fn bindings shadow
 			if let Expr::Fn(Func { name, .. }) = &item.0
 				&& let Some(prev) = m.scope.env.get(name.as_str()).cloned()

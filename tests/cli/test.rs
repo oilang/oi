@@ -157,10 +157,11 @@ fn tests_dir_joins_the_manifest_package() {
 
 #[test]
 fn test_without_args_runs_every_unit_under_tests() {
-	let dir = Project::new()
-		.file("tests/a/one.oi", ["@test one :: fn() { assert! true }"])
-		.file("tests/b/two.oi", ["@test two :: fn() { assert! true }"]);
+	let same = ["@test same :: fn() { assert! true }"];
+	let dir = (Project::new().file("tests/a/one.oi", same).file("tests/a/two.oi", same)).file("tests/b/one.oi", same);
 	let out = dir.ok(&["test"]);
-	assert!(out.contains("running tests/a") && out.contains("one ... ok"));
-	assert!(out.contains("running tests/b") && out.contains("two ... ok"));
+	assert!(
+		out.contains("running tests/b") && out.matches("same ... ok").count() == 3,
+		"{out}"
+	);
 }

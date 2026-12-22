@@ -381,7 +381,7 @@ fn qualify_anns(scope: &Scope, anns: &[Annotation]) -> Vec<Annotation> {
 }
 
 // The literal fields of a `@name` annotation.
-fn ann<'a>(a: &'a Annotation, name: &str) -> Option<&'a [(Option<String>, Spanned<Expr>)]> {
+pub(crate) fn ann<'a>(a: &'a Annotation, name: &str) -> Option<&'a [(Option<String>, Spanned<Expr>)]> {
 	match &a.0 {
 		Expr::StructLit { name: n, fields, .. } if n == name => Some(fields),
 		Expr::Ident(n) if n == name => Some(&[]),
