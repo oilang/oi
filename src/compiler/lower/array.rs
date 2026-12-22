@@ -428,6 +428,16 @@ impl<'a, M: Module> Translator<'a, M> {
 		self.st(header, 8, new_len);
 	}
 
+	// Step a view's start `by` elements forward, keeping its end.
+	pub(super) fn step(&mut self, header: Value, elem: &Typ, by: i64) {
+		let stride = self.elem_stride(elem);
+		for (off, delta) in [(0, stride * by), (8, -by), (16, -by)] {
+			let word = self.ld_word(header, off);
+			let word = self.b.ins().iadd_imm_s(word, delta);
+			self.st(header, off, word);
+		}
+	}
+
 	// Append `src` to `dst`, retaining the copied elements or consuming a move-only `src`.
 	pub(super) fn extend_array(&mut self, dst: Value, src: Value, elem: &Typ) {
 		let (lo, n, size) = (self.array_len(dst), self.array_len(src), self.stride_val(elem));

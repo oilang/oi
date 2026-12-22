@@ -237,6 +237,19 @@ fn cycle_through_shared_buffer_reclaimed() {
 }
 
 #[test]
+fn cycle_through_struct_array_reclaimed() {
+	assert_clean(oi! {
+		Edge :: struct { to: ?^Node, more: []^Node, label: string }
+		Node :: struct { out: []Edge }
+		a := &Node.{}
+		b := &Node.{}
+		a.out << Edge.{ to = b, label = "x" + "y" }
+		b.out << Edge.{ more = [a, b], label = "z" + "w" }
+		print(b.out[0].label)
+	});
+}
+
+#[test]
 fn collector_runs_past_threshold() {
 	let src = indoc! {r#"
 		Node :: struct { value: int, next: ?^Node }

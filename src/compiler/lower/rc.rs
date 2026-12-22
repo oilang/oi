@@ -441,36 +441,45 @@ impl<'a, M: Module> Translator<'a, M> {
 			.expect("declare trace");
 		self.out.descs.insert(name.to_string(), id);
 
-		let mut words = vec![0i64, slots.iter().any(|f| cyclic(&f.typ)) as i64, 0, 0];
+		let reaches_ref = slots.iter().any(|f| cyclic(&f.typ, &self.types, &mut vec![]));
+		let mut words = vec![0i64, reaches_ref as i64, 0, 0];
 		let mut relocs = Vec::new();
+
 		for Field { off, typ: t, .. } in &slots {
-			let off = *off as i64;
-			if let Some((_, release)) = handle_fns(t) {
+			let (kind, child) = if let Some((_, release)) = handle_fns(t) {
 				let kind = match release {
-					"array_release" if cyclic(t) => SlotKind::Refs,
+					"array_release" if cyclic(t, &self.types, &mut vec![]) => SlotKind::Refs,
 					"array_release" if matches!(t, Typ::Array(elem) if self.slot_owns(elem)) => SlotKind::Elems,
 					"array_release" => SlotKind::Array,
 					"map_release" => SlotKind::Map,
 					"str_release" => SlotKind::Str,
 					_ => SlotKind::Ref,
 				};
-				words.push(off | kind as i64);
-				if kind == SlotKind::Elems {
-					let boxed = Typ::Tuple(vec![(None, t.clone())]);
-					let child = self.desc_data(&t.key(), &boxed).expect("owns elems");
-					relocs.push((words.len() * 8, child));
-					words.push(0);
-				}
+
+				let child = match (kind, t) {
+					(SlotKind::Elems, _) => self.desc_data(&t.key(), &Typ::Tuple(vec![(None, t.clone())])),
+					(SlotKind::Refs, Typ::Array(elem)) if let Typ::Struct(n, _) = &**elem => self.desc_data(n, elem),
+					_ => None,
+				};
+
+				(kind, child)
 			} else if let Typ::Struct(n, _) = t
 				&& let Some(child) = self.desc_data(n, t)
 			{
-				words.push(off | SlotKind::Struct as i64);
-				relocs.push((words.len() * 8, child));
+				(SlotKind::Struct, Some(child))
+			} else {
+				continue;
+			};
+
+			words[0] += 1;
+			words.push(*off as i64 | kind as i64);
+
+			if matches!(kind, SlotKind::Struct | SlotKind::Elems | SlotKind::Refs) {
+				relocs.extend(child.map(|child| (words.len() * 8, child)));
 				words.push(0);
 			}
 		}
 
-		words[0] = (words.len() - 4 - relocs.len()) as i64;
 		let mut desc = DataDescription::new();
 		// TODO: get this offset dynamically like rustc does
 		desc.set_align(8);
@@ -851,12 +860,20 @@ pub(super) fn handle_fns(typ: &Typ) -> Option<(&'static str, &'static str)> {
 	}
 }
 
-// Whether a slot can hold a ref back into the box graph.
-fn cyclic(typ: &Typ) -> bool {
+// Whether a slot can hold a ref back into the box graph, skipping structs already `seen`.
+fn cyclic(typ: &Typ, types: &TypeCtx, seen: &mut Vec<String>) -> bool {
 	let is_ref = |t: &Typ| handle_fns(t).is_some_and(|(_, release)| release == "ref_release");
 	match typ {
-		Typ::Struct(_, fields) => fields.iter().any(|f| cyclic(&f.typ)),
-		Typ::Array(elem) => is_ref(elem),
+		Typ::Struct(n, _) if !seen.contains(n) => {
+			seen.push(n.clone());
+			types
+				.layout(typ)
+				.unwrap_or_default()
+				.fields
+				.iter()
+				.any(|f| cyclic(&f.typ, types, seen))
+		}
+		Typ::Array(elem) => is_ref(elem) || matches!(**elem, Typ::Struct(..)) && cyclic(elem, types, seen),
 		t => is_ref(t),
 	}
 }

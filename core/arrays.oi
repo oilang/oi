@@ -111,6 +111,11 @@ module core
 		first
 	}
 
+	## Insert `x` before the first element, stepping the view back over it.
+	unshift :: fn(mut self; x: T) {
+		__unshift(mut self, x)
+	}
+
 	## Insert `x` before position `at`.
 	insert :: fn(mut self; at: int, x: T) {
 		self = [..self[..at], x, ..self[at..]]

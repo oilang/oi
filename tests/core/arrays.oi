@@ -149,6 +149,17 @@ test! "shift steps off the front" {
 	assert! empty.shift() == none
 }
 
+test! "unshift unshifts onto the front" {
+	xs := [2 3]
+	kept := xs
+	xs.unshift(1)
+	assert! xs == [1 2 3]
+	assert! kept == [2 3]
+
+	loop x in 4..=6 { xs << x; xs.unshift(4 - x) }
+	assert! xs == [-2 -1 0 1 2 3 4 5 6]
+}
+
 test! "insert and remove" {
 	xs := [1 3]
 	xs.insert(1, 2)

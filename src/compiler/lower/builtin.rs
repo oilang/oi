@@ -99,12 +99,28 @@ impl<'a, M: Module> Translator<'a, M> {
 
 				let (zero, one) = (self.b.ins().iconst(self.int, 0), self.b.ins().iconst(self.int, 1));
 				self.elems_rc(arr, zero, one, elem, false);
-				let stride = self.elem_stride(elem);
-				for (off, by) in [(0, stride), (8, -1), (16, -1)] {
-					let word = self.ld_word(arr, off);
-					let word = self.b.ins().iadd_imm_s(word, by);
-					self.st(arr, off, word);
-				}
+				self.step(arr, elem, 1);
+
+				Ok(Some(self.unit_value()))
+			}
+
+			// steps a view back over a new first element
+			"core::__unshift" => {
+				let (arr, typ) = self.expr(arg_inner(&args[0]))?;
+				let elem = array_elem(&typ);
+				let (val, _) = self.check_expr(&args[1], elem)?;
+				self.move_resource(&args[1], elem)?;
+				closure_escape(elem, args[1].1.into_range(), "stored in an array")?;
+				self.cow_array(arr, elem);
+
+				let val = self.copy_in(val, elem);
+				let (data, buf) = (self.array_data(arr), self.ld_word(arr, 24));
+				let (full, size) = (self.b.ins().icmp(IntCC::Equal, data, buf), self.stride_val(elem));
+				self.when(full, |s| s.rt_call("array_reserve_front", &[arr, size]));
+				self.step(arr, elem, -1);
+
+				let data = self.array_data(arr);
+				self.store_elem(data, 0, elem, val);
 
 				Ok(Some(self.unit_value()))
 			}

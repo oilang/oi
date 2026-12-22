@@ -78,7 +78,7 @@ pub enum SlotKind {
 	Array,
 	Map,
 	Str,
-	Refs,  // `[]^T`
+	Refs,  // `[]^T`, or `[]S` with its struct descriptor
 	Elems, // an array that owns its elements
 }
 
@@ -837,8 +837,25 @@ pub unsafe extern "C" fn array_write_back(parent: *mut Header, lo: i64, len: i64
 	}
 }
 
+// Move an array's elements `front` slots into a buffer of `total`.
+unsafe fn rebuffer(a: *const Allocator, header: *mut Header, total: i64, front: i64, elem_size: i64) {
+	let Header { data, len, cap, buf } = unsafe { *header };
+	let bytes = total * elem_size;
+	let own = buf != 0 && data + cap * elem_size == buf + bytes;
+	unsafe {
+		let new_buf = if own { buf } else { buffer_alloc(a, bytes) as i64 };
+		let new_data = new_buf + front * elem_size;
+		std::ptr::copy(data as *const u8, new_data as *mut u8, (len * elem_size) as usize);
+		if !own && buf != 0 {
+			free((buf - 8) as *mut u8);
+		}
+		(*header).data = new_data;
+		(*header).cap = total - front;
+		(*header).buf = new_buf;
+	}
+}
+
 /// Ensure the array has capacity for at least `min_cap` elements.
-/// Grows by doubling, at least to `min_cap`. Updates data and cap in place.
 /// # Safety
 /// `header` must point to a valid array header.
 #[unsafe(export_name = "oi_array_reserve")]
@@ -847,17 +864,20 @@ pub unsafe extern "C" fn array_reserve(a: *const Allocator, header: *mut Header,
 	if min_cap <= cap {
 		return;
 	}
-	let new_cap = (cap.max(1) * 2).max(min_cap);
-	let new_data = unsafe { buffer_alloc(a, new_cap * elem_size) };
-	unsafe {
-		copy_elems(data as *const u8, new_data, len, elem_size);
-		(*header).data = new_data as i64;
-		(*header).buf = new_data as i64;
-		(*header).cap = new_cap;
-		if buf != 0 {
-			free((buf - 8) as *mut u8);
-		}
-	}
+	let room = if data > buf { (data - buf) / elem_size } else { 0 };
+	let grown = (cap.max(1) * 2).max(min_cap);
+	let slides = room >= len.max(1) && min_cap <= cap + room;
+	unsafe { rebuffer(a, header, if slides { cap + room } else { grown }, 0, elem_size) };
+}
+
+/// Open room before the first element of an array that has none.
+/// # Safety
+/// `header` must point to a valid array header.
+#[unsafe(export_name = "oi_array_reserve_front")]
+pub unsafe extern "C" fn array_reserve_front(a: *const Allocator, header: *mut Header, elem_size: i64) {
+	let Header { len, cap, .. } = unsafe { *header };
+	let total = if (cap - len) * 2 > len { cap } else { cap.max(1) * 2 };
+	unsafe { rebuffer(a, header, total, (total - len + 1) / 2, elem_size) };
 }
 
 /// Append all elements of `src` to `dst`, growing dst's buffer as needed.
@@ -900,9 +920,16 @@ pub unsafe extern "C" fn ref_share(ptr: *mut u8) -> *mut u8 {
 	ptr
 }
 
-// Walk a box's trace descriptor, calling `visit` on each live ref slot and `[]^T` buffer.
+// An array buffer in the box graph, holding boxes or `elem` structs.
+#[derive(Clone, Copy)]
+struct Buf<'a> {
+	header: &'a Header,
+	elem: *const i64,
+}
+
+// Walk a box's trace descriptor, calling `visit` on each live ref slot and cyclic array buffer.
 // Other handles aren't graph edges, so when `drop` they're only released.
-unsafe fn trace(fields: *mut u8, desc: *const i64, drop: bool, visit: &mut dyn FnMut(*mut u8, Option<&Header>)) {
+unsafe fn trace(fields: *mut u8, desc: *const i64, drop: bool, visit: &mut dyn FnMut(*mut u8, Option<Buf>)) {
 	if desc.is_null() {
 		return;
 	}
@@ -912,7 +939,7 @@ unsafe fn trace(fields: *mut u8, desc: *const i64, drop: bool, visit: &mut dyn F
 		for _ in 0..*desc {
 			let (kind, at) = (SlotKind::from_i64(*p & 7), fields.add((*p & !7) as usize));
 			let child = p.add(1) as *const *const i64;
-			p = p.add(1 + matches!(kind, SlotKind::Struct | SlotKind::Elems) as usize);
+			p = p.add(1 + matches!(kind, SlotKind::Struct | SlotKind::Elems | SlotKind::Refs) as usize);
 
 			let slot = *(at as *const *mut u8);
 			if slot.is_null() {
@@ -926,11 +953,10 @@ unsafe fn trace(fields: *mut u8, desc: *const i64, drop: bool, visit: &mut dyn F
 				SlotKind::Map if drop => map_release(slot.cast()),
 				SlotKind::Str if drop => str_release(slot.cast()),
 				SlotKind::Refs => {
-					let array = &*(slot as *const Header);
-					if array.buf != 0 {
-						visit(array.buf as _, Some(array));
+					let header = &*(slot as *const Header);
+					if header.buf != 0 {
+						visit(header.buf as _, Some(Buf { header, elem: *child }));
 					}
-					// trial deletion already counted this handle off the buffer
 					if drop {
 						free(slot);
 					}
@@ -943,12 +969,20 @@ unsafe fn trace(fields: *mut u8, desc: *const i64, drop: bool, visit: &mut dyn F
 }
 
 // Visit a node's ref edges.
-unsafe fn children(s: *mut u8, array: Option<&Header>, drop: bool, visit: &mut dyn FnMut(*mut u8, Option<&Header>)) {
-	let Some(header) = array else {
+unsafe fn children(s: *mut u8, array: Option<Buf>, drop: bool, visit: &mut dyn FnMut(*mut u8, Option<Buf>)) {
+	let Some(Buf { header, elem }) = array else {
 		return unsafe { trace(s, desc(s), drop, visit) };
 	};
-	let elems = unsafe { array_elems(header) };
-	elems.iter().filter(|&&e| e != 0).for_each(|&e| visit(e as _, None));
+	for &e in unsafe { array_elems(header) }.iter().filter(|&&e| e != 0) {
+		if elem.is_null() {
+			visit(e as _, None);
+		} else {
+			unsafe { trace(e as _, elem, drop, visit) };
+			if drop {
+				unsafe { free(e as _) };
+			}
+		}
+	}
 }
 
 thread_local! {
@@ -1017,7 +1051,7 @@ pub fn collect_cycles() -> usize {
 }
 
 // Attempt to decrement children, painting the candidate subgraph gray.
-fn mark_gray(s: *mut u8, array: Option<&Header>, c: &mut HashMap<usize, Color>) {
+fn mark_gray(s: *mut u8, array: Option<Buf>, c: &mut HashMap<usize, Color>) {
 	if c.insert(s as usize, Color::Gray) == Some(Color::Gray) {
 		return;
 	}
@@ -1030,7 +1064,7 @@ fn mark_gray(s: *mut u8, array: Option<&Header>, c: &mut HashMap<usize, Color>) 
 }
 
 // Scan and repaint nodes based on refcounts.
-fn scan(s: *mut u8, array: Option<&Header>, c: &mut HashMap<usize, Color>) {
+fn scan(s: *mut u8, array: Option<Buf>, c: &mut HashMap<usize, Color>) {
 	if c.get(&(s as usize)) != Some(&Color::Gray) {
 		return;
 	}
@@ -1042,7 +1076,7 @@ fn scan(s: *mut u8, array: Option<&Header>, c: &mut HashMap<usize, Color>) {
 	}
 }
 
-fn scan_black(s: *mut u8, array: Option<&Header>, c: &mut HashMap<usize, Color>) {
+fn scan_black(s: *mut u8, array: Option<Buf>, c: &mut HashMap<usize, Color>) {
 	c.insert(s as usize, Color::Black);
 	unsafe {
 		children(s, array, false, &mut |t, array| {
@@ -1055,7 +1089,7 @@ fn scan_black(s: *mut u8, array: Option<&Header>, c: &mut HashMap<usize, Color>)
 }
 
 // Free the white subgraph.
-fn collect_white(s: *mut u8, array: Option<&Header>, c: &mut HashMap<usize, Color>) {
+fn collect_white(s: *mut u8, array: Option<Buf>, c: &mut HashMap<usize, Color>) {
 	if c.get(&(s as usize)) != Some(&Color::White) {
 		return;
 	}
