@@ -34,7 +34,7 @@ pub fn dispatch(cmd: Command) -> Result<(), Reported> {
 			run::build(&run::entry(file), out.as_deref(), lib, target.as_deref(), timings)
 		}
 		Command::Exec { source, opts } => exec::run(source, opts),
-		Command::Test { file, patterns, skip } => run::test(file, patterns, skip),
+		Command::Test { file, patterns, skip, list } => run::test(file, patterns, &skip, list),
 		Command::Repl => repl::run(),
 		Command::Lsp => lsp::serve(),
 		Command::Install { path, prefix } => install::install(path.as_deref(), prefix.as_deref(), false),

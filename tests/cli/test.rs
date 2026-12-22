@@ -46,6 +46,7 @@ fn test_atom_pattern_selects_tagged_tests() {
 	let out = dir.ok(&["test", ":gpu"]);
 	assert!(out.contains("tagged ... ok") && !out.contains("second"));
 	assert!(out.contains("1 passed; 1 filtered out"));
+	assert_eq!(dir.ok(&["test", "--list"]), "tagged\nsecond");
 }
 
 #[test]

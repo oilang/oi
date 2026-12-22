@@ -987,6 +987,9 @@ pub(crate) fn register(stmts: &[Spanned<Expr>]) -> (usize, Vec<Slot>) {
 	for (e, _) in &mut stmts {
 		scan(e, &mut slots, &mut bound);
 	}
+
+	bound.remove("_");
+
 	let names = slots
 		.iter()
 		.enumerate()
@@ -996,6 +999,7 @@ pub(crate) fn register(stmts: &[Spanned<Expr>]) -> (usize, Vec<Slot>) {
 			Slot::Splat(_) => format!("...{i}"),
 		})
 		.collect();
+
 	let tpl = Template { names, stmts, bound };
 	(leak(tpl) as usize, slots)
 }

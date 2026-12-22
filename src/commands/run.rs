@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
 
 use oi::Reported;
 use oi::driver::{DebugOpts, build_source, fail, run_source};
@@ -36,11 +37,12 @@ pub fn build(file: &Path, out: Option<&Path>, lib: bool, target: Option<&str>, t
 }
 
 /// Test each unit under a path, or under the entry and `tests/`.
-pub fn test(mut file: Option<PathBuf>, mut patterns: Vec<String>, skip: Vec<String>) -> Result<(), Reported> {
+pub fn test(mut file: Option<PathBuf>, mut patterns: Vec<String>, skip: &[String], list: bool) -> Result<(), Reported> {
 	if let Some(pattern) = file.take_if(|path| !path.exists()) {
 		patterns.insert(0, pattern.to_string_lossy().into_owned());
 	}
 	patterns.extend(skip.iter().map(|pattern| format!("!{pattern}")));
+	patterns.extend(list.then(|| "--list".into()));
 
 	let roots = file.map_or_else(|| vec![entry(None), "tests".into()], |file| vec![file]);
 	let units: Vec<_> = roots.iter().filter(|root| root.exists()).flat_map(|root| units(root)).collect();
@@ -49,11 +51,29 @@ pub fn test(mut file: Option<PathBuf>, mut patterns: Vec<String>, skip: Vec<Stri
 	let failed = match &units[..] {
 		[] => return Err(fail("no tests found")),
 		[unit] => return run(unit, patterns, DebugOpts { test: true, ..Default::default() }),
-		_ => units.iter().filter(|unit| {
-			println!("running {}", unit.display());
-			let status = std::process::Command::new(&exe).arg("test").arg(unit).args(&patterns).status();
-			!status.is_ok_and(|status| status.success())
-		}),
+		_ => units
+			.iter()
+			.map(|unit| {
+				Command::new(&exe)
+					.arg("test")
+					.arg(unit)
+					.args(&patterns)
+					.stdout(Stdio::piped())
+					.stderr(Stdio::piped())
+					.spawn()
+			})
+			.collect::<Vec<_>>()
+			.into_iter()
+			.zip(&units)
+			.map(|(child, unit)| {
+				println!("running {}", unit.display());
+				child.and_then(Child::wait_with_output).is_ok_and(|output| {
+					print!("{}", String::from_utf8_lossy(&output.stdout));
+					eprint!("{}", String::from_utf8_lossy(&output.stderr));
+					output.status.success()
+				})
+			})
+			.filter(|passed| !passed),
 	};
 
 	match failed.count() {

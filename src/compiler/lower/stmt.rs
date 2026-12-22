@@ -626,8 +626,10 @@ impl<'a, M: Module> Translator<'a, M> {
 					} && stmt_target.is_none_or(Typ::is_unit) =>
 				{
 					self.unsafely += danger;
-					let flow = self.scoped(|s| s.block_tail(body, stmt_target));
+					let unit = Typ::unit();
+					let flow = self.scoped(|s| s.block_tail(body, if want { stmt_target } else { Some(&unit) }));
 					self.unsafely -= danger;
+
 					match flow? {
 						Some((v, t)) if !want => self.release_value(v, &t),
 						Some(vt) => {

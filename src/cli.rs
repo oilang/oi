@@ -111,6 +111,10 @@ pub enum Command {
 		/// Skip tests matching a pattern. Repeatable.
 		#[arg(long)]
 		skip: Vec<String>,
+
+		/// Print the selected test names without running them.
+		#[arg(long)]
+		list: bool,
 	},
 
 	/// Start an interactive Oi REPL.

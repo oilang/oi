@@ -7,7 +7,10 @@ use rt
 ## Runs each `@test` fn the args select in a forked child, then reports the tally.
 run_tests :: fn() {
 	patterns :: os.args()[1..]
-	skips, wants :: patterns.partition { $.starts_with("!") }
+	list :: patterns.contains("--list")
+	skips, wants :: patterns
+		.filter { $ != "--list" }
+		.partition { $.starts_with("!") }
 	passed, failed, skipped, filtered: int
 
 	status :: unsafe libc.malloc(4)
@@ -23,28 +26,33 @@ run_tests :: fn() {
 		}
 		picked :: (wants.is_empty() || wants.any(matches)) && !skips.any { matches($[1..]) }
 
-		if !picked {
-			filtered += 1
-		} else if note.skip {
-			print("test {name} ... skipped")
-			skipped += 1
-		} else {
-			write("test {name} ... ")
-			unsafe rt.oi_flush()
-			pid :: unsafe libc.fork()
-			if pid < 0 do panic!("fork failed")
-			if pid == 0 {
-				settle(t())
-				os.exit()
-			}
+		match {
+			!picked => { filtered += 1 },
+			list => print(name),
+			note.skip => {
+				print("test {name} ... skipped")
+				skipped += 1
+			},
+			_ => {
+				write("test {name} ... ")
+				unsafe rt.oi_flush()
+				pid :: unsafe libc.fork()
+				if pid < 0 do panic!("fork failed")
+				if pid == 0 {
+					settle(t())
+					os.exit()
+				}
 
-			_ := unsafe libc.waitpid(pid, status, 0)
-			ok :: unsafe status.read[i32]() == 0
-			print(if ok do "ok" else do "FAILED")
-			if ok do passed += 1 else do failed += 1
+				_ := unsafe libc.waitpid(pid, status, 0)
+				ok :: unsafe status.read[i32]() == 0
+				print(if ok do "ok" else do "FAILED")
+				if ok do passed += 1 else do failed += 1
+			}
 		}
 	}
+
 	unsafe libc.free(status)
+	if list do return
 
 	tail := ""
 	loop (n, what) in [(failed, "failed"), (skipped, "skipped"), (filtered, "filtered out")] {

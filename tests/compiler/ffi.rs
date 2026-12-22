@@ -106,7 +106,7 @@ fn field_write_through_ptr_view_is_in_place() {
 		unsafe S.(buf.ptr).held = H.{ 2 }
 		print("done")
 	};
-	check(src, ["drop 0", "copy 2", "drop 2", "done"]);
+	check(src, ["drop 0", "done"]);
 }
 
 #[test]
