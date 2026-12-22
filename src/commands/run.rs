@@ -36,10 +36,11 @@ pub fn build(file: &Path, out: Option<&Path>, lib: bool, target: Option<&str>, t
 }
 
 /// Test each unit under a path, or under the entry and `tests/`.
-pub fn test(mut file: Option<PathBuf>, mut patterns: Vec<String>) -> Result<(), Reported> {
+pub fn test(mut file: Option<PathBuf>, mut patterns: Vec<String>, skip: Vec<String>) -> Result<(), Reported> {
 	if let Some(pattern) = file.take_if(|path| !path.exists()) {
 		patterns.insert(0, pattern.to_string_lossy().into_owned());
 	}
+	patterns.extend(skip.iter().map(|pattern| format!("!{pattern}")));
 
 	let roots = file.map_or_else(|| vec![entry(None), "tests".into()], |file| vec![file]);
 	let units: Vec<_> = roots.iter().filter(|root| root.exists()).flat_map(|root| units(root)).collect();

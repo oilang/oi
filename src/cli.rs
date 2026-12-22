@@ -107,6 +107,10 @@ pub enum Command {
 
 		/// Only run tests whose name matches any pattern, or carry a `:tag`.
 		patterns: Vec<String>,
+
+		/// Skip tests matching a pattern. Repeatable.
+		#[arg(long)]
+		skip: Vec<String>,
 	},
 
 	/// Start an interactive Oi REPL.

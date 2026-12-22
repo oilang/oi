@@ -86,11 +86,15 @@ fn test_takes_several_patterns() {
 		@test beta :: fn() { assert! true }
 		@test gamma :: fn() { assert! true }
 	"#});
+
 	let out = dir.ok(&["test", "main.oi", "alpha", "gamma"]);
 	assert!(
 		!out.contains("beta") && out.contains("2 passed; 1 filtered out"),
 		"{out}"
 	);
+
+	let out = dir.ok(&["test", "main.oi", "alpha", "gamma", "--skip", "gamma"]);
+	assert!(out.contains("1 passed; 2 filtered out"), "{out}");
 }
 
 #[test]

@@ -7,6 +7,7 @@ use rt
 ## Runs each `@test` fn the args select in a forked child, then reports the tally.
 run_tests :: fn() {
 	patterns :: os.args()[1..]
+	skips, wants :: patterns.partition { $.starts_with("!") }
 	passed, failed, skipped, filtered: int
 
 	status :: unsafe libc.malloc(4)
@@ -16,10 +17,11 @@ run_tests :: fn() {
 			%{t.name.str().replace("::", ".").split("#")[0]}
 		} else do note.name
 
-		tags: []string = %{t.notes.filter { $.kind == "atom" }.map { $.str() }}
-		picked :: patterns.is_empty() || patterns.any {
-			if $.starts_with(":") do tags.contains($[1..]) else do name.contains($)
+		tags: []string = %{t.notes.filter { $.kind == "atom" }.map { ":{$.str()}" }}
+		matches :: fn(pattern: string) bool {
+			tags.contains(pattern) || name.contains(pattern)
 		}
+		picked :: (wants.is_empty() || wants.any(matches)) && !skips.any { matches($[1..]) }
 
 		if !picked {
 			filtered += 1
