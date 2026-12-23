@@ -455,6 +455,7 @@ ScanIter[I, T, U] : Iterator[U] < {
 ## `pairs(none)` is the first entry, `pairs(c)` is the one after `c`.
 @lang pub Keyed[K, V] :: trait {
 	Cursor :: K
+
 	pairs: fn(self; after: ?Cursor) ?(V, Cursor)
 
 	## The key at cursor `at`.
@@ -462,6 +463,11 @@ ScanIter[I, T, U] : Iterator[U] < {
 
 	## Lazy iterator over the items.
 	iter :: fn(self) KeyedIter[Self, V] {
+		.{ self, none }
+	}
+
+	## Moving iterator over the items.
+	drain :: fn(move self) KeyedIter[Self, V] {
 		.{ self, none }
 	}
 

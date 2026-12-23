@@ -215,10 +215,9 @@ fn keyed_protocol() {
 	"#};
 	check(src, ["k0 2", "k1 3", "k2 1", "[2, 3, 1]"]);
 	assert_clean(src);
-	fail(
-		[src, "loop move x in ring {}"],
-		"`loop move` needs an array, map or fixed array",
-	);
+	let drain = [src, "loop move x in ring do x * 10"];
+	check(drain, ["k0 2", "k1 3", "k2 1", "[20, 30, 10]"]);
+	assert_clean(drain);
 }
 
 #[test]

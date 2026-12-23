@@ -77,6 +77,24 @@ fn spread_args() {
 }
 
 #[test]
+fn struct_spreads_into_named_args() {
+	let src = oi! {
+		P :: struct { x: int, y: int }
+		f :: fn(x: int, y: int, z := 9) { print(x, y, z) }
+		p := P.{ x = 1, y = 2 }
+		f(..p)
+		f(..p, z = 3)
+	};
+	check(src, ["1 2 9", "1 2 3"]);
+	let extra = oi! {
+		Q :: struct { x: int, w: int }
+		f :: fn(x: int, y := 0) {}
+		f(..Q.{ x = 1, w = 2 })
+	};
+	fail(extra, "`f` has no parameter `w`");
+}
+
+#[test]
 fn spread_into_any() {
 	let src = oi! { print(..[1, 2], ..3, ..["a", "bc"], []any.(0..2)) };
 	check(src, "1 2 0 1 2 a bc [0, 1]");

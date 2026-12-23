@@ -432,6 +432,19 @@ impl<'a, M: Module> Translator<'a, M> {
 			let spread = self.expr(arg)?;
 			self.spread_parts(spread, *at, &mut out);
 		}
+
+		// struct spreads
+		if let Some(first) = out.iter().position(|a| matches!(a.0, Expr::Record(_))) {
+			let (span, mut named) = (out[first].1, Vec::new());
+			for (arg, at) in out.split_off(first) {
+				let Expr::Record(entries) = arg else {
+					return fail("positional args go before named args", at, "after a struct spread");
+				};
+				named.extend(entries);
+			}
+			out.push((Expr::Record(named), span));
+		}
+
 		Ok(Some(out))
 	}
 
@@ -444,6 +457,13 @@ impl<'a, M: Module> Translator<'a, M> {
 				let (tuple, field) = (ident(), f.to_string());
 				(Expr::Field { tuple, field }, at)
 			})),
+			Typ::Struct(_, fs) if !is_range(&typ) => {
+				let entries = fs.iter().map(|f| {
+					let (key, tuple, field) = (Expr::Ident(f.name.clone()), ident(), f.name.clone());
+					((key, at), (Expr::Field { tuple, field }, at))
+				});
+				out.push((Expr::Record(entries.collect()), at));
+			}
 			Typ::FixedArray(_, n) => out.extend((0..*n).map(|f| {
 				let (collection, index) = (ident(), Box::new((Expr::Int(f as i128), at)));
 				(Expr::Index { collection, index }, at)

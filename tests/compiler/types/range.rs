@@ -262,6 +262,21 @@ fn spans_of_a_type() {
 }
 
 #[test]
+fn uninit_bindings() {
+	let src = oi! {
+		n: int = ..
+		x: f32 = ..
+		buf: [65536]u8 = ..
+		n = 2
+		x = 1.5
+		buf[3] = 7
+		print(n, x, buf[3])
+	};
+	check(src, "2 1.5 7");
+	fail("ok: bool = ..", "expected bool");
+}
+
+#[test]
 fn spans_fill_arrays() {
 	let src = oi! {
 		bytes: []u8 = ..u8

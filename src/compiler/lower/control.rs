@@ -2123,8 +2123,21 @@ impl<'a, M: Module> Translator<'a, M> {
 		let iter = self.header(iter)?;
 		let domain = self.domain(iter);
 		let iter = domain.as_ref().unwrap_or(iter);
+		let mut drain = None;
+
+		if access == Access::Move
+			&& let Ok(typ) = self.type_of(iter)
+			&& !matches!(typ.unkeyed(), Typ::Array(_) | Typ::Map(..) | Typ::FixedArray(..))
+			&& self.claims(&typ, role::KEYED.path())
+		{
+			let (recv, method, type_args, args) = (Box::new(iter.clone()), "drain".into(), vec![], vec![]);
+			drain = Some((Expr::MethodCall { recv, method, type_args, args }, iter.1));
+		}
+
+		let iter = drain.as_ref().unwrap_or(iter);
 		let (mut val, typ) = self.expr(iter)?;
 		let mut freeze = None;
+
 		if access == Access::Mut {
 			let root = self
 				.mut_place(Self::place_root(iter), "only a mutable binding can be looped `mut`")?
@@ -2134,15 +2147,6 @@ impl<'a, M: Module> Translator<'a, M> {
 				Ok(())
 			});
 			freeze = Some((walk, None));
-		}
-
-		let direct = matches!(typ.unkeyed(), Typ::Array(_) | Typ::Map(..) | Typ::FixedArray(..));
-		if access == Access::Move && !direct && self.claims(&typ, role::KEYED.path()) {
-			return fail(
-				"`loop move` needs an array, map or fixed array",
-				pat.1,
-				"`Keyed` hands out borrows",
-			);
 		}
 
 		// resources are owned. a full-width array or map slot is viewed in place, the rest is written back

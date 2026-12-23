@@ -121,7 +121,20 @@ impl<'a, M: Module> Translator<'a, M> {
 						self.self_name = Some(name.clone());
 					}
 
+					// uninit binds
+					let elem = match &annot {
+						Some(Typ::FixedArray(elem, _)) => Some(&**elem),
+						annot => annot.as_ref(),
+					};
+					let uninit = matches!(value.as_deref(), Some((Expr::Range { start: None, end: None, .. }, _)))
+						&& elem.is_some_and(|elem| elem.int_bits().is_some() || matches!(elem, Typ::Float(_)));
+					let value = value.as_ref().filter(|_| !uninit);
+
 					let (val, typ) = match (value, annot) {
+						(None, Some(Typ::FixedArray(elem, len))) if uninit => {
+							let size = len as i64 * self.elem_stride(&elem);
+							(self.stack_slot(size as u32), Typ::FixedArray(elem, len))
+						}
 						(Some(value), Some(target)) => {
 							let val = self.check_typed(value, &target, "does not match the declared type")?;
 							(val, target)

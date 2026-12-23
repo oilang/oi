@@ -924,7 +924,10 @@ impl<'a, M: Module> Translator<'a, M> {
 
 	// Make a number, rune or enum the span below it from its zero.
 	pub(super) fn span_of(&mut self, (val, typ): TypedVal, span: Span) -> Result<TypedVal, Diagnostic> {
-		let whole = matches!(typ, Typ::Tuple(_) | Typ::Array(_) | Typ::FixedArray(..));
+		let whole = matches!(
+			typ,
+			Typ::Tuple(_) | Typ::Struct(..) | Typ::Array(_) | Typ::FixedArray(..)
+		);
 		if whole || self.resolve_method(&typ, "collect").is_some() {
 			return Ok((val, typ));
 		}
