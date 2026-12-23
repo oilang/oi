@@ -1237,6 +1237,7 @@ impl Loader {
 
 		let sibling = head != "core" && !self.named.contains_key(head);
 		match (name.strip_prefix("core."), &self.prefix) {
+			(Some("rt"), _) => "rt".into(),
 			(Some(x), _) if !program.roots.iter().any(|r| self.on_disk(r, &x.replace('.', "/"))) => x.into(),
 			_ if sibling && self.named.get(owner).is_some_and(|root| self.on_disk(root, &dir)) => {
 				format!("{owner}.{name}")

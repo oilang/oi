@@ -50,6 +50,7 @@ pub oi_map_forget : fn(m: ptr) : foreign
 pub oi_ref_share : fn(p: ptr) ptr : foreign
 pub oi_ref_release : fn(p: ptr) : foreign
 pub oi_epilogue : fn() : foreign
+pub oi_leak_check : fn() isize : foreign
 
 # ast
 pub oi_ast_ident : fn(s: string) Ast : foreign

@@ -432,6 +432,11 @@ fn core_root_beside_local_module() {
 }
 
 #[test]
+fn local_rt_dir_leaves_core_rt() {
+	Project::new().main(r#"print("hi")"#).lib("rt", "x :: 1").check("hi");
+}
+
+#[test]
 fn subdir_is_a_submodule() {
 	for main in [
 		"use foo\nprint(foo.api.gen() + foo.hi())",

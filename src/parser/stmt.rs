@@ -241,15 +241,28 @@ pub(super) fn stmt<'token, I: Tokens<'token>>(
 		.collect::<Vec<_>>()
 		.then_ignore(just(Token::Assign))
 		.then(values.clone())
-		.map_with(|(places, value), ex| {
+		.map_with(|(places, mut value), ex| {
 			let span = ex.span();
 			let temp = |i| (Expr::Ident(format!("$m{i}")), span);
-			let pat = (Expr::Tuple((0..places.len()).map(|i| (None, temp(i))).collect()), span);
+
+			let mut literals = vec![None; places.len()];
+			if let Expr::Tuple(es) = &mut value.0
+				&& es.len() == places.len()
+			{
+				for (i, (name, e)) in std::mem::take(es).into_iter().enumerate() {
+					match e.0.anon() {
+						true => literals[i] = Some(e),
+						false => es.push((name, e)),
+					}
+				}
+			}
+
+			let temps = (0..places.len()).filter(|&i| literals[i].is_none());
+			let pat = (Expr::Tuple(temps.map(|i| (None, temp(i))).collect()), span);
 			let (pat, value, mutable) = (Box::new(pat), Box::new(value), Some(false));
-			let sets = places
-				.into_iter()
-				.enumerate()
-				.map(|(i, place)| ast::assign(place, None, temp(i), span));
+			let sets = (places.into_iter().zip(literals).enumerate())
+				.map(|(i, (place, literal))| ast::assign(place, None, literal.unwrap_or_else(|| temp(i)), span));
+
 			let unpack = (Expr::PatBind { pat, mutable, value }, span);
 			(Expr::Block(std::iter::once(unpack).chain(sets).collect()), span)
 		});
@@ -306,13 +319,13 @@ pub(super) fn stmt<'token, I: Tokens<'token>>(
 
 	// statements
 	place.define(
-		destructure
+		multi_assign
+			.or(destructure)
 			.or(decls)
 			.or(list_bind)
 			.or(unsafe_assign)
 			.or(place_assign)
 			.or(dot_assign)
-			.or(multi_assign)
 			.or(assign.clone())
 			.or(map_delete)
 			.or(p.bind_test.clone()),

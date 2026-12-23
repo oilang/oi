@@ -286,3 +286,10 @@ fn borrow_into_own_mut_call() {
 	check([types, "a.log.add(a.name)", "print(a.log.lines[0])"], ["x"]);
 	fail([types, "a.logs[0].add(a.logs[1].lines[0])"], "its own `mut self` call");
 }
+
+#[test]
+fn read_arg_survives_later_mut_call() {
+	let src = ["xs := [1, 2, 3]", "print(xs, xs.remove(0))", "print(xs)"];
+	check(src, ["[1, 2, 3] 1", "[2, 3]"]);
+	assert_clean(src);
+}

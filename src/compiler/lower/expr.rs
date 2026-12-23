@@ -23,11 +23,13 @@ impl<'a, M: Module> Translator<'a, M> {
 	}
 
 	// The local under a `<<` overload that appends rather than shifts.
-	fn grow_target(&self, l: &Spanned<Expr>) -> Option<String> {
+	fn grow_target(&mut self, l: &Spanned<Expr>) -> Option<String> {
 		match &l.0 {
 			Expr::Ident(n) => {
-				let sig = self.sole_fill(&format!("{}.shl", self.vars.get(n)?.typ.nominal()?))?;
-				(!matches!(sig.params[1].typ, Typ::Int(_))).then(|| n.clone())
+				let typ = self.vars.get(n)?.typ.clone();
+				let sig = (self.fill(&typ, role::SHL.path(), "shl", 2))
+					.or_else(|| self.sole_fill(&format!("{}.shl", typ.nominal()?)))?;
+				(sig.access[0] == Access::Mut || !matches!(sig.params[1].typ, Typ::Int(_))).then(|| n.clone())
 			}
 			Expr::Binary(BinOp::Shl, l, _) => self.grow_target(l),
 			_ => None,

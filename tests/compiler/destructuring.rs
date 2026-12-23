@@ -162,6 +162,11 @@ fn multi_assign_places() {
 		pair :: fn() (int, int) { (7, 8) }
 		p.x, xs[0] = pair()
 		print(p.x, xs)
+		x : f32 = 0
+		buf : [2]u8 = .[]
+		n, x, buf[1] = 2, 1.5, 7
+		x, n = 2.5, n + 1
+		print(n, x, buf)
 	"};
-	check(src, ["2 1 5 [0, 6]", "7 [8, 6]"]);
+	check(src, ["2 1 5 [0, 6]", "7 [8, 6]", "3 2.5 [0, 7]"]);
 }

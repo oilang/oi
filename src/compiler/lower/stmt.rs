@@ -136,8 +136,11 @@ impl<'a, M: Module> Translator<'a, M> {
 							(self.stack_slot(size as u32), Typ::FixedArray(elem, len))
 						}
 						(Some(value), Some(target)) => {
-							let val = self.check_typed(value, &target, "does not match the declared type")?;
-							(val, target)
+							let keeping = self.kept.contains(name).then(|| target.clone());
+							let saved = std::mem::replace(&mut self.keeping, keeping);
+							let val = self.check_typed(value, &target, "does not match the declared type");
+							self.keeping = saved;
+							(val?, target)
 						}
 						(Some(value), None)
 							if matches!(

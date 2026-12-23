@@ -124,6 +124,17 @@ fn closure_cannot_escape() {
 	);
 
 	let src = oi! {
+		keep :: fn(f: fn() int) fn() int { f }
+		pass :: fn(f: fn() int) fn() int { keep(f) }
+		n :: 10
+		pass(fn [n] () int do n)
+	};
+	fail(
+		src,
+		"borrows its captures, so it can't be passed to `pass`, which keeps it",
+	);
+
+	let src = oi! {
 		pair :: fn() (fn() int, int) {
 			n :: 10
 			return (fn [n] () int do n, 1)
@@ -158,6 +169,16 @@ fn closure_cannot_escape() {
 		maybe()
 	};
 	fail(src, "borrows its captures, so it can't be returned");
+
+	let src = oi! {
+		maybe :: fn() (?fn() int, int) {
+			n :: 10
+			o: ?fn() int = .some.(fn [n] () int do n)
+			return (o, 1)
+		}
+		maybe()
+	};
+	fail(src, "borrows its captures, so it can't be kept past its scope");
 
 	let src = oi! {
 		inner := {

@@ -641,12 +641,15 @@ impl<'a, M: Module> Translator<'a, M> {
 			}
 		}
 
-		// main frees its statics
-		if depth == 0 {
-			for local in self.statics.clone() {
-				let val = self.read_local(&local);
-				self.release_field(val, &local.typ);
-			}
+		// statics outlive main for threads still reading them, only freed by the leak checker
+		if depth == 0 && !self.statics.is_empty() {
+			let checked = self.rt_call("leak_check", &[]).unwrap();
+			self.when(checked, |s| {
+				for local in s.statics.clone() {
+					let val = s.read_local(&local);
+					s.release_field(val, &local.typ);
+				}
+			});
 		}
 
 		self.scopes = owned;

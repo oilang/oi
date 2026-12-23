@@ -435,12 +435,14 @@ impl<'a, M: Module> Translator<'a, M> {
 			.module
 			.declare_function(&sym, Linkage::Local, &sig)
 			.expect("declare function");
+		let home = self.home_scope(def);
 		let fn_sig = FnSig {
 			id,
 			access: params.iter().map(|(_, _, a)| *a).collect(),
 			params: (params.into_iter().zip(&def.params))
 				.map(|((_, t, _), p)| FnParam {
-					escapes: !matches!(access_peel(&t), Typ::Closure(_, _, Some(_))) && escapes(&p.name, &t, &def.body),
+					escapes: !matches!(access_peel(&t), Typ::Closure(_, _, Some(_)))
+						&& escapes(&p.name, &t, &def.body, self.funcs, home),
 					..FnParam::of(p, t)
 				})
 				.collect(),

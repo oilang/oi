@@ -359,8 +359,8 @@ impl<'a, M: Module> Translator<'a, M> {
 					if at != some {
 						return fail(format!("expected {some}, got {at}"), arg.1, "type mismatch");
 					}
-					if self.ret.as_ref().is_some_and(|(ret, _)| ret == target) {
-						closure_escape(&at, arg.1.into_range(), "returned")?;
+					if let Some(fate) = self.escape_by(target) {
+						closure_escape(&at, arg.1.into_range(), fate)?;
 					}
 					self.move_resource(arg, &some)?;
 					return Ok(Some(self.make_option(target, Some(v))));
@@ -1274,6 +1274,16 @@ impl<'a, M: Module> Translator<'a, M> {
 		Ok(fv)
 	}
 
+	// How a value coerced to `target` outlives this function.
+	// Either returned or bound to a local.
+	fn escape_by(&self, target: &Typ) -> Option<&'static str> {
+		if self.keeping.as_ref() == Some(target) {
+			return Some("kept past its scope");
+		}
+		let ret = self.ret.as_ref().is_some_and(|(ret, _)| ret == target);
+		(ret && self.types.happy(target).is_some()).then_some("returned")
+	}
+
 	// Evaluate `value` against an expected type.
 	// Coerces variant shorthands, atoms, and `none`.
 	pub(super) fn check_expr(&mut self, value: &Spanned<Expr>, target: &Typ) -> Result<TypedVal, Diagnostic> {
@@ -1312,9 +1322,9 @@ impl<'a, M: Module> Translator<'a, M> {
 		}
 		let (val, vt) = self.lower(value, Some(target))?;
 
-		// check return payloads before Option/Result wraps drop closure flags
-		if self.ret.as_ref().is_some_and(|(ret, _)| ret == target) && self.types.happy(target).is_some() {
-			closure_escape(&vt, value.1.into_range(), "returned")?;
+		// check escaping payloads before Option/Result wraps drop closure flags
+		if let Some(fate) = self.escape_by(target) {
+			closure_escape(&vt, value.1.into_range(), fate)?;
 		}
 
 		if *target == Typ::Any {
@@ -2178,7 +2188,18 @@ impl<'a, M: Module> Translator<'a, M> {
 
 	// Copy slots between aggregates.
 	pub(super) fn assign_slots(&mut self, src: Value, dst: Value, typ: &Typ, release_old: bool) {
-		for field in &self.types.layout(typ).unwrap_or_default().fields {
+		let layout = self.types.layout(typ).unwrap_or_default();
+
+		if self.temps.contains_key(&src) && !self.is_resource(typ) && !self.is_copy(typ) {
+			self.untemp(src);
+			if release_old {
+				self.release_value(dst, typ);
+			}
+			self.fixed_move(dst, src, &Typ::Int(64), layout.size as usize / 8, true);
+			return;
+		}
+
+		for field in &layout.fields {
 			let fv = self.ld_field(src, field);
 			if field.words > 1 && !release_old {
 				let at = self.ld_field(dst, field);

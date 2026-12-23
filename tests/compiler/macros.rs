@@ -108,6 +108,9 @@ fn template_macro_is_hygienic() {
 		tmp + result
 	"};
 	check(src, "110");
+
+	let src = "mk! :: fn(x: Ast) Ast { `comp { y := %x; `print(%y + %{y})` }` }; mk!(40)";
+	check(src, "80");
 }
 
 #[test]

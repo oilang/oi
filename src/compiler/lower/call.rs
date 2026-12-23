@@ -553,6 +553,7 @@ impl<'a, M: Module> Translator<'a, M> {
 			given.push(match slots[i - self_n] {
 				Some(arg) => {
 					let (val, typ, entry) = self.arg_value(access[i], arg, Some(access_peel(&p.typ)))?;
+					let val = self.keep_share(val, &typ, arg, slots[i - self_n + 1..].iter().flatten().copied());
 					if p.escapes {
 						closure_escape(&typ, arg.1.into_range(), &format!("passed to `{name}`, which keeps it"))?;
 					}
@@ -674,7 +675,12 @@ impl<'a, M: Module> Translator<'a, M> {
 			(Access::Read, Some(t @ Typ::Array(e)), Expr::Array(es))
 				if **e == Typ::Any && !es.iter().any(|e| matches!(e.0, Expr::Spread(_))) =>
 			{
-				let boxes = es.iter().map(|e| self.lent_any(e)).collect::<Result<Vec<_>, _>>()?;
+				let mut boxes = Vec::with_capacity(es.len());
+				for (i, arg) in es.iter().enumerate() {
+					let boxed = self.lent_any(arg)?;
+					boxes.push(self.keep_share(boxed, &Typ::Any, arg, &es[i + 1..]));
+				}
+
 				let data = self.lent_block(&[], &boxes);
 				let n = self.b.ins().iconst(self.int, es.len() as i64);
 				let header = self.stack_slot(32);
@@ -915,6 +921,29 @@ impl<'a, M: Module> Translator<'a, M> {
 		}
 
 		Ok(())
+	}
+
+	// Share a place arg across the call when named by a later arg.
+	fn keep_share<'e>(
+		&mut self,
+		val: Value,
+		typ: &Typ,
+		arg: &Spanned<Expr>,
+		later: impl IntoIterator<Item = &'e Spanned<Expr>>,
+	) -> Value {
+		let (Expr::Ident(root), _) = Self::place_root(arg) else {
+			return val;
+		};
+
+		let mut named = HashSet::new();
+		later.into_iter().for_each(|e| e.0.idents(&mut named));
+		if !named.contains(root) {
+			return val;
+		}
+
+		let kept = self.copy_in(val, typ);
+		self.temp(kept, typ);
+		kept
 	}
 
 	// The binding a field/index/slice chain hangs off.

@@ -236,11 +236,18 @@ fn statics_own_their_values_until_exit() {
 		p: P
 		m: [string]int = ["a" = 1]
 		copy := m
+		File :: struct { fd: int }
+		File : Drop < {
+			drop :: fn(mut self) { print("drop", self.fd) }
+		}
+		log := File.{ fd = 3 }
+
 		main :: fn() {
 			copy["b"] = 2
-			print(m, copy)
+			print(m, copy, log.fd)
 		}
 	};
-	check(src, r#"["a" = 1] ["a" = 1, "b" = 2]"#);
+
+	check(src, r#"["a" = 1] ["a" = 1, "b" = 2] 3"#);
 	assert_clean(src);
 }

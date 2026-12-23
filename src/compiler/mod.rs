@@ -314,8 +314,35 @@ fn mentions(te: &TypeExpr, name: &str) -> bool {
 	hit
 }
 
-// Whether a fn body stores or returns `name`.
-pub(crate) fn escapes(name: &str, typ: &Typ, body: &[Spanned<Expr>]) -> bool {
+// The names an expr stores or returns.
+fn stored(e: &Expr) -> impl Iterator<Item = &String> {
+	let values: Vec<&Spanned<Expr>> = match e {
+		Expr::Return(Some(v))
+		| Expr::Assign { value: v, .. }
+		| Expr::FieldAssign { value: v, .. }
+		| Expr::IndexAssign { value: v, .. }
+		| Expr::Append { value: v, .. }
+		| Expr::DerefAssign { value: v, .. } => vec![v],
+		Expr::Array(es) | Expr::DotArray(_, es) | Expr::DotTuple(es) => es.iter().collect(),
+		Expr::Tuple(fs) | Expr::StructLit { fields: fs, .. } => fs.iter().map(|(_, v)| v).collect(),
+		Expr::Map(es) | Expr::Record(es) => es.iter().map(|(_, v)| v).collect(),
+		_ => vec![],
+	};
+
+	values.into_iter().filter_map(|v| match &v.0 {
+		Expr::Ident(n) => Some(n),
+		_ => None,
+	})
+}
+
+// Whether a fn body stores or returns `name`, or passes it to a callee that does.
+pub(crate) fn escapes(
+	name: &str,
+	typ: &Typ,
+	body: &[Spanned<Expr>],
+	funcs: &HashMap<String, FnSig>,
+	scope: &Scope,
+) -> bool {
 	if !matches!(access_peel(typ), Typ::Fn(..) | Typ::Closure(..)) {
 		return false;
 	}
@@ -326,21 +353,17 @@ pub(crate) fn escapes(name: &str, typ: &Typ, body: &[Spanned<Expr>]) -> bool {
 
 	Expr::Block(body.to_vec()).walk(&mut |e| {
 		let is = |v: &Spanned<Expr>| is(&names, v);
-		hit |= match e {
-			Expr::Return(Some(v))
-			| Expr::Assign { value: v, .. }
-			| Expr::FieldAssign { value: v, .. }
-			| Expr::IndexAssign { value: v, .. }
-			| Expr::Append { value: v, .. }
-			| Expr::DerefAssign { value: v, .. } => is(v),
-			Expr::Array(es) | Expr::DotArray(_, es) | Expr::DotTuple(es) => es.iter().any(is),
-			Expr::Tuple(fs) | Expr::StructLit { fields: fs, .. } => fs.iter().any(|(_, v)| is(v)),
-			Expr::Map(es) | Expr::Record(es) => es.iter().any(|(_, v)| is(v)),
-			Expr::AnonFn { captures: Some(cs), .. } => {
-				cs.iter().any(|c| matches!(c, Capture::Move(n) if names.contains(n)))
-			}
-			_ => false,
-		};
+		hit |= stored(e).any(|n| names.contains(n))
+			|| match e {
+				Expr::AnonFn { captures: Some(cs), .. } => {
+					cs.iter().any(|c| matches!(c, Capture::Move(n) if names.contains(n)))
+				}
+				Expr::Call { name: callee, args, .. } if args.iter().any(is) => {
+					let sig = funcs.get(&scope.qualify_name(callee));
+					sig.is_some_and(|sig| args.iter().zip(&sig.params).any(|(a, p)| p.escapes && is(a)))
+				}
+				_ => false,
+			};
 
 		// track a local alias `g := f` as `f`
 		if let Expr::Bind { name: alias, value: Some(v), .. } = e
@@ -1836,10 +1859,7 @@ impl<M: Module> Compiler<M> {
 			}
 
 			let params: Vec<FnParam> = (item.params.iter().zip(&resolved))
-				.map(|(p, (_, t, _))| FnParam {
-					escapes: escapes(&p.name, t, item.body),
-					..FnParam::of(p, t.clone())
-				})
+				.map(|(p, (_, t, _))| FnParam::of(p, t.clone()))
 				.collect();
 			let access: Vec<Access> = item.params.iter().map(|p| p.access).collect();
 			check_params(&item.key, &item.params)?;
@@ -1880,6 +1900,22 @@ impl<M: Module> Compiler<M> {
 				.map(|pred| types.where_pred(pred, item.span))
 				.collect::<Result<_, Diagnostic>>()?;
 			funcs.insert(item.key.clone(), sig);
+		}
+
+		// flag kept params until none changes
+		let mut changed = true;
+		while std::mem::take(&mut changed) {
+			for item in &others {
+				for (i, p) in item.params.iter().enumerate() {
+					let kept = funcs.get(&item.key).map(|sig| &sig.params[i]).is_some_and(|param| {
+						!param.escapes && escapes(&p.name, &param.typ, item.body, &funcs, item.scope)
+					});
+					if kept {
+						funcs.get_mut(&item.key).expect("a hoisted fn").params[i].escapes = true;
+						changed = true;
+					}
+				}
+			}
 		}
 
 		for (name, fn_type, span, scope) in &foreign_items {
@@ -2626,6 +2662,8 @@ impl<M: Module> Compiler<M> {
 			self_name: None,
 			slots: vec![],
 			addressed: HashSet::new(),
+			kept: HashSet::new(),
+			keeping: None,
 			tested: HashSet::new(),
 			aliases: vec![],
 			flagged: vec![],
@@ -2692,12 +2730,15 @@ impl<M: Module> Compiler<M> {
 
 		// only build the params tuple for a body that reads `$`
 		let (mut dollar, mut writes) = (false, false);
+		if let Some((Expr::Ident(n), _)) = def.body.last().filter(|_| !def.is_main) {
+			trans.kept.insert(n.clone());
+		}
 		Expr::Block(def.body.to_vec()).walk(&mut |e| match e {
 			Expr::Dollar => dollar = true,
 			Expr::Ref((Expr::Ident(n), _)) => _ = trans.addressed.insert(n.clone()),
 			Expr::FieldAssign { name, .. } if name == CTX => writes = true,
 			e if e.assign_name().is_some_and(|name| name == CTX) => writes = true,
-			_ => {}
+			e => trans.kept.extend(stored(e).cloned()),
 		});
 		if dollar {
 			trans.bind_dollar(def.params_tuple);

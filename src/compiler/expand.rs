@@ -1038,7 +1038,7 @@ fn fill(e: &mut Spanned<Expr>, bound: &HashSet<String>, args: &HashMap<&str, Arg
 		| Expr::IndexAssign { name: n, .. }
 		| Expr::Append { name: n, .. }
 		| Expr::MapDelete { name: n, .. } => rename(n),
-		Expr::PatBind { pat, mutable: None, .. } => pat_names(pat).into_iter().for_each(rename),
+		Expr::PatBind { pat, mutable: None, .. } => pat_names(pat).into_iter().for_each(&mut *rename),
 		Expr::AnonFn { captures: Some(list), .. } => {
 			for c in list {
 				let (Capture::ReadOnly(n) | Capture::Mut(n) | Capture::Move(n)) = c;
@@ -1087,7 +1087,7 @@ fn fill(e: &mut Spanned<Expr>, bound: &HashSet<String>, args: &HashMap<&str, Arg
 				})
 				.collect();
 		}
-		Expr::Quote(_) => {}
+		Expr::Quote(stmts) => stmts.iter_mut().for_each(|(s, _)| rename_nested(s, 1, rename)),
 		_ => e.0.for_children(|c| match c {
 			List(list) => splice(list, bound, args, suffix),
 			One(one) => fill(one, bound, args, suffix),
@@ -1125,6 +1125,21 @@ fn fill(e: &mut Spanned<Expr>, bound: &HashSet<String>, args: &HashMap<&str, Arg
 
 	stack_notes(&mut e.0);
 	splice_variants(&mut e.0);
+}
+
+// Rename the template's binders unquoted by a nested quote.
+fn rename_nested(e: &mut Expr, depth: usize, rename: &mut impl FnMut(&mut String)) {
+	let depth = match e {
+		Expr::Ident(n) if depth == 0 => return rename(n),
+		Expr::Unquote(n) if depth == 1 => return rename(n),
+		Expr::UnquoteExpr(_) | Expr::UnquoteSplat(_) if depth > 0 => depth - 1,
+		Expr::Quote(_) => depth + 1,
+		_ => depth,
+	};
+	e.for_children(|c| match c {
+		List(list) => list.iter_mut().for_each(|(e, _)| rename_nested(e, depth, rename)),
+		One((e, _)) => rename_nested(e, depth, rename),
+	});
 }
 
 // Merge notes stacked on an already annotated def into one list.

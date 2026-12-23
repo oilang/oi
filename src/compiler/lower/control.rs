@@ -1222,7 +1222,6 @@ impl<'a, M: Module> Translator<'a, M> {
 			}
 		};
 		let merge = self.b.create_block();
-		let payload = self.copy_bind(payload, &inner);
 		let happy_tail = self.b.create_block();
 		self.b.ins().jump(happy_tail, &[]);
 		self.b.seal_block(happy_tail);
@@ -1254,7 +1253,8 @@ impl<'a, M: Module> Translator<'a, M> {
 		}
 
 		self.b.switch_to_block(happy_tail);
-		let happy = self.coerce(payload, &inner, &target, span)?;
+		let (happy, typ) = self.coerce(payload, &inner, &target, span)?;
+		let happy = (self.copy_bind(happy, &typ), typ);
 		self.join_branch(want, happy, &mut join, merge)?;
 		Ok(self.finish_merge(merge, join).expect("`or` always yields"))
 	}

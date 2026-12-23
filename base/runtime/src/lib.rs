@@ -1102,10 +1102,16 @@ fn collect_white(s: *mut u8, array: Option<Buf>, c: &mut HashMap<usize, Color>) 
 	}
 }
 
+// Whether the leak checker reports at exit.
+#[unsafe(export_name = "oi_leak_check")]
+pub extern "C" fn leak_check() -> isize {
+	std::env::var_os("OI_LEAK_CHECK").is_some() as isize
+}
+
 #[unsafe(export_name = "oi_epilogue")]
 pub extern "C" fn epilogue() {
 	collect_cycles();
-	if std::env::var_os("OI_LEAK_CHECK").is_some() {
+	if leak_check() != 0 {
 		eprintln!("leaked allocations: {}", LIVE.load(Ordering::Relaxed));
 	}
 }
