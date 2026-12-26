@@ -418,7 +418,8 @@ impl<'a, M: Module> Translator<'a, M> {
 
 					// span writes
 					if let Typ::Array(elem) | Typ::FixedArray(elem, _) = &typ
-						&& self.type_of(index).is_ok_and(|t| is_range(&t))
+						&& let Ok(ityp) = self.type_of(index)
+						&& (is_range(&ityp) || scatter_read(&ityp).is_some())
 					{
 						let (op, rhs) = match &value.0 {
 							Expr::Binary(op, read, rhs) if matches!(&read.0, Expr::Index { index: at, .. } if at.1 == index.1) => {
@@ -427,7 +428,9 @@ impl<'a, M: Module> Translator<'a, M> {
 							_ => (None, &**value),
 						};
 						let zip = self.type_of(rhs).is_ok_and(|t| t != **elem);
-						self.expr(&crate::ast::span_set(collection, *index.clone(), op, rhs.clone(), zip))?;
+						let set =
+							crate::ast::span_set(collection, *index.clone(), op, rhs.clone(), zip, !is_range(&ityp));
+						self.expr(&set)?;
 						continue;
 					}
 
@@ -795,12 +798,8 @@ impl<'a, M: Module> Translator<'a, M> {
 		if let Some(read) = &read {
 			last = match tail {
 				Some(t) if t.is_unit() || self.types.fallible(t) => self.unit_value(),
-				_ if let Expr::Index { collection, index } = &read.0
-					&& let Ok(Typ::FixedArray(..)) = self.type_of(collection)
-					&& self.type_of(index).is_ok_and(|t| is_range(&t)) =>
-				{
-					self.unit_value()
-				}
+				// account for span writes having no read
+				_ if matches!(read.0, Expr::Index { .. }) && self.type_of(read).is_err() => self.unit_value(),
 				Some(t) => self.check_expr(read, t)?,
 				None => self.expr(read)?,
 			};

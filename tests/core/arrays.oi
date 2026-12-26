@@ -168,7 +168,9 @@ test! "insert and remove" {
 	assert! xs == [0 1 2 3 4]
 	assert! xs.remove(2) == 2
 	assert! xs.remove(0) == 0
-	assert! xs == [1 3 4]
+	assert! xs.remove(1..3) == [3 4]
+	xs.insert(1, [7 8])
+	assert! xs == [1 7 8]
 }
 
 test! "span subscripts copy in and fill" {
@@ -244,4 +246,5 @@ test! "chunks and windows slice into groups" {
 	assert! xs.chunks(2) == [[1 2] [3 4] [5]]
 	assert! xs.windows(4) == [[1 2 3 4] [2 3 4 5]]
 	assert! xs.windows(6) == []
+	assert! xs.slices(0..1 | 3..5) == [[1] [4 5]]
 }

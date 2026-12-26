@@ -789,6 +789,15 @@ pub(crate) fn is_range(t: &Typ) -> bool {
 	matches!(t, Typ::Struct(n, _) if n.strip_prefix(role::SPAN.path()) == Some("[int, int]"))
 }
 
+// How to read through a subscript only writes scatter through, an int `Spans` or int array.
+pub(crate) fn scatter_read(t: &Typ) -> Option<&'static str> {
+	match t {
+		Typ::Struct(n, _) if n == "core::Spans[int, int]" => Some("a read takes views, `xs.slices(spans)`"),
+		Typ::Array(elem) if matches!(**elem, Typ::Int(_)) => Some("a read copies, `idx.map { xs[$] }`"),
+		_ => None,
+	}
+}
+
 // An enum is a tagged union if any variant has fields.
 pub(crate) fn enum_boxed(variants: &[VariantInfo]) -> bool {
 	variants.iter().any(|v| !v.payload.is_empty())

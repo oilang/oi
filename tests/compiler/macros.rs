@@ -255,6 +255,17 @@ fn spliced_params_keep_access() {
 }
 
 #[test]
+fn reads_span() {
+	let src = oi!(r#"
+		at! :: fn(input: Ast) Ast {
+			`print(%{input.span.start}, %{input.span.len()})`
+		}
+		at!(1 + 2)
+	"#);
+	check(src, "84 5");
+}
+
+#[test]
 fn reads_docs() {
 	check(
 		indoc! {r#"

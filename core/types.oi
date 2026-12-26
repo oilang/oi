@@ -13,9 +13,12 @@ use rt
 
 Span[T, S] :< {
 	pub str :: fn(self) string {
-		second :: if self.step == 1 || self.step == 0 { "" } else {
-			self.nth(1).str() + ".."
-		}
+		second :: comp if T is Number || T is Ordinal {
+			if self.step != 1 && self.step != 0 && (next := self.nth(1)) {
+				next.str() + ".."
+			} else do ""
+		} else do ""
+
 		last :: match self.end {
 			.some.(e) => e.str(),
 			.none => ""
@@ -33,19 +36,33 @@ Span[T, S] :< {
 
 	pub collect :: fn(self) []T do self.map { $ }
 
+	## The span of `f` of each bound, as a vector span's component.
+	pub map_bounds[U] :: fn(self; f: fn(T) U) Span[U] {
+		.{
+			f(self.start),
+			if e := self.end do f(e),
+			f(self.step),
+			self.inclusive,
+		}
+	}
+
 	## Lists the first `n` elements.
 	## Panics when a closed span holds fewer.
 	names :: fn(self; n: int) []T {
-		if self.end != none && self.len() < n do panic!("{n} names cannot destructure {self}")
-		loop i in ..n do self.nth(i)
+		if self.end != none && self.len() < n {
+			panic!("{n} names cannot destructure {self}")
+		}
+		loop i in ..n {
+			self.nth(i) or panic!("span index out of range")
+		}
 	}
 
 	## The value `i` steps from the start.
-	nth :: fn(self; i: int) T {
+	nth :: fn(self; i: int) ?T {
 		comp if T == rune || T is Number {
 			self.start + S.(i) * self.step
 		} else {
-			T.from_index(self.start.index() + i * self.step) or panic!("span index out of range")
+			T.from_index(self.start.index() + i * self.step)
 		}
 	}
 
@@ -125,10 +142,15 @@ Span[T, S] : Length < {
 
 Span[T, S] : Eq < {
 	eq :: fn(self, other: Self) bool {
+		comp if T !is Number && T !is Ordinal {
+			return self.start == other.start && self.end == other.end && self.inclusive == other.inclusive
+		}
+
 		if self.end == none || other.end == none || self.step == 0 || other.step == 0 {
 			ends :: self.end == other.end && (self.end == none || self.inclusive == other.inclusive)
 			return ends && self.start == other.start && self.step == other.step
 		}
+
 		n :: self.len()
 		n == other.len() && (n == 0 || self.start == other.start && (n == 1 || self.step == other.step))
 	}
@@ -136,9 +158,18 @@ Span[T, S] : Eq < {
 
 Span[T, S] : Contains[T] < {
 	contains :: fn(self; n: T) bool {
-		if (self.step >= 0 && n < self.start) || (self.step < 0 && n > self.start) { return false }
+		comp if T !is Number && T !is Ordinal {
+			return self.start <= n && if e := self.end { n < e || self.inclusive && n == e } else { true }
+		}
+
+		if (self.step >= 0 && n < self.start) || (self.step < 0 && n > self.start) {
+			return false
+		}
+
 		offset :: self.gap(n)
-		if self.step != 0 && S.(int.(offset / self.step)) * self.step != offset { return false }
+		if self.step != 0 && S.(int.(offset / self.step)) * self.step != offset {
+			return false
+		}
 
 		match self.end {
 			.some.(e) => {
@@ -162,7 +193,7 @@ Span[T, S] : Index[Span, Span[T, S]] < {
 	index :: fn(self; r: Span) Span[T, S] {
 		from :: if r.start < 0 { r.start + self.len() } else { r.start }
 		out := Span[T, S].{
-			self.nth(from),
+			self.nth(from) or panic!("span index out of range"),
 			self.end,
 			self.step * S.(r.step),
 			self.inclusive,

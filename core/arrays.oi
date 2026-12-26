@@ -85,6 +85,11 @@ module core
 		}
 	}
 
+	## Views of the parts of `spans`, in order.
+	slices :: fn(self; spans: Spans[int]) [][]T {
+		spans.spans().map { self[$] }
+	}
+
 	## Every view of `n` consecutive elements.
 	windows :: fn(self; n: int) [][]T {
 		loop at in 0..=(self.len() - n) {
@@ -114,18 +119,6 @@ module core
 	## Insert `x` before the first element, stepping the view back over it.
 	unshift :: fn(mut self; x: T) {
 		__unshift(mut self, x)
-	}
-
-	## Insert `x` before position `at`.
-	insert :: fn(mut self; at: int, x: T) {
-		self = [..self[..at], x, ..self[at..]]
-	}
-
-	## Remove and return the element at `at`.
-	remove :: fn(mut self; at: int) T {
-		removed := self[at]
-		self = [..self[..at], ..self[(at + 1)..]]
-		removed
 	}
 
 	## Exchange the elements at `a` and `b`.
@@ -189,6 +182,39 @@ module core
 			loop x in row { out << x }
 		}
 		return
+	}
+}
+
+Insert[V] :: trait {
+	insert: fn(mut self; at: int, v: V)
+}
+Remove[I, Out] :: trait {
+	remove: fn(mut self; at: I) Out
+}
+
+[]T : Insert[T], Insert[[]T], Remove[int, T], Remove[Span, []T] < {
+	## Insert `x` before position `at`.
+	insert :: fn(mut self; at: int, x: T) {
+		self = [..self[..at], x, ..self[at..]]
+	}
+
+	## Splice `ys` in before position `at`.
+	insert :: fn(mut self; at: int, ys: []T) {
+		self = [..self[..at], ..ys, ..self[at..]]
+	}
+
+	## Remove and return the element at `at`.
+	remove :: fn(mut self; at: int) T {
+		removed := self[at]
+		self = [..self[..at], ..self[(at + 1)..]]
+		removed
+	}
+
+	## Remove and return the elements in `span`.
+	remove :: fn(mut self; span: Span) []T {
+		before, removed :: self[..span.start], self[span]
+		self = [..before, ..self[(before.len() + removed.len())..]]
+		removed
 	}
 }
 

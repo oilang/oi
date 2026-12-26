@@ -184,6 +184,19 @@ fn span_op_assign() {
 }
 
 #[test]
+fn scatter_writes() {
+	let src = oi! {
+		xs := [1 2 3 4 5 6]
+		xs[0..2 | 4..5] = [7 8 9]
+		xs[..[1, 3]] += 10
+		print(xs)
+	};
+	check(src, "[7, 18, 3, 14, 9, 6]");
+	fail("xs := [1, 2, 3]; print(xs[0..1 | 2..3])", "xs.slices(spans)");
+	fail("xs := [1, 2, 3]; print(xs[..[0, 2]])", "idx.map");
+}
+
+#[test]
 fn spans_of_any_bound() {
 	let src = oi! {
 		lo: u8 = 250

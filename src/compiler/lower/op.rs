@@ -557,8 +557,9 @@ impl<'a, M: Module> Translator<'a, M> {
 		{
 			for (operand, typ) in [(l, &lt), (r, &rt)] {
 				let float = matches!(self.span_elem(Some(typ)), Some(Typ::Float(_)));
+				let crt = op == BinOp::BitAnd && lt == rt && !float;
 				let label = match operand.0.bounds() {
-					Some((Some(start), ..)) if start.0.bounds().is_some() => "stepped",
+					Some((Some(start), ..)) if start.0.bounds().is_some() && !crt => "stepped",
 					Some((.., true)) if float => "inclusive float end",
 					_ => continue,
 				};

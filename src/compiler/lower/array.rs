@@ -566,7 +566,8 @@ impl<'a, M: Module> Translator<'a, M> {
 	pub(super) fn int_value(&mut self, e: &Spanned<Expr>, what: &str) -> Result<Value, Diagnostic> {
 		let (v, t) = self.expr(e)?;
 		if !matches!(t, Typ::Int(_)) {
-			return fail(format!("{what} must be Int, got {t}"), e.1, "not an Int");
+			let hint = scatter_read(&t).unwrap_or("not an Int");
+			return fail(format!("{what} must be Int, got {t}"), e.1, hint);
 		}
 		Ok(self.intcast(v, self.int, true))
 	}

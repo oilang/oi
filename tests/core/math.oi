@@ -1,5 +1,5 @@
 use math
-use math.{BigInt, Complex, Quat, Vec2, Vec3, Vec4}
+use math.{BigInt, Box, Complex, Quat, Vec2, Vec3, Vec4}
 
 test! "pi is about 3.14" {
 	assert! math.pi > 3.1
@@ -135,6 +135,31 @@ test! "vectors do componentwise arithmetic, dot, cross and print" {
 	assert! b * 2 == b + b
 	assert! 2 * Vec4[int].{1, 2, 3, 4} == Vec4[int].{2, 4, 6, 8}
 	assert! "{a} {b}" == "(1.0, 2.0, 3.0) (3, 4)"
+}
+
+test! "vectors compare in product order and ops are componentwise" {
+	low, high :: Vec2.{0.0, 0.0}, Vec2.{4.0, 2.0}
+	assert! !(Vec2.{1.0, 3.0} <= high) && !(Vec2.{1.0, 3.0} >= high)
+	assert! Vec2.{3.0, 1.0} in low..high
+	assert! Vec2.{5.0, 1.0} !in low..high
+	assert! Vec2[int].{9, -1}.clamp(Vec2[int].{0, 0}..Vec2[int].{4, 2}) == Vec2[int].{3, 0}
+	assert! "{low..=high}" == "(0.0, 0.0)..=(4.0, 2.0)"
+}
+
+test! "boxes move, scale, combine and cast like spans" {
+	b :: Box.at(Vec2.{1.0, 2.0}, Vec2.{3.0, 4.0})
+	assert! b.size() == Vec2.{3.0, 4.0}
+	assert! b.center() == Vec2.{2.5, 4.0}
+	assert! b.area() == 12.0
+	assert! b + Vec2.{1.0, 1.0} == Box.{Vec2.{2.0, 3.0}, Vec2.{5.0, 7.0}}
+	assert! b * 2.0 == Box.{Vec2.{2.0, 4.0}, Vec2.{8.0, 12.0}}
+
+	c :: Box.{Vec2.{0.0, 0.0}, Vec2.{2.0, 3.0}}
+	assert! b | c == Box.{Vec2.{0.0, 0.0}, Vec2.{4.0, 6.0}}
+	assert! b & c == Box.{Vec2.{1.0, 2.0}, Vec2.{2.0, 3.0}}
+	assert! Vec2.{1.5, 2.5} in b & c
+	assert! Span[Vec2].(c) == c.min..c.max
+	assert! Box.(c.min..c.max) == c
 }
 
 test! "quaternions multiply non-commutatively and rotate vectors" {

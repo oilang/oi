@@ -38,8 +38,12 @@ Span[T, S] :< {
 		if self.step != 0 && self.step != 1 do panic!("a set op takes contiguous spans, got {self}")
 		end :: self.end or return .{ [self.start] }
 
-		if self.inclusive && T is Float do panic!("a set op takes half-open float spans, got {self}")
-		last :: if self.inclusive { end + 1 } else { end }
+		if self.inclusive && T is Float {
+			panic!("a set op takes half-open float spans, got {self}")
+		}
+		last :: if self.inclusive {
+			(end..).nth(1) or return .{ [self.start] }
+		} else do end
 
 		.{
 			if self.start < last { [self.start, last] } else { [] }
@@ -123,14 +127,61 @@ Span[T, S] : Sub[Self] < {
 	}
 }
 
-## Overlap.
+## Overlap, stepping by the lcm of both steps.
 Span[T, S] : BitAnd[Self] < {
 	bitand :: fn(self, rhs: Self) Self {
-		match (self.set() & rhs.set()).edges {
-			[lo, hi] => lo..hi,
-			[lo] => lo..,
-			_ => self.start..self.start,
+		if self.is_empty() || rhs.is_empty() {
+			return self.start..self.start
 		}
+		if self.step < 0 do return self.rev() & rhs
+		if rhs.step < 0 do return self & rhs.rev()
+		if rhs.start < self.start do return rhs & self
+
+		near :: match (self.end, rhs.end) {
+			(.some.(a), .some.(b)) => if a < b || a == b && !self.inclusive { self } else { rhs },
+			(.none, _) => rhs,
+			_ => self,
+		}
+
+		comp if T is Float {
+			if self.step != 0 || rhs.step != 0 {
+				panic!("a set op takes contiguous spans, got {self}")
+			}
+			return .{ rhs.start, near.end, rhs.step, near.inclusive }
+		}
+
+		# inline egcd
+		divisor, rest := int.(rhs.step), int.(self.step)
+		coef, other := 1, 0
+		loop rest != 0 {
+			quot :: divisor / rest
+			divisor, rest = rest, divisor - quot * rest
+			coef, other = other, coef - quot * other
+		}
+		delta :: int.(self.gap(rhs.start))
+		if delta % divisor != 0 do return self.start..self.start
+		cycle :: int.(self.step) / divisor
+		at :: rhs[-delta / divisor %% cycle * coef %% cycle] or return self.start..self.start
+
+		Self.{ at, near.end, S.(cycle) * rhs.step, near.inclusive }
+	}
+}
+
+Spans[T, S] : Not, Shl[Span[T, S]] < {
+	## The complement within `T`, toggling membership from its bottom.
+	not :: fn(self) Self {
+		bottom :: comp if T is Integer { T.min } else {
+			T.from_index(0) or return self
+		}
+		if self.edges.len() > 0 && self.edges[0] == bottom {
+			return .{ self.edges[1..] }
+		}
+		.{ [bottom, ..self.edges] }
+	}
+
+	shl :: fn(mut self; r: Span[T, S]) Self {
+		self |= r
+		self
 	}
 }
 

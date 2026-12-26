@@ -1584,6 +1584,8 @@ pub(crate) extern "C" fn rt_ast_method(a: *mut Spanned<Expr>, m: *const runtime:
 
 	match (m, subject) {
 		(b"notes", _) => asts(&mut notes.iter()),
+		(b"start", _) => MAP.with_borrow(|map| map.before(span.start).len() as i64),
+		(b"end", _) => MAP.with_borrow(|map| (map.before(span.start).len() + span.end - span.start) as i64),
 		(b"doc", _) => MAP.with_borrow(|map| text(&map.docs(span.start).join("\n"))),
 		(b"src", _) => MAP.with_borrow(|map| text(map.locate_span(span.into_range()).3)),
 		(b"typ", Expr::Bind { typ: Some((t, _)), .. } | Expr::Fn(Func { ret: Some((t, _)), .. })) => ast(type_ast(t)),

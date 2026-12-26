@@ -1,0 +1,73 @@
+module math
+
+## An axis-aligned box, the half-open span `min..max` held as its corners.
+pub Box[V :: Vec2] :: struct {
+	pub min: V,
+	pub max: V,
+}
+
+Box[V] :< {
+	## The box of `size` with its min corner at `pos`.
+	pub at :: fn(pos, size: V) Self {
+		.{ pos, pos + size }
+	}
+
+	## The extent of each side.
+	pub size :: fn(self) V {
+		self.max - self.min
+	}
+
+	## The point halfway between the corners.
+	pub center :: fn(self) V {
+		self.min.lerp(self.max, 0.5)
+	}
+
+	## The area of the x-y face.
+	pub area :: fn(self) float {
+		size :: self.size()
+		float.(size.x) * float.(size.y)
+	}
+}
+
+Box[V] : Add[V], Mul[float] < {
+	## Moves by a vector.
+	add :: fn(self; by: V) Self {
+		.{ self.min + by, self.max + by }
+	}
+
+	## Scales from the origin.
+	mul :: fn(self; by: float) Self {
+		.{ self.min * by, self.max * by }
+	}
+}
+
+Box[V] : BitOr, BitAnd < {
+	## The hull of both.
+	bitor :: fn(self, other: Self) Self {
+		.{ self.min.min(other.min), self.max.max(other.max) }
+	}
+
+	## Their overlap.
+	bitand :: fn(self, other: Self) Self {
+		.{self.min.max(other.min), self.max.min(other.max)}
+	}
+}
+
+Box[V] : Contains[V] < {
+	contains :: fn(self; point: V) bool {
+		point in self.min..self.max
+	}
+}
+
+Box[V] : From[Span[V]] < {
+	from :: fn(span: Span[V]) Self {
+		.{
+			span.start,
+			span.end or panic!("an open span has no box"),
+		}
+	}
+}
+
+Span[V] : From[Box[V]] < {
+	from :: fn(box: Box[V]) Self do box.min..box.max
+}

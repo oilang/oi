@@ -4,14 +4,13 @@ module math
 # TODO: there's probably a better way to do this, i was having fun putting Oi's metaprogramming through its paces
 vector! :: fn(input: Ast) Ast {
 	n :: input.name
-	adds: []Ast
-	subs: []Ast
-	muls: []Ast
-	divs: []Ast
-	scales: []Ast
-	shrinks: []Ast
-	negs: []Ast
-	parts: []Ast
+	adds, subs, muls, divs: []Ast
+	scales, shrinks, negs, clamps: []Ast
+	lows, highs, parts: []Ast
+
+	below := `true`
+	above := `true`
+
 	loop field in input.items {
 		f :: field.name
 		adds << `self.%f + o.%f`
@@ -21,7 +20,12 @@ vector! :: fn(input: Ast) Ast {
 		scales << `self.%f * s`
 		shrinks << `self.%f / s`
 		negs << `-self.%f`
+		clamps << `self.%f.clamp(bounds.map_bounds { $.%f })`
+		lows << `min(self.%f, o.%f)`
+		highs << `max(self.%f, o.%f)`
 		parts << `self.%f`
+		below = `%below && self.%f <= o.%f`
+		above = `%above && self.%f >= o.%f`
 	}
 	dot := muls[0]
 	loop m in muls[1..] { dot = `%dot + %m` }
@@ -36,6 +40,17 @@ vector! :: fn(input: Ast) Ast {
 		%n[T] : Div[T] < { div :: fn(self; s: T) Self { .{ %{..shrinks} } } }
 		%n[T] : Neg < { neg :: fn(self) Self { .{ %{..negs} } } }
 
+		%n[T] : PartialCmp < {
+			partial_cmp :: fn(self, o: Self) ?Ordering {
+				match (%below, %above) {
+					(true, true) => .equal,
+					(true, _) => .less,
+					(_, true) => .greater,
+					_ => none
+				}
+			}
+		}
+
 		%n[T] : Display < { str :: fn(self) string { (%{..parts},).str() } }
 
 		%n[T] :< {
@@ -47,6 +62,15 @@ vector! :: fn(input: Ast) Ast {
 
 			## Euclidean length.
 			pub length :: fn(self) float { sqrt(self.dot(self)) }
+
+			## The lower of each component.
+			pub min :: fn(self, o: Self) Self { .{ %{..lows} } }
+
+			## The higher of each component.
+			pub max :: fn(self, o: Self) Self { .{ %{..highs} } }
+
+			## Each component held within `bounds`.
+			pub clamp :: fn(self; bounds: Span[Self]) Self { .{ %{..clamps} } }
 
 			## Linear interpolation toward `to`.
 			pub lerp :: fn(self, to: Self, by: T) Self { self + (to - self) * by }

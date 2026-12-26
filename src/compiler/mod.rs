@@ -56,6 +56,7 @@ pub(crate) const AST_FIELDS: &[&str] = &[
 	"len",
 	"doc",
 	"src",
+	"span",
 	"items",
 	"notes",
 	"fills",

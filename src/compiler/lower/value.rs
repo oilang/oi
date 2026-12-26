@@ -891,6 +891,10 @@ impl<'a, M: Module> Translator<'a, M> {
 		inclusive: bool,
 		span: Span,
 	) -> Result<TypedVal, Diagnostic> {
+		// a struct bound is boxed in its slot
+		let [start, step] = [(start, &elem), (step, &step_typ)].map(|(val, typ)| self.copy_in(val, typ));
+		let end = end.map(|end| self.copy_in(end, &elem));
+
 		let name = role::SPAN.path();
 		let def = &self.types.generics.structs[name];
 		let opt = self.types.core_enum(role::OPTION, std::slice::from_ref(&elem));
@@ -973,8 +977,11 @@ impl<'a, M: Module> Translator<'a, M> {
 		}
 	}
 
-	// Get the default step of a span of `elem`, 0 for a continuous float span.
+	// Get the default step of a span of `elem`, zero for a continuous one.
 	fn unit_step(&mut self, elem: &Typ, span: Span) -> Result<TypedVal, Diagnostic> {
+		if !self.spans(elem) {
+			return Ok((self.zero(elem), elem.step()));
+		}
 		self.check_expr(&(Expr::Int(!matches!(elem, Typ::Float(_)) as i128), span), &elem.step())
 	}
 
@@ -1046,11 +1053,11 @@ impl<'a, M: Module> Translator<'a, M> {
 
 		let end = rhs.map(|(val, _)| val);
 		let elem = &start_val.1;
-		if !self.spans(elem) {
+		if !self.spans(elem) && !self.claims(elem, role::PARTIAL_CMP.path()) {
 			return fail(
 				format!("cannot make a span of {elem}"),
 				span,
-				"bounds are numbers, runes or enums",
+				"bounds claim `PartialCmp`",
 			);
 		}
 		let step = match second {

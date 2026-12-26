@@ -931,6 +931,11 @@ impl<'a, M: Module> Translator<'a, M> {
 
 				// expose fields
 				if typ == Typ::Ast {
+					if field == "span" {
+						let [start, end] = ["start", "end"].map(|m| self.ast_method(ptr, m, None));
+						let step = (self.b.ins().iconst(self.int, 1), Typ::Int(64));
+						return self.make_range((start, Typ::Int(64)), Some(end), step, false, expr.1);
+					}
 					let ret = match field.as_str() {
 						"name" | "typ" | "kind" | "len" => Some(Typ::Ast),
 						"doc" | "src" => Some(Typ::Str),
@@ -1150,7 +1155,8 @@ impl<'a, M: Module> Translator<'a, M> {
 							return self.range_slice((ptr, typ), idx, keep, collection.1);
 						}
 						let Typ::Int(_) = ityp else {
-							return fail(format!("index must be Int, got {ityp}"), index.1, "not an Int");
+							let hint = scatter_read(&ityp).unwrap_or("not an Int");
+							return fail(format!("index must be Int, got {ityp}"), index.1, hint);
 						};
 
 						(&typ, self.intcast(idx, self.int, true))
