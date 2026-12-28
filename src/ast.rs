@@ -1068,7 +1068,7 @@ pub fn root((expr, span): &mut Spanned<Expr>, to: &Spanned<Expr>, bare: bool) ->
 	let field = |tuple, field| Box::new((Expr::Field { tuple, field }, *span));
 	let recv = Box::new(to.clone());
 	*expr = match expr {
-		Expr::Binary(BinOp::And | BinOp::Or, lhs, rhs) if !bare => return root(lhs, to, bare) | root(rhs, to, bare),
+		Expr::Binary(BinOp::And | BinOp::Or, lhs, rhs) => return root(lhs, to, bare) | (!bare && root(rhs, to, bare)),
 		Expr::Field { tuple: next, .. }
 		| Expr::MethodCall { recv: next, .. }
 		| Expr::Index { collection: next, .. }
@@ -1078,7 +1078,8 @@ pub fn root((expr, span): &mut Spanned<Expr>, to: &Spanned<Expr>, bare: bool) ->
 		| Expr::Not(next)
 		| Expr::Binary(_, next, _) => return root(next, to, bare),
 		Expr::EnumShorthand { variant, args: [] } => variant.split('.').map(String::from).fold(recv, field).0,
-		Expr::Ident(name) if bare => field(recv, std::mem::take(name)).0,
+		Expr::Ident(_) | Expr::Call { .. } if !bare => return false,
+		Expr::Ident(name) => field(recv, std::mem::take(name)).0,
 		Expr::Apply {
 			callee: (Expr::EnumShorthand { variant, args: [] }, _),
 			args,
@@ -1086,7 +1087,7 @@ pub fn root((expr, span): &mut Spanned<Expr>, to: &Spanned<Expr>, bare: bool) ->
 			let (method, args) = (variant.clone(), args.clone());
 			Expr::MethodCall { recv, method, type_args: vec![], args }
 		}
-		Expr::Call { name, type_args, args } if bare => {
+		Expr::Call { name, type_args, args } => {
 			let (method, type_args, args) = (std::mem::take(name), std::mem::take(type_args), std::mem::take(args));
 			Expr::MethodCall { recv, method, type_args, args }
 		}
@@ -1182,9 +1183,9 @@ pub fn is_rest(slot: &Expr) -> bool {
 
 // Swaps a rest slot for the pattern it binds, if any.
 fn unrest(slot: &mut Spanned<Expr>) -> Option<&mut Spanned<Expr>> {
-	match &mut slot.0 {
-		Expr::Spread(rest) => Some(rest),
-		Expr::Range { start: None, end: None, .. } => None,
+	match slot {
+		(Expr::Spread(rest), _) => Some(rest),
+		(Expr::Range { start: None, end: None, .. }, _) => None,
 		_ => Some(slot),
 	}
 }
