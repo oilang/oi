@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use cranelift::codegen;
 use cranelift::codegen::isa::TargetIsa;
-use cranelift::jit::{JITBuilder, JITModule};
+use cranelift::jit::{ArenaMemoryProvider, JITBuilder, JITModule};
 use cranelift::module::{DataDescription, DataId, FuncId, FuncOrDataId, Linkage, Module, ModuleReloc};
 use cranelift::object::{ObjectBuilder, ObjectModule, object::SymbolScope};
 use cranelift::prelude::*;
@@ -842,6 +842,13 @@ impl Default for Compiler<JITModule> {
 	fn default() -> Self {
 		let isa = isa(false, None).unwrap_or_else(|e| panic!("unsupported host: {e}"));
 		let mut builder = JITBuilder::with_isa(isa, cranelift::module::default_libcall_names());
+
+		// fix for android
+		if cfg!(target_arch = "aarch64") {
+			let arena = ArenaMemoryProvider::new_with_size(1 << 30).expect("reserve jit arena");
+			builder.memory_provider(Box::new(arena));
+		}
+
 		builder.symbol(expand::RT_QUOTE, expand::rt_quote as *const u8);
 		builder.symbol(expand::RT_AST_LIT, expand::rt_ast_lit as *const u8);
 		builder.symbol(expand::RT_AST_METHOD, expand::rt_ast_method as *const u8);
