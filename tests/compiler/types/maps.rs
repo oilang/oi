@@ -76,7 +76,7 @@ fn prints_literal_shaped() {
 		print(m, s, m.str(), spans)
 	"#};
 	check(src, r#"["a" = ["b"]] {"c"} ["a" = ["b"]] {1 2 7 8 9}"#);
-	assert_eq!(leaks(src), 0);
+	assert_clean(src);
 }
 
 #[test]
@@ -419,5 +419,5 @@ fn nested_writes_keep_aliases() {
 		print(m[1][2][3], n[1][2][3], inner[3])
 	};
 	check(src, "6 1 1");
-	assert_eq!(leaks(src), 0);
+	assert_clean(src);
 }

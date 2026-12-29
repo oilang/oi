@@ -3,11 +3,11 @@
 
 use indexmap::{IndexMap, map::MutableKeys};
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::ffi::{CStr, CString, c_char};
 use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher, Hash, Hasher};
 use std::mem::{ManuallyDrop, size_of};
-use std::sync::atomic::{AtomicI32, AtomicI64, Ordering};
+use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::{Arc, Condvar, LazyLock, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 
@@ -483,8 +483,8 @@ pub extern "C" fn str_take(a: *const Allocator, mark: i64) -> *const StrHeader {
 	BUF.with(|b| str_new(a, &b.borrow_mut().split_off(mark as usize)))
 }
 
-// Active managed allocations, for leak checks.
-pub static LIVE: AtomicI64 = AtomicI64::new(0);
+// Active managed allocations by address.
+pub static LIVE: Mutex<BTreeMap<usize, Option<&str>>> = Mutex::new(BTreeMap::new());
 
 type AllocProc = unsafe extern "C" fn(*mut u8, i64, i64, i64, *mut u8, i64) -> *mut u8;
 
@@ -558,14 +558,36 @@ unsafe fn raw_alloc(a: *const Allocator, size: i64) -> *mut u8 {
 #[unsafe(export_name = "oi_alloc")]
 pub unsafe extern "C" fn alloc(a: *const Allocator, size: i64) -> *mut u8 {
 	let size = size.max(1) + PREFIX as i64;
+
 	unsafe {
-		if *a != *root_allocator() {
-			LIVE.fetch_add(1, Ordering::Relaxed);
-		}
 		let base = raw_alloc(a, size);
 		*(base as *mut i64) = size;
 		*(base.add(8) as *mut Allocator) = *a;
-		base.add(PREFIX)
+
+		let out = base.add(PREFIX);
+		if leak_check() != 0 && *a != *root_allocator() {
+			LIVE.lock().unwrap().insert(out as usize, None);
+		}
+
+		out
+	}
+}
+
+/// Allocate an rc box of `size` bytes after its descriptor and count.
+/// # Safety
+/// `a` must point to a valid allocator record and `desc` be null or a trace descriptor.
+#[unsafe(export_name = "oi_box_alloc")]
+pub unsafe extern "C" fn box_alloc(a: *const Allocator, size: i64, desc: *const i64) -> *mut u8 {
+	unsafe {
+		let base = alloc(a, size + 16);
+		*(base as *mut [i64; 2]) = [desc as i64, 1];
+
+		if leak_check() != 0 && !desc.is_null() {
+			let name = CStr::from_ptr(*desc.add(4) as _).to_str().ok();
+			LIVE.lock().unwrap().entry(base as usize).and_modify(|live| *live = name);
+		}
+
+		base.add(16)
 	}
 }
 
@@ -578,9 +600,10 @@ pub unsafe extern "C" fn free(ptr: *mut u8) {
 		return;
 	}
 	unsafe {
-		if *owner(ptr) != *root_allocator() {
-			LIVE.fetch_sub(1, Ordering::Relaxed);
+		if leak_check() != 0 {
+			LIVE.lock().unwrap().remove(&(ptr as usize));
 		}
+
 		let base = ptr.sub(PREFIX);
 		call_proc(owner(ptr), FREE, 0, base, *(base as *const i64));
 	}
@@ -612,8 +635,11 @@ unsafe fn copy_elems(src: *const u8, dst: *mut u8, n: i64, w: i64) {
 	unsafe { std::ptr::copy_nonoverlapping(src, dst, (n * w) as usize) }
 }
 
-// Allocate an element buffer with its refcount at data[-8], count starting at 1.
-unsafe fn buffer_alloc(a: *const Allocator, bytes: i64) -> *mut u8 {
+/// Allocate an element buffer with its refcount at data[-8], count starting at 1.
+/// # Safety
+/// `a` must point to a valid allocator record.
+#[unsafe(export_name = "oi_buffer_alloc")]
+pub unsafe extern "C" fn buffer_alloc(a: *const Allocator, bytes: i64) -> *mut u8 {
 	unsafe {
 		let base = alloc(a, bytes + 8);
 		*(base as *mut i64) = 1;
@@ -908,9 +934,8 @@ pub unsafe extern "C" fn ref_share(ptr: *mut u8) -> *mut u8 {
 	unsafe {
 		// a kept lent `any` clones out of the caller's frame
 		if *rc(ptr) == IMMORTAL {
-			let out = alloc(system_allocator(), 32).add(16);
-			std::ptr::copy_nonoverlapping(ptr.sub(16), out.sub(16), 32);
-			*rc(out) = 1;
+			let out = box_alloc(system_allocator(), 16, desc(ptr));
+			std::ptr::copy_nonoverlapping(ptr, out, 16);
 			value_hook(desc(ptr), 3, out.cast());
 			return out;
 		}
@@ -935,7 +960,7 @@ unsafe fn trace(fields: *mut u8, desc: *const i64, drop: bool, visit: &mut dyn F
 	}
 
 	unsafe {
-		let mut p = desc.add(4);
+		let mut p = desc.add(5);
 		for _ in 0..*desc {
 			let (kind, at) = (SlotKind::from_i64(*p & 7), fields.add((*p & !7) as usize));
 			let child = p.add(1) as *const *const i64;
@@ -1105,14 +1130,22 @@ fn collect_white(s: *mut u8, array: Option<Buf>, c: &mut HashMap<usize, Color>) 
 // Whether the leak checker reports at exit.
 #[unsafe(export_name = "oi_leak_check")]
 pub extern "C" fn leak_check() -> isize {
-	std::env::var_os("OI_LEAK_CHECK").is_some() as isize
+	static ON: LazyLock<bool> = LazyLock::new(|| std::env::var_os("OI_LEAK_CHECK").is_some());
+	*ON as isize
 }
 
 #[unsafe(export_name = "oi_epilogue")]
 pub extern "C" fn epilogue() {
 	collect_cycles();
+
 	if leak_check() != 0 {
-		eprintln!("leaked allocations: {}", LIVE.load(Ordering::Relaxed));
+		let live = LIVE.lock().unwrap();
+		eprintln!("leaked allocations: {}", live.len());
+
+		let mut counts = BTreeMap::new();
+		live.values().flatten().for_each(|name| *counts.entry(name).or_insert(0) += 1);
+
+		counts.iter().for_each(|(name, count)| eprintln!("  {name} {count}"));
 	}
 }
 

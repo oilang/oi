@@ -60,21 +60,16 @@ pub(crate) fn check(src: impl Lines, expected: impl Lines) {
 	assert_eq!(run(&src), expected.text(), "\nsrc:\n{src}");
 }
 
-/// Run under the leak checker, returning the live-allocation count at exit.
-pub(crate) fn leaks(src: impl Lines) -> i64 {
+/// Run under the leak checker, returning its report.
+pub(crate) fn leaks(src: impl Lines) -> String {
 	let src = src.text();
 	let out = oi(&["exec"]).env("OI_LEAK_CHECK", "1").run(Some(&src));
 	assert!(out.status.success(), "src:\n{src}\nstderr:\n{}", stderr(&out));
-	let err = stderr(&out);
-	let count = err
-		.lines()
-		.find_map(|l| l.strip_prefix("leaked allocations: "))
-		.unwrap_or_else(|| panic!("no leak report\nsrc:\n{src}\nstderr:\n{err}"));
-	count.parse().unwrap()
+	stderr(&out)
 }
 
 /// Run and assert every allocation was freed.
 pub(crate) fn assert_clean(src: impl Lines) {
 	let src = src.text();
-	assert_eq!(leaks(&src), 0, "leaked\nsrc:\n{src}");
+	assert_eq!(leaks(&src), "leaked allocations: 0\n", "src:\n{src}");
 }

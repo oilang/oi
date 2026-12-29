@@ -440,8 +440,9 @@ impl<'a, M: Module> Translator<'a, M> {
 		self.out.descs.insert(name.to_string(), id);
 
 		let reaches_ref = slots.iter().any(|f| cyclic(&f.typ, &self.types, &mut vec![]));
-		let mut words = vec![0i64, reaches_ref as i64, 0, 0];
-		let mut relocs = Vec::new();
+		let mut words = vec![0i64, reaches_ref as i64, 0, 0, 0];
+		let sym = oi_symbol(&format!("{name}#name"));
+		let mut relocs = vec![(32, value::define_data(self.module, &sym, format!("{name}\0").into()))];
 
 		for Field { off, typ: t, .. } in &slots {
 			let (kind, child) = if let Some((_, release)) = handle_fns(t) {
@@ -572,11 +573,9 @@ impl<'a, M: Module> Translator<'a, M> {
 
 	// A fresh rc'd block of `bytes`.
 	pub(super) fn rc_alloc(&mut self, bytes: i64, head: &[Value]) -> Value {
-		let words = head.len() as i64 + 1;
-		let base = self.call_alloc_bytes(bytes + words * 8);
-		let one = self.b.ins().iconst(self.int, 1);
-		self.store_slots(base, &[head, &[one]].concat());
-		self.b.ins().iadd_imm_s(base, words * 8)
+		let size = self.b.ins().iconst(self.int, bytes);
+		let name = if head.is_empty() { "buffer_alloc" } else { "box_alloc" };
+		self.rt_call(name, &[&[size], head].concat()).unwrap()
 	}
 
 	// Declare a named binding that owns its value.

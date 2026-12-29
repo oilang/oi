@@ -512,3 +512,14 @@ fn shift_keeps_aliases() {
 	check(src, r#"["b", "c"] ["a", "b"]"#);
 	assert_clean(src);
 }
+
+#[test]
+fn leak_report_names_boxes() {
+	let src = oi! {
+		Node :: struct { other: ?any }
+		n := &Node.{}
+		n.other = ?any.(n)
+		print(0)
+	};
+	assert_eq!(leaks(src), "leaked allocations: 2\n  Node 1\n  any ^Node 1\n");
+}

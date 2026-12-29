@@ -100,7 +100,7 @@ pub fn run_in(compiler: &mut Compiler, program: Program, args: &[String], opts: 
 	unsafe { crate::runtime::set_args(argv.len() as i32, argv.as_ptr()) };
 	// SAFETY: `code` is the finalized `__oi_main` entrypoint emitted by `compile`.
 	let f = unsafe { std::mem::transmute::<*const u8, fn()>(code) };
-	crate::runtime::LIVE.store(0, std::sync::atomic::Ordering::Relaxed);
+	crate::runtime::LIVE.lock().unwrap().clear();
 
 	// run
 	f();
