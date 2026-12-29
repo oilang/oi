@@ -2,15 +2,12 @@ use super::*;
 
 // Create field Binds from idents.
 pub(super) fn field_binds<'a>(
-	elems: impl Iterator<Item = (&'a Spanned<Expr>, &'a Typ)>,
-	base: i32,
-	stride: i32,
+	elems: impl Iterator<Item = ((&'a Spanned<Expr>, &'a Typ), i32)>,
 ) -> Result<Vec<Bind>, Diagnostic> {
 	elems
-		.enumerate()
-		.filter(|(_, (e, _))| !matches!(&e.0, Expr::Ident("_")))
-		.map(|(i, (e, t))| match &e.0 {
-			Expr::Ident(n) => Ok((n.clone(), t.clone(), base + i as i32 * stride)),
+		.filter(|((e, _), _)| !matches!(&e.0, Expr::Ident("_")))
+		.map(|((e, t), off)| match &e.0 {
+			Expr::Ident(n) => Ok((n.clone(), t.clone(), off)),
 			_ => fail("patterns must bind names", e.1, "not a name"),
 		})
 		.collect()
@@ -240,7 +237,7 @@ impl<M: Module> Translator<'_, M> {
 
 	// A fresh heap block holding the given values.
 	pub(crate) fn heap_slots(&mut self, vals: &[Value]) -> Value {
-		let ptr = self.call_alloc(vals.len());
+		let ptr = self.call_alloc_bytes(self.slots_size(vals).into());
 		self.store_slots(ptr, vals);
 		ptr
 	}

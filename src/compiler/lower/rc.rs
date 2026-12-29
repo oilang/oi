@@ -269,10 +269,8 @@ impl<'a, M: Module> Translator<'a, M> {
 	pub(super) fn owned_payloads(&mut self, val: Value, typ: &Typ, mut f: impl FnMut(&mut Self, &Field)) {
 		let (tag, done) = (self.ld_word(val, 0), self.b.create_block());
 		for v in self.variants_of(typ) {
-			let owned: Vec<_> = (v.payload.into_iter().enumerate())
-				.map(|(i, typ)| Field { off: (i as i32 + 1) * 8, words: 1, typ })
-				.filter(|field| self.slot_owns(&field.typ))
-				.collect();
+			let mut owned = self.types.payload(v.fields());
+			owned.retain(|field| self.slot_owns(&field.typ));
 			if !owned.is_empty() {
 				self.on_variant(tag, v.disc, done, |s| owned.iter().for_each(|field| f(s, field)));
 			}

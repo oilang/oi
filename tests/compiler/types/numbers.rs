@@ -160,6 +160,39 @@ fn wide_fields_and_captures() {
 }
 
 #[test]
+fn wide_aggregates() {
+	let src = oi! {
+		E :: enum { a(i128, string), b }
+		W :: struct(u128, int)
+		f :: fn(n: int) ?(i128, string) do if n > 0 do (i128.(-3) << 100, "s{n}") else do none
+
+		e := E.a.(i128.(-1) << 70, "e{1}")
+		if e is .a { e.1 = "z{e.0 >> 69}{e.1}" }
+		t := (i128.(-3) << 100, 7)
+		a, b := f(1) or (i128.(0), "")
+
+		match e { .a.(n, s) => print(n, s), .b => print("b") }
+		print(t + (i128.(1), 1), W.(u128.(1) << 100, 5).0)
+		print(a, b, f(0))
+
+		g :: fn(x: i128) ?i128 do if x > 0 do x * 2 else do none
+		h :: fn(x: i128) !i128 do if x > 0 do x * 2 else do error("neg{x}")
+		k :: fn() !i128 do h(i128.(-1))? + 1
+		print(g(a) or 1, h(a * -1), k())
+	};
+	check(
+		src,
+		[
+			"-1180591620717411303424 z-2e1",
+			"(-3802951800684688204490109616127, 8) 1267650600228229401496703205376",
+			"-3802951800684688204490109616128 s1 none",
+			r#"1 ok.(7605903601369376408980219232256) err.("neg-1")"#,
+		],
+	);
+	assert_clean(src);
+}
+
+#[test]
 fn wide_pow() {
 	check(
 		"print(i128.(3) ** 50, u128.(3) ** 50, i128.(-3) ** 3)",

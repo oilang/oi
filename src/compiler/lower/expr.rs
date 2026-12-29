@@ -38,10 +38,10 @@ impl<'a, M: Module> Translator<'a, M> {
 
 	// Boxes packs back into the `?T` or `!T` it stands for.
 	fn rebox(&mut self, val: Value, typ: Typ) -> TypedVal {
-		let (Some(res), Typ::Tuple(fields)) = (self.types.pack_ret(&typ), &typ) else {
+		let (Some(res), Some(layout)) = (self.types.pack_ret(&typ), self.types.layout(&typ)) else {
 			return (val, typ);
 		};
-		let slots = Vec::from_iter((0..).zip(fields).map(|(at, field)| self.ld_typ(val, at * 8, &field.1)));
+		let slots = Vec::from_iter(layout.fields.iter().map(|field| self.ld_field(val, field)));
 		(self.pack_box(&slots, &res), res)
 	}
 
@@ -788,20 +788,17 @@ impl<'a, M: Module> Translator<'a, M> {
 					Some(Typ::Tuple(fs)) if fs.len() == elems.len() => Some(fs),
 					_ => None,
 				};
-				let ptr = self.stack_slot((elems.len() * 8) as u32);
-				let mut fields = Vec::with_capacity(elems.len());
+				let (mut vals, mut fields) = (vec![], vec![]);
 				for (i, (name, value)) in elems.iter().enumerate() {
 					let (val, typ) = match want {
 						Some(fs) => self.check_expr(value, &fs[i].1)?,
 						None => self.expr(value)?,
 					};
-					let typ = word_slot(typ, value.1)?;
 					self.move_resource(value, &typ)?;
-					let val = self.copy_in(val, &typ);
-					self.st(ptr, (i * 8) as i32, val);
+					vals.push(self.copy_in(val, &typ));
 					fields.push((name.clone(), typ));
 				}
-				let typ = Typ::Tuple(fields);
+				let (ptr, typ) = (self.frame_slots(&vals), Typ::Tuple(fields));
 				self.temp(ptr, &typ);
 				Ok((ptr, typ))
 			}
@@ -922,10 +919,8 @@ impl<'a, M: Module> Translator<'a, M> {
 				// a refined variant reads its payload
 				if let Some(fields) = self.variant_fields(&typ) {
 					let idx = tuple_index(&fields, field, expr.1)?;
-					return Ok((
-						self.ld_typ(ptr, 8 + idx as i32 * 8, &fields[idx].1),
-						fields[idx].1.clone(),
-					));
+					let field = self.types.payload(fields).remove(idx);
+					return Ok((self.ld_field(ptr, &field), field.typ));
 				}
 				let (ptr, typ) = self.deref(ptr, &typ);
 

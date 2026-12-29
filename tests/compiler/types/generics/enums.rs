@@ -27,10 +27,12 @@ fn infers_params_from_instance() {
 		again[T] :: fn(o: Opt[T]) Opt[T] { o }
 		i : Opt[int] = .some.(7)
 		s : Opt[string] = .some.("hi")
+		f : Opt[f32] = Opt.some.(1.5)
 		match again(i) { .some.(n) => print(n), .nope => {} }
 		match again(s) { .some.(v) => print(v), .nope => {} }
+		print(f)
 	"#};
-	check(src, ["7", "hi"]);
+	check(src, ["7", "hi", "some.(1.5)"]);
 
 	let src = indoc! {"
 		Either[L, R] :: enum { left(L), right(R) }

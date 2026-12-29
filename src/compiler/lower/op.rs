@@ -671,17 +671,16 @@ impl<'a, M: Module> Translator<'a, M> {
 			&& lf.len() == rf.len()
 			&& !lf.is_empty()
 		{
-			let (ptr, mut fields) = (self.stack_slot((lf.len() * 8) as u32), vec![]);
-			for (i, ((name, lft), (_, rft))) in lf.iter().zip(rf).enumerate() {
-				let at = (i * 8) as i32;
-				let [lhs, rhs] = [(lv, lft), (rv, rft)].map(|(val, typ)| (self.ld_typ(val, at, typ), typ.clone()));
+			let [left, right] = [&lt, &rt].map(|typ| self.types.layout(typ).unwrap_or_default().fields);
+			let (mut vals, mut fields) = (vec![], vec![]);
+			for ((name, _), (left, right)) in lf.iter().zip(left.into_iter().zip(right)) {
+				let [lhs, rhs] = [(lv, left), (rv, right)].map(|(val, field)| (self.ld_field(val, &field), field.typ));
 				let (val, typ) = self.arith(op, lhs, rhs, r, span)?;
-				let val = self.copy_in(val, &typ);
-				self.st(ptr, at, val);
+				vals.push(self.copy_in(val, &typ));
 				fields.push((name.clone(), typ));
 			}
 
-			let typ = Typ::Tuple(fields);
+			let (ptr, typ) = (self.frame_slots(&vals), Typ::Tuple(fields));
 			self.temp(ptr, &typ);
 			return Ok((ptr, typ));
 		}

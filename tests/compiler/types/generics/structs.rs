@@ -23,9 +23,10 @@ fn annotation_and_head() {
 			b : Box[int] : Box.{}
 			p : Pair[int, string] : Pair.{ a = 7 }
 			h :: Box[int].{ v = 7 }
-			print(b.v, p.a, h.v)
+			f : Box[f32] : Box.{ v = 1.5 }
+			print(b.v, p.a, h.v, f.v)
 		"},
-		"0 7 7",
+		"0 7 7 1.5",
 	);
 }
 

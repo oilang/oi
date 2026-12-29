@@ -29,7 +29,7 @@ pub(super) fn build_variants(variants: &[EnumVariant], types: TypeCtx) -> Result
 			let payload = v
 				.payload
 				.iter()
-				.map(|(te, span)| word_slot(types.resolve(te, *span)?, *span))
+				.map(|(te, span)| types.resolve(te, *span))
 				.collect::<Result<Vec<_>, _>>()?;
 			Ok(VariantInfo {
 				name: v.name.clone(),
@@ -240,6 +240,13 @@ impl<'a> TypeCtx<'a> {
 		Some(Layout { fields, size: off as u32 })
 	}
 
+	// A variant's payload fields at their offsets past the tag.
+	pub fn payload(&self, fields: Vec<(Option<String>, Typ)>) -> Vec<Field> {
+		let mut fields = self.layout(&Typ::Tuple(fields)).unwrap_or_default().fields;
+		fields.iter_mut().for_each(|field| field.off += 8);
+		fields
+	}
+
 	// Whether a field of `owner` holds a boxed Option inline.
 	pub fn inline_opt(&self, owner: &Typ, field: &Typ) -> bool {
 		matches!(owner, Typ::Struct(..)) && self.option_inner(field).is_some() && self.enum_box(field)
@@ -302,18 +309,6 @@ pub(crate) fn builtin(name: &str) -> Option<Typ> {
 		"Ast" => Typ::Ast,
 		_ => return None,
 	})
-}
-
-// Aggregate slots.
-pub(crate) fn word_slot(typ: Typ, span: Span) -> Result<Typ, Diagnostic> {
-	match typ {
-		Typ::Int(128) | Typ::UInt(128) => fail(
-			format!("`{typ}` can't live in a tuple or enum payload yet"),
-			span,
-			"use a struct field",
-		),
-		_ => Ok(typ),
-	}
 }
 
 // A sized numeric type.
@@ -388,7 +383,7 @@ impl TypeCtx<'_> {
 			TypeExpr::Tuple(elems) => {
 				let fields = elems
 					.iter()
-					.map(|(n, e)| Ok((n.clone(), word_slot(self.resolve(e, span)?, span)?)))
+					.map(|(n, e)| Ok((n.clone(), self.resolve(e, span)?)))
 					.collect::<Result<Vec<_>, _>>()?;
 				Ok(Typ::Tuple(fields))
 			}
@@ -443,7 +438,7 @@ impl TypeCtx<'_> {
 			TypeExpr::TupleStruct(name, fields) => {
 				let fields = fields
 					.iter()
-					.map(|(n, te)| Ok((n.clone(), word_slot(self.resolve(te, span)?, span)?)))
+					.map(|(n, te)| Ok((n.clone(), self.resolve(te, span)?)))
 					.collect::<Result<_, Diagnostic>>()?;
 				Ok(Typ::TupleStruct(name.clone(), fields))
 			}
@@ -882,7 +877,9 @@ impl TypeCtx<'_> {
 			None => (self.option_inner(ret)?, role::PACK_OK, Typ::Bool),
 		};
 
-		let word = |(_, t): &(_, Typ)| matches!(t, Typ::Int(_) | Typ::UInt(_) | Typ::Float(_) | Typ::Rune | Typ::Str);
+		let word = |(_, t): &(_, Typ)| {
+			matches!(t, Typ::Int(_) | Typ::UInt(_) | Typ::Float(_) | Typ::Rune | Typ::Str) && elem_size(t) <= 8
+		};
 		let lead = match &ok {
 			Typ::Tuple(fields) if fields.len() > 1 && fields.iter().all(word) => fields.clone(),
 			ok => vec![(None, ok.clone())],

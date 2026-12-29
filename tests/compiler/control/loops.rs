@@ -215,9 +215,14 @@ fn keyed_protocol() {
 	"#};
 	check(src, ["k0 2", "k1 3", "k2 1", "[2, 3, 1]"]);
 	assert_clean(src);
+
 	let drain = [src, "loop move x in ring do x * 10"];
 	check(drain, ["k0 2", "k1 3", "k2 1", "[20, 30, 10]"]);
 	assert_clean(drain);
+
+	let keyed = [src, r#"loop move x, k in ring do "{k}{x}""#];
+	check(keyed, ["k0 2", "k1 3", "k2 1", r#"["k02", "k13", "k21"]"#]);
+	assert_clean(keyed);
 }
 
 #[test]

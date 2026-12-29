@@ -1408,11 +1408,11 @@ impl<'a, M: Module> Translator<'a, M> {
 			Some(sig) => self.emit_call(sig, &[e]).0,
 			None => self.coerce(e, &err, &target_err, span)?.0,
 		};
-		if let Some((lead, opt)) = self.trailing(target) {
+		if let Some((_, opt)) = self.trailing(target) {
 			// owned, so returning it moves instead of copying a null struct slot
 			let (pack, some) = (self.owned_zero(target), self.make_option(opt, Some(e)));
 			self.untemp(some);
-			self.st(pack, lead as i32 * 8, some);
+			self.st(pack, self.flag_off(target), some);
 			return Ok(pack);
 		}
 		let variants = self.variants_of(target);
@@ -2126,6 +2126,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		let mut drain = None;
 
 		if access == Access::Move
+			&& key.is_none()
 			&& let Ok(typ) = self.type_of(iter)
 			&& !matches!(typ.unkeyed(), Typ::Array(_) | Typ::Map(..) | Typ::FixedArray(..))
 			&& self.claims(&typ, role::KEYED.path())
@@ -2478,7 +2479,9 @@ impl<'a, M: Module> Translator<'a, M> {
 					);
 					return fail(msg, pat.1, "wrong number of fields");
 				}
-				field_binds(elems.iter().zip(fields).map(|((_, e), (_, t))| (e, t)), 0, 8)
+
+				let layout = self.types.layout(typ).unwrap_or_default();
+				field_binds(elems.iter().zip(&layout.fields).map(|((_, e), at)| ((e, &at.typ), at.off)))
 			}
 
 			(Expr::StructLit { name, fields, .. }, Typ::Struct(sname, fdefs)) => {
@@ -2496,7 +2499,7 @@ impl<'a, M: Module> Translator<'a, M> {
 			}
 
 			(Expr::Array(elems), Typ::Array(elem) | Typ::FixedArray(elem, _)) => {
-				let each = |elems: &[Spanned<Expr>], base| field_binds(elems.iter().map(|e| (e, &**elem)), base, 1);
+				let each = |elems: &[Spanned<Expr>], base| field_binds(elems.iter().map(|e| (e, &**elem)).zip(base..));
 				let Some(at) = elems.iter().position(|e| crate::ast::is_rest(&e.0)) else {
 					return each(elems, 0);
 				};
@@ -2514,7 +2517,7 @@ impl<'a, M: Module> Translator<'a, M> {
 				Ok(binds)
 			}
 			(Expr::Tuple(elems), Typ::FixedArray(elem, n)) if elems.len() == *n => {
-				field_binds(elems.iter().map(|(_, e)| (e, &**elem)), 0, 1)
+				field_binds(elems.iter().map(|(_, e)| (e, &**elem)).zip(0..))
 			}
 			_ if crate::ast::refutable(pat) => fail("this pattern can miss", pat.1, "needs an `or`, `and` or `is`"),
 			_ => fail(

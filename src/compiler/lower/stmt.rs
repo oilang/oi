@@ -676,7 +676,7 @@ impl<'a, M: Module> Translator<'a, M> {
 						}
 						_ if let Some(elems) = self.variant_fields(&local.typ) => {
 							let i = tuple_index(&elems, field, stmt.1)?;
-							(Vec::new(), i + 1, elems[i].1.clone())
+							(Vec::new(), i, elems[i].1.clone())
 						}
 						// writes fall through embeds
 						Typ::Struct(sname, fields) => self.struct_field(sname, fields, field, stmt.1)?,
@@ -701,8 +701,8 @@ impl<'a, M: Module> Translator<'a, M> {
 					let (ptr, layout) = self.follow(base, &peeled, &path);
 
 					// variant fields
-					let variant = Field { off: idx as i32 * 8, words: 1, typ: ftyp };
-					let field = layout.fields.into_iter().nth(idx).unwrap_or(variant);
+					let fields = self.variant_fields(&local.typ).map(|elems| self.types.payload(elems));
+					let field = fields.unwrap_or(layout.fields).remove(idx);
 					self.rc_field(ptr, &field, false);
 					self.st_field(ptr, &field, val);
 				}
@@ -911,15 +911,15 @@ impl<'a, M: Module> Translator<'a, M> {
 
 		let (rets, final_val) = match &typ {
 			// defers read `$` from the frame copy
-			Typ::Tuple(fields) => {
+			Typ::Tuple(_) => {
 				let moved = self.handover(val, &typ) || self.temps.contains_key(&val);
 				if moved {
 					self.untemp(val);
 				}
 				let mut rets = vec![];
-				for (i, (_, field)) in fields.iter().enumerate() {
-					let slot = self.ld_typ(val, i as i32 * 8, field);
-					rets.push(if moved { slot } else { self.copy_in(slot, field) });
+				for field in self.types.layout(&typ).unwrap_or_default().fields {
+					let slot = self.ld_field(val, &field);
+					rets.push(if moved { slot } else { self.copy_in(slot, &field.typ) });
 				}
 				let frame = self.frame_slots(&rets);
 				if let (Some(words), &[payload, flag]) = (self.types.spread_words(&typ), &rets[..]) {

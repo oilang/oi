@@ -782,6 +782,13 @@ impl VariantInfo {
 			backing: None,
 		}
 	}
+
+	// The payload as tuple fields.
+	pub fn fields(&self) -> Vec<(Option<String>, Typ)> {
+		(self.payload.iter().enumerate())
+			.map(|(i, t)| (self.names.get(i).cloned(), t.clone()))
+			.collect()
+	}
 }
 
 // An int span, the only kind that slices and spreads.
@@ -817,7 +824,8 @@ pub(crate) fn sum_remap(src: &[VariantInfo], dst: &[VariantInfo]) -> Option<Vec<
 // Slot count of a boxed enum.
 pub(crate) fn enum_slots(variants: &[VariantInfo]) -> usize {
 	// the tag plus the widest variant's fields
-	1 + variants.iter().map(|v| v.payload.len()).max().unwrap_or(0)
+	let words = |v: &VariantInfo| v.payload.iter().map(|t| (elem_size(t) as usize).div_ceil(8)).sum::<usize>();
+	1 + variants.iter().map(words).max().unwrap_or(0)
 }
 
 // The tag an `any` box carries for a type.

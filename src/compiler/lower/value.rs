@@ -486,11 +486,7 @@ impl<'a, M: Module> Translator<'a, M> {
 		let v = (self.variants_of(base).into_iter())
 			.find(|v| v.name == variant)
 			.expect("resolved");
-		Some(
-			(v.payload.into_iter().enumerate())
-				.map(|(i, t)| (v.names.get(i).cloned(), t))
-				.collect(),
-		)
+		Some(v.fields())
 	}
 
 	// What a `^T` points at.
@@ -600,8 +596,8 @@ impl<'a, M: Module> Translator<'a, M> {
 			self.ld_word(val, 0)
 		} else if *typ == Typ::TypeId {
 			val
-		} else if let Some((lead, opt)) = self.trailing(typ) {
-			let slot = self.ld_typ(val, lead as i32 * 8, opt);
+		} else if let Some((_, opt)) = self.trailing(typ) {
+			let slot = self.ld_typ(val, self.flag_off(typ), opt);
 			self.enum_tag(opt, slot)
 		} else if let Some(none) = self.types.opt_niche(typ) {
 			let nz = self.b.ins().icmp_imm_s(IntCC::NotEqual, val, none);
@@ -727,6 +723,11 @@ impl<'a, M: Module> Translator<'a, M> {
 			.unwrap_or(0)
 	}
 
+	// A pack's trailing flag offset.
+	pub(super) fn flag_off(&self, pack: &Typ) -> i32 {
+		self.types.layout(pack).map_or(0, |layout| layout.size as i32 - 8)
+	}
+
 	// A spread pack as the (payload, flag) pair two names bind.
 	pub(super) fn regroup(&mut self, val: Value, typ: Typ, span: Span) -> Result<TypedVal, Diagnostic> {
 		Ok(match (&typ, self.trailing(&typ)) {
@@ -761,10 +762,10 @@ impl<'a, M: Module> Translator<'a, M> {
 
 	// The error of a `!T` or partial pack.
 	pub(super) fn flow_err(&mut self, val: Value, typ: &Typ, err: &Typ) -> Value {
-		let Some((lead, opt)) = self.trailing(typ) else {
+		let Some((_, opt)) = self.trailing(typ) else {
 			return self.ld_typ(val, 8, err);
 		};
-		let slot = self.ld_typ(val, lead as i32 * 8, opt);
+		let slot = self.ld_typ(val, self.flag_off(typ), opt);
 		self.opt_payload(slot, opt, err, 8)
 	}
 
@@ -775,21 +776,17 @@ impl<'a, M: Module> Translator<'a, M> {
 		if slots == 1 {
 			return self.b.ins().iconst(self.int, disc);
 		}
+
 		let ptr = self.call_alloc(slots);
 		let tag = self.b.ins().iconst(self.int, disc);
-		self.st(ptr, 0, tag);
-		let payload = variants
-			.iter()
-			.find(|v| v.disc == disc)
-			.map(|v| v.payload.as_slice())
-			.unwrap_or(&[]);
+		let payload = variants.iter().find(|v| v.disc == disc).map_or(&[][..], |v| &v.payload);
+
+		let mut words = vec![tag];
 		for (i, fv) in fields.iter().enumerate() {
-			let fv = match payload.get(i) {
-				Some(t) => self.copy_in(*fv, t),
-				None => *fv,
-			};
-			self.st(ptr, ((i + 1) * 8) as i32, fv);
+			words.push(payload.get(i).map_or(*fv, |t| self.copy_in(*fv, t)));
 		}
+
+		self.store_slots(ptr, &words);
 		ptr
 	}
 
@@ -855,6 +852,7 @@ impl<'a, M: Module> Translator<'a, M> {
 			return bad(format!("`{typ}` has no variant `{variant}`"));
 		};
 
+		let fields = self.types.payload(v.fields());
 		let binds = if let [(Expr::Record(entries), _)] = args {
 			let mut binds = Vec::with_capacity(entries.len());
 			for (k, val) in entries {
@@ -864,11 +862,11 @@ impl<'a, M: Module> Translator<'a, M> {
 				let Some(idx) = v.names.iter().position(|n| n == field) else {
 					return bad(format!("`{variant}` has no field `{field}`"));
 				};
-				binds.push((local.clone(), v.payload[idx].clone(), 8 + idx as i32 * 8));
+				binds.push((local.clone(), fields[idx].typ.clone(), fields[idx].off));
 			}
 			binds
 		} else {
-			field_binds(args.iter().zip(&v.payload), 8, 8)?
+			field_binds(args.iter().zip(&fields).map(|(e, at)| ((e, &at.typ), at.off)))?
 		};
 		Ok((v.disc, binds))
 	}
@@ -1165,7 +1163,13 @@ impl<'a, M: Module> Translator<'a, M> {
 		let mut fields = vec![None; slots.len()];
 		for ((arg, (declared, _)), field) in slots.iter().zip(payload).zip(&mut fields) {
 			let Some(arg) = arg else { continue };
-			let (val, typ) = self.expr(arg)?;
+
+			// params that are already pinned
+			let (val, typ) = match self.types.with_type_params(&infer.subst).resolve(declared, arg.1) {
+				Ok(want) => self.check_expr(arg, &want)?,
+				Err(_) => self.expr(arg)?,
+			};
+
 			infer.bind(declared, &typ, arg.1)?;
 			self.move_resource(arg, &typ)?;
 			*field = Some(val);
@@ -2160,6 +2164,12 @@ impl<'a, M: Module> Translator<'a, M> {
 		target: Option<&Typ>,
 	) -> Result<Typ, Diagnostic> {
 		let mut infer = Infer::new(&def.type_params, self.types.generics);
+		if let Some(Typ::Struct(_, expected)) = target {
+			for (field, want) in def.fields.iter().zip(expected) {
+				infer.unify(&field.typ, &want.typ).ok();
+			}
+		}
+
 		for (i, (field_name, value)) in fields.iter().enumerate() {
 			let declared = match field_name {
 				Some(field_name) => def.fields.iter().find(|f| &f.name == field_name),
@@ -2169,19 +2179,17 @@ impl<'a, M: Module> Translator<'a, M> {
 			let Some(field) = declared.filter(generic).filter(|_| !matches!(value.0, Expr::Spread(_))) else {
 				continue;
 			};
-			let typ = self.type_of(value)?;
+
+			let want = self.types.with_type_params(&infer.subst).resolve(&field.typ, value.1).ok();
+			let typ = self.dead_typ(|s| s.lower(value, want.as_ref()))?;
 			infer.bind(&field.typ, &typ, value.1)?;
 		}
-		// params the field values didn't pin can come from the expected type
-		if let Some(Typ::Struct(_, expected)) = target {
-			for (field, want) in def.fields.iter().zip(expected) {
-				infer.unify(&field.typ, &want.typ).ok();
-			}
-		}
+
 		if let Some(missing) = infer.missing() {
 			let msg = format!("cannot infer type parameter `{}`", missing.name);
 			return fail(msg, span, "not determined by any field");
 		}
+
 		self.types.instantiate(name, def, &infer.subst, span)
 	}
 

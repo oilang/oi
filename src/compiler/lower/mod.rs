@@ -13,7 +13,7 @@ use super::{
 	Local, LoopFrame, Typ, TypeCtx, VariantInfo, World, abi_returns, access_of, access_peel, access_wrap, ann_names,
 	builtin_claim, c_layout, check_ann_typ, check_c_sig, check_reserved, cl_type, display_name, elem_size, embeds,
 	enum_boxed, enum_slots, escapes, has_ann, has_slot, is_c_struct, is_range, lead_typ, mentions, object_safe,
-	oi_symbol, role, scatter_read, self_option, sugar, sum_remap, trait_fns, type_expr, typeid, word_slot,
+	oi_symbol, role, scatter_read, self_option, sugar, sum_remap, trait_fns, type_expr, typeid,
 };
 use crate::ast::{
 	Access, BinOp, Bounds, Claim, Expr, Func, MatchArm, Span, Spanned, TypeExpr, When, dot_fn, int_word, op_fn, place,

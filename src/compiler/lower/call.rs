@@ -1210,7 +1210,7 @@ impl<'a, M: Module> Translator<'a, M> {
 	// Boxes a returned `?T` or `!T` pack.
 	pub(super) fn pack_box(&mut self, slots: &[Value], typ: &Typ) -> Value {
 		let (ok, err) = self.fallible_split(typ).expect("a return pack");
-		let out = self.call_alloc(2);
+		let out = self.call_alloc(enum_slots(&self.variants_of(typ)));
 		let none = self.pack_none(&self.types.ret_pack(typ).expect("a return pack"));
 		let (&flag, lead) = slots.split_last().expect("a return pack");
 		let payload = match lead {
