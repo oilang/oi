@@ -2,6 +2,7 @@ module rand
 
 ## Random.
 
+use math
 use rt
 
 ## A random `int`, uniform over the full 64-bit range.
@@ -14,11 +15,21 @@ pub float :: fn() float {
 	float.(raw() >> 11) / 2**53
 }
 
-## A random `int` in `bounds`.
-pub range :: fn(bounds: Span) int {
-	n :: bounds.len()
-	assert!(n > 0, "rand.range: {bounds} is empty")
-	bounds[int.(raw() % u64.(n))]
+## A random value in `bounds`, componentwise for a vector.
+pub range[T, S] :: fn(bounds: Span[T, S]) T {
+	comp if T is Float {
+		bounds.lerp(float())
+	} else if T is Number || T is Ordinal {
+		n :: bounds.len()
+		assert!(n > 0, "rand.range: {bounds} is empty")
+		bounds[int.(raw() % u64.(n))]
+	} else {
+		T.{
+			comp loop f in def(T).items {
+				%{f.name} = range(bounds.map_bounds { $.%{f.name} })
+			}
+		}
+	}
 }
 
 ## Reseed this thread's root generator. No effect on a custom `ctx.rand`.

@@ -43,7 +43,7 @@ Span[T, S] :< {
 		}
 		last :: if self.inclusive {
 			(end..).nth(1) or return .{ [self.start] }
-		} else do end
+		} else { end }
 
 		.{
 			if self.start < last { [self.start, last] } else { [] }
@@ -182,6 +182,14 @@ Spans[T, S] : Not, Shl[Span[T, S]] < {
 	shl :: fn(mut self; r: Span[T, S]) Self {
 		self |= r
 		self
+	}
+}
+
+## Indexes by each part.
+Span[T, S] : Index[Spans, Spans[T, S]] < {
+	index :: fn(self; parts: Spans) out: Spans[T, S] {
+		loop part in parts.spans() do out |= self[part]
+		out
 	}
 }
 

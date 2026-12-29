@@ -189,9 +189,10 @@ fn scatter_writes() {
 		xs := [1 2 3 4 5 6]
 		xs[0..2 | 4..5] = [7 8 9]
 		xs[..[1, 3]] += 10
+		xs[5.. | -6..1] = 0
 		print(xs)
 	};
-	check(src, "[7, 18, 3, 14, 9, 6]");
+	check(src, "[0, 18, 3, 14, 9, 0]");
 	fail("xs := [1, 2, 3]; print(xs[0..1 | 2..3])", "xs.slices(spans)");
 	fail("xs := [1, 2, 3]; print(xs[..[0, 2]])", "idx.map");
 }

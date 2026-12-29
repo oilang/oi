@@ -428,8 +428,8 @@ impl<'a, M: Module> Translator<'a, M> {
 							_ => (None, &**value),
 						};
 						let zip = self.type_of(rhs).is_ok_and(|t| t != **elem);
-						let set =
-							crate::ast::span_set(collection, *index.clone(), op, rhs.clone(), zip, !is_range(&ityp));
+						let scatter = matches!(ityp, Typ::Array(_));
+						let set = crate::ast::span_set(collection, *index.clone(), op, rhs.clone(), zip, scatter);
 						self.expr(&set)?;
 						continue;
 					}

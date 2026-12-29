@@ -108,20 +108,21 @@ Span[T, S] :< {
 		}
 	}
 
-	## The smallest span covering both bounds.
+	## The smallest span covering both bounds, componentwise for a vector.
 	pub hull :: fn(self; other: Span[T, S]) Span[T, S] {
+		comp if T !is Cmp && T !is Ordinal {
+			end :: if (a := self.end) && (b := other.end) do a.max(b)
+			return .{ self.start.min(other.start), end, self.step, self.inclusive || other.inclusive }
+		}
+
 		far :: match (self.end, other.end) {
 			(.some.(a), .some.(b)) => if b > a || b == a && other.inclusive { other } else { self },
 			(.some.(_), .none) => other,
 			_ => self,
 		}
 		near :: if other.start < self.start { other } else { self }
-		Span[T, S].{
-			near.start,
-			far.end,
-			self.step,
-			far.inclusive,
-		}
+
+		.{ near.start, far.end, self.step, far.inclusive }
 	}
 }
 

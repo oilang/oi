@@ -1,3 +1,4 @@
+use core.math.Vec2
 use rand
 
 test! "seeding replays the sequence" {
@@ -15,6 +16,9 @@ test! "seeding replays the sequence" {
 	assert! f < 1.0
 	assert! n >= 3
 	assert! n < 8
+
+	box :: Vec2.{0.0, 10.0}..Vec2.{1.0, 11.0}
+	assert! rand.range(box) in box
 }
 
 test! "a hooked generator replaces the default" {
