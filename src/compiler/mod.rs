@@ -687,6 +687,7 @@ struct World {
 	extensions: HashMap<String, Vec<(String, bool, Span)>>,
 	repeated: HashSet<String>,
 	hovers: Option<RefCell<HashMap<Range<usize>, String>>>,
+	funcs: HashMap<String, FnSig>,
 }
 
 #[derive(Default)]
@@ -727,7 +728,6 @@ pub struct Compiler<M: Module = JITModule> {
 	consts: HashMap<String, Spanned<Expr>>,
 	static_inits: Vec<(String, Span, Option<Spanned<Expr>>)>,
 	annotations: HashMap<String, Vec<Annotation>>,
-	hoisted: HashMap<String, FnSig>,
 	lib: bool,
 	aot: bool,
 	pub(crate) emit_clif: bool,
@@ -960,7 +960,6 @@ impl<M: Module> Compiler<M> {
 			consts: HashMap::new(),
 			static_inits: vec![],
 			annotations: HashMap::new(),
-			hoisted: HashMap::new(),
 			lib: false,
 			aot: false,
 			emit_clif: false,
@@ -1849,7 +1848,6 @@ impl<M: Module> Compiler<M> {
 		}
 
 		// hoist fns
-		let mut funcs: HashMap<String, FnSig> = HashMap::new();
 		for item in &others {
 			let self_type = item.key.rsplit_once('.').map(|(t, _)| t);
 			let types = base.with_self(self_type).with_scope(item.scope);
@@ -1907,16 +1905,16 @@ impl<M: Module> Compiler<M> {
 			sig.wheres = (item.wheres.iter())
 				.map(|pred| types.where_pred(pred, item.span))
 				.collect::<Result<_, Diagnostic>>()?;
-			funcs.insert(item.key.clone(), sig);
+			self.world.funcs.insert(item.key.clone(), sig);
 		}
 
 		// flag kept params until none changes
-		let mut changed = true;
+		let (mut changed, funcs) = (true, &mut self.world.funcs);
 		while std::mem::take(&mut changed) {
 			for item in &others {
 				for (i, p) in item.params.iter().enumerate() {
 					let kept = funcs.get(&item.key).map(|sig| &sig.params[i]).is_some_and(|param| {
-						!param.escapes && escapes(&p.name, &param.typ, item.body, &funcs, item.scope)
+						!param.escapes && escapes(&p.name, &param.typ, item.body, funcs, item.scope)
 					});
 					if kept {
 						funcs.get_mut(&item.key).expect("a hoisted fn").params[i].escapes = true;
@@ -2009,15 +2007,15 @@ impl<M: Module> Compiler<M> {
 			}
 
 			let sig = self.declare_fn((bare, Linkage::Import, true), params, access, ret, None, types);
-			funcs.insert(name.clone(), sig);
+			self.world.funcs.insert(name.clone(), sig);
 		}
 
 		// lower bodies
-		others.retain(|item| funcs.contains_key(&item.key));
+		others.retain(|item| self.world.funcs.contains_key(&item.key));
 		let mut unlowered: HashMap<FuncId, usize> = others
 			.iter()
 			.enumerate()
-			.map(|(i, item)| (funcs[&item.key].id, i))
+			.map(|(i, item)| (self.world.funcs[&item.key].id, i))
 			.filter(|(id, _)| !self.defined.contains(id))
 			.collect();
 		let checked = |item: &&FnItem| self.check && !self.world.core_origin.contains(&item.scope.module);
@@ -2026,12 +2024,13 @@ impl<M: Module> Compiler<M> {
 				.filter(|_| !self.stage0)
 				.chain(self.out.roots.iter())
 				.chain(others.iter().filter(checked).map(|item| &item.key))
-				.filter_map(|key| funcs.get(key).map(|sig| sig.id)),
+				.filter_map(|key| self.world.funcs.get(key).map(|sig| sig.id)),
 		);
 
 		// one zeroed cell per static
 		for (name, annot, init, scope, span) in static_items {
 			let (types, script) = (base.with_scope(scope), script && scope.module.is_empty());
+			let funcs = &self.world.funcs;
 			let typ = match (&annot, &init) {
 				(Some((t, s)), _) => types.resolve(t, *s)?,
 				(None, Some((Expr::Call { name, .. }, _))) if let Some(sig) = funcs.get(&scope.qualify_name(name)) => {
@@ -2105,13 +2104,12 @@ impl<M: Module> Compiler<M> {
 				ret,
 				..FnDef::default()
 			},
-			&funcs,
 			types,
 		)?;
 
 		self.out.entries += 1;
 		let entry_id = self.finish_fn(&format!("oi_main#{}", self.out.entries));
-		self.compile_entry(entry_id, typ, &funcs, types);
+		self.compile_entry(entry_id, typ, types);
 
 		let id = self.finish_fn(&format!("__oi_main#{}", self.out.entries));
 
@@ -2119,7 +2117,8 @@ impl<M: Module> Compiler<M> {
 		loop {
 			// define the vtables code references, and their `str` wrappers
 			let claims = std::mem::take(&mut self.out.vtables);
-			funcs.extend(self.out.claim_slots.drain());
+			self.world.funcs.extend(self.out.claim_slots.drain());
+
 			for (name, _) in claims.clone() {
 				if render.contains_key(&name) {
 					continue;
@@ -2131,7 +2130,7 @@ impl<M: Module> Compiler<M> {
 				let param = [("self".into(), recv, Access::Read)];
 				let def = FnDef { params: &param, ..FnDef::default() };
 
-				let (mut trans, block) = self.translator(&def, &funcs, base);
+				let (mut trans, block) = self.translator(&def, base);
 				let mut val = trans.b.block_params(block)[0];
 				if cell {
 					val = trans.b.ins().load(cl_type(&styp, trans.int), MemFlagsData::new(), val, 0);
@@ -2155,13 +2154,14 @@ impl<M: Module> Compiler<M> {
 
 				// an instance picks the claim whose sig fits
 				let types = base.with_type_params(&sub).with_scope(home);
+				let funcs = &self.world.funcs;
 				let fill = |Func { name, params, ret, .. }: &Func| {
 					let key = format!("{typ}.{name}");
 					if !has_slot(&def.methods, name) {
 						return Some(None);
 					}
 					if sub.is_empty() {
-						return funcs.get(&key).map(Some);
+						return funcs.contains_key(&key).then_some(Some(key));
 					}
 
 					let ret = ret.as_ref().map_or(Ok(Typ::unit()), |(te, sp)| types.resolve(te, *sp));
@@ -2170,7 +2170,8 @@ impl<M: Module> Compiler<M> {
 						.ok()?;
 					let fits =
 						|s: &FnSig| s.params.iter().skip(1).map(|p| access_peel(&p.typ)).chain([&s.ret]).eq(&want);
-					(funcs.iter().find(|(k, s)| k.split('#').next() == Some(&key) && fits(s))).map(|(_, s)| Some(s))
+					(funcs.iter().find(|(k, s)| k.split('#').next() == Some(&key) && fits(s)))
+						.map(|(k, _)| Some(k.clone()))
 				};
 
 				let Some(methods) = trait_fns(&def.methods).map(fill).collect::<Option<Vec<_>>>() else {
@@ -2209,9 +2210,11 @@ impl<M: Module> Compiler<M> {
 				}
 
 				let cell = base.named(&typ, Span::default())?.slots().is_none();
-				for (i, (sig, Func { ret, .. })) in methods.iter().zip(trait_fns(&def.methods)).enumerate() {
-					let Some(sig) = sig else { continue };
+				for (i, (key, Func { ret, .. })) in methods.iter().zip(trait_fns(&def.methods)).enumerate() {
+					let Some(key) = key else { continue };
+					let sig = &self.world.funcs[key];
 					self.out.wanted.push(sig.id);
+
 					let name = format!("{typ}_{tn}#{i}");
 					let spread = base.spread_words(base.ret_pack(&sig.ret).as_ref().unwrap_or(&sig.ret));
 					let bare = matches!(ret, Some((TypeExpr::Name("Self"), _)));
@@ -2219,10 +2222,11 @@ impl<M: Module> Compiler<M> {
 					let id = match cell && sig.access[0] != Access::Mut {
 						true => self.cell_thunk(sig.id, &name),
 						false if elems || spread.is_some() && (bare || self_option(ret)) => {
-							self.rebox_thunk(sig, &name, &funcs, base)
+							self.rebox_thunk(key, &name, base)
 						}
 						false => sig.id,
 					};
+
 					let fref = self.module.declare_func_in_data(id, &mut desc);
 					desc.write_function_addr((i * 8) as u32, fref);
 				}
@@ -2237,13 +2241,16 @@ impl<M: Module> Compiler<M> {
 					.expect("declare vtable");
 				define_once(&mut self.module, id, &desc);
 			}
+
 			while let Some(id) = self.out.wanted.pop() {
 				let Some(i) = unlowered.remove(&id) else { continue };
+
 				let item = &others[i];
 				let self_type = item.key.rsplit_once('.').map(|(t, _)| t);
 				let types = base.with_self(self_type).with_scope(item.scope);
-				let sig = &funcs[&item.key];
+				let sig = &self.world.funcs[&item.key];
 				let mut body = std::borrow::Cow::Borrowed(item.body);
+
 				if let Some(typ) = self_type.filter(|_| item.default) {
 					let me = HashMap::from([("Self".to_string(), base.named(typ, Span::default())?)]);
 					let module = Some(item.scope.module.as_str()).filter(|m| !m.is_empty()).unwrap_or("main");
@@ -2261,6 +2268,9 @@ impl<M: Module> Compiler<M> {
 					self_type,
 					default: item.default,
 					foreign: sig.foreign,
+					ret: item.ret.is_none().then(|| (sig.ret.clone(), Span::default())),
+					ctx: sig.ctx.clone(),
+					pure: sig.pure,
 					ctxless: (self.annotations.get(&item.key).into_iter().flatten())
 						.find(|a| ctx_ann(item.scope, a) == Some(None))
 						.map(|a| a.1),
@@ -2270,10 +2280,10 @@ impl<M: Module> Compiler<M> {
 				};
 				let sym = self.symbol(&item.key).0;
 				self.out.lowering.clone_from(&sym);
-				self.lower_fn(&sym, sig, (&item.params, &item.ret), def, &funcs, types)?;
+				self.lower_fn(&sym, sig.id, (&item.params, &item.ret), def, types)?;
 			}
-			let Some((sym, mut def, mut subst)) =
-				self.out.pending.pop().or_else(|| self.compile_printers(&funcs, types))
+
+			let Some((sym, mut def, mut subst)) = self.out.pending.pop().or_else(|| self.compile_printers(types))
 			else {
 				if self.out.wanted.is_empty() && self.out.vtables.is_empty() {
 					break;
@@ -2287,12 +2297,15 @@ impl<M: Module> Compiler<M> {
 			let me = (def.self_typ.as_ref()).map(|te| types.resolve(te, def.span)).transpose()?;
 			let self_key = me.as_ref().map(Typ::key);
 			subst.extend(me.map(|t| ("Self".to_string(), t)));
+
 			let types = base.with_type_params(&subst).with_scope(home);
 			let bound = comp::instantiate(&mut def.body, &types.with_world(&self.world), module, &self.consts)?;
 			subst.extend(bound);
+
 			let types = base.with_type_params(&subst).with_scope(home);
 			let sig = self.out.mono[&sym].clone();
 			self.out.lowering.clone_from(&sym);
+
 			let fn_def = FnDef {
 				self_type: self_key.as_deref(),
 				params_tuple: def.params_tuple,
@@ -2301,11 +2314,14 @@ impl<M: Module> Compiler<M> {
 				ctxless: sig.ctx.is_none().then(|| def.body.first().map_or(Span::default(), |s| s.1)),
 				self_fn: def.self_name.as_deref().map(|n| (n, &sig)),
 				foreign: sig.foreign,
+				ret: def.ret.is_none().then(|| (sig.ret.clone(), Span::default())),
+				ctx: sig.ctx.clone(),
+				pure: sig.pure,
 				root_ctx: self.out.roots.contains(&sym),
 				default: def.default,
 				..FnDef::default()
 			};
-			self.lower_fn(&sym, &sig, (&def.params, &def.ret), fn_def, &funcs, types)?;
+			self.lower_fn(&sym, sig.id, (&def.params, &def.ret), fn_def, types)?;
 		}
 
 		while let Some((&id, _)) = self.queued.first_key_value() {
@@ -2313,11 +2329,10 @@ impl<M: Module> Compiler<M> {
 		}
 
 		self.out.unreached = unlowered.into_keys().collect();
-		self.hoisted = funcs;
 		self.out.instances = generics.instance_args.take();
 
 		Ok(match self.include_tests {
-			true => self.hoisted[TEST_RUNNER].id,
+			true => self.world.funcs[TEST_RUNNER].id,
 			false => id,
 		})
 	}
@@ -2326,31 +2341,29 @@ impl<M: Module> Compiler<M> {
 	fn lower_fn(
 		&mut self,
 		sym: &str,
-		sig: &FnSig,
+		id: FuncId,
 		(decls, ret): (&[Param], &TypeSlot),
 		def: FnDef,
-		funcs: &HashMap<String, FnSig>,
 		types: TypeCtx,
 	) -> Result<(), Diagnostic> {
 		let (params, ret) = types.resolve_params_ret(decls, ret)?;
 		let def = FnDef {
 			params: &params,
 			decls,
-			ret: ret.or_else(|| Some((sig.ret.clone(), Span::default()))),
-			ctx: sig.ctx.clone(),
-			pure: sig.pure,
+			ret: ret.or(def.ret),
 			..def
 		};
-		if sig.foreign {
-			self.ctx.func.signature = self.module.declarations().get_function_decl(sig.id).signature.clone();
+
+		if def.foreign {
+			self.ctx.func.signature = self.module.declarations().get_function_decl(id).signature.clone();
 		}
-		self.translate(def, funcs, types)?;
+		self.translate(def, types)?;
 		self.finish_fn(sym);
 		Ok(())
 	}
 
-	fn compile_entry(&mut self, entry: FuncId, typ: Typ, funcs: &HashMap<String, FnSig>, types: TypeCtx) {
-		let (mut trans, _) = self.translator(&FnDef::default(), funcs, types);
+	fn compile_entry(&mut self, entry: FuncId, typ: Typ, types: TypeCtx) {
+		let (mut trans, _) = self.translator(&FnDef::default(), types);
 
 		let callee = trans.module.declare_func_in_func(entry, trans.b.func);
 		let call = trans.b.ins().call(callee, &[]);
@@ -2362,11 +2375,11 @@ impl<M: Module> Compiler<M> {
 	}
 
 	// Queued printer bodies, and whatever they queued in turn.
-	fn compile_printers(&mut self, funcs: &HashMap<String, FnSig>, types: TypeCtx) -> Option<Pending> {
+	fn compile_printers(&mut self, types: TypeCtx) -> Option<Pending> {
 		while let Some((sym, typ)) = self.out.env_drops.pop() {
 			let params = [(String::new(), Typ::ISize, Access::Read)];
 			let def = FnDef { params: &params, ..FnDef::default() };
-			let (mut trans, block) = self.translator(&def, funcs, types);
+			let (mut trans, block) = self.translator(&def, types);
 			let env = trans.b.block_params(block)[0];
 
 			if sym.ends_with("#unshare") {
@@ -2397,7 +2410,7 @@ impl<M: Module> Compiler<M> {
 			let (sym, typ, quote, sink) = self.out.printers.remove(i);
 			let params = [(String::new(), typ.clone(), Access::Read)];
 			let def = FnDef { params: &params, ..FnDef::default() };
-			let (mut trans, block) = self.translator(&def, funcs, types);
+			let (mut trans, block) = self.translator(&def, types);
 			let val = trans.b.block_params(block)[0];
 			trans.emit_variant(&typ, val, quote, sink);
 			trans.b.ins().return_(&[]);
@@ -2422,7 +2435,7 @@ impl<M: Module> Compiler<M> {
 		while let Some((sym, typ)) = self.out.eqs.pop() {
 			let params = vec![(String::new(), typ.clone(), Access::Read); 2];
 			let def = FnDef { params: &params, ..FnDef::default() };
-			let (mut trans, block) = self.translator(&def, funcs, types);
+			let (mut trans, block) = self.translator(&def, types);
 			trans.b.func.signature.returns.push(AbiParam::new(types::I8));
 
 			let [a, b]: [Value; 2] = trans.b.block_params(block).try_into().unwrap();
@@ -2577,21 +2590,26 @@ impl<M: Module> Compiler<M> {
 	}
 
 	// Call a method on Self, moving its structs to the heap or an unshared buffer.
-	fn rebox_thunk(&mut self, sig: &FnSig, name: &str, funcs: &HashMap<String, FnSig>, types: TypeCtx) -> FuncId {
-		self.ctx.func.signature = self.module.declarations().get_function_decl(sig.id).signature.clone();
-		let (mut trans, block) = self.translator(&FnDef::default(), funcs, types);
+	fn rebox_thunk(&mut self, key: &str, name: &str, types: TypeCtx) -> FuncId {
+		let id = self.world.funcs[key].id;
+		self.ctx.func.signature = self.module.declarations().get_function_decl(id).signature.clone();
+
+		let (mut trans, block) = self.translator(&FnDef::default(), types);
+		let ret = &trans.funcs[key].ret;
 		let args = trans.b.block_params(block).to_vec();
-		let callee = trans.module.declare_func_in_func(sig.id, trans.b.func);
+		let callee = trans.module.declare_func_in_func(id, trans.b.func);
 		let call = trans.b.ins().call(callee, &args);
-		let rets = trans.gather(call, &sig.ret);
-		let rets = match trans.types.option_inner(&sig.ret) {
+
+		let rets = trans.gather(call, ret);
+		let rets = match trans.types.option_inner(ret) {
 			Some(ok) => vec![trans.unframe(rets[0], &ok), rets[1]],
-			None if let Typ::Array(elem) = &sig.ret => {
+			None if let Typ::Array(elem) = ret => {
 				trans.cow_array(rets[0], elem);
 				rets
 			}
 			None => vec![trans.heap_slots(&rets)],
 		};
+
 		trans.b.func.signature.returns = rets.iter().map(|&v| AbiParam::new(trans.b.func.dfg.value_type(v))).collect();
 		trans.b.ins().return_(&rets);
 		trans.b.finalize(trans.module.target_config());
@@ -2611,12 +2629,7 @@ impl<M: Module> Compiler<M> {
 		id
 	}
 
-	fn translator<'a>(
-		&'a mut self,
-		def: &FnDef,
-		funcs: &'a HashMap<String, FnSig>,
-		types: TypeCtx<'a>,
-	) -> (Translator<'a, M>, Block) {
+	fn translator<'a>(&'a mut self, def: &FnDef, types: TypeCtx<'a>) -> (Translator<'a, M>, Block) {
 		let int = self.module.target_config().pointer_type();
 		let mut b = FunctionBuilder::new(&mut self.ctx.func, &mut self.builder_ctx);
 		let typed = def.params.iter().map(|(_, t, a)| (t, *a));
@@ -2639,7 +2652,7 @@ impl<M: Module> Compiler<M> {
 			place: None,
 			catch: None,
 			module: &mut self.module,
-			funcs,
+			funcs: &self.world.funcs,
 			types: types.with_world(&self.world).with_consts(Consts {
 				map: &self.consts,
 				anns: &self.annotations,
@@ -2688,14 +2701,14 @@ impl<M: Module> Compiler<M> {
 		(trans, block)
 	}
 
-	fn translate(&mut self, def: FnDef, funcs: &HashMap<String, FnSig>, types: TypeCtx) -> Result<Typ, Diagnostic> {
+	fn translate(&mut self, def: FnDef, types: TypeCtx) -> Result<Typ, Diagnostic> {
 		let decl_span = def.ret.as_ref().map(|(_, s)| *s);
 		let inits = match def.is_main || def.is_test {
 			true => self.static_inits.clone(),
 			false => vec![],
 		};
 		let lib = self.lib;
-		let (mut trans, block) = self.translator(&def, funcs, types);
+		let (mut trans, block) = self.translator(&def, types);
 
 		trans.seed_statics(&inits)?;
 		trans.statics.retain(|_| !lib);
@@ -2859,7 +2872,7 @@ impl Compiler {
 	}
 
 	pub(crate) fn finalized(&self, name: &str) -> *const u8 {
-		self.module.get_finalized_function(self.hoisted[name].id)
+		self.module.get_finalized_function(self.world.funcs[name].id)
 	}
 
 	// Compile and run a stage-0 program, leaving `roots` callable.
